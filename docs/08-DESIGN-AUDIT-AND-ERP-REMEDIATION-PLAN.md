@@ -185,22 +185,90 @@ Kila kitu lazima kiwe component moja yenye $variants:
 | 8 | Hakuna sort/sticky header; pagination inaonekana chini tu | Sticky thead, sortable columns (jina, day, centre, balance), pagination yenye page size | P1 |
 | 9 | Mobile: table inaonekana kama grid iliyobanwa | Mobile card list: jina, code, day/probation, balance, chevron | P1 |
 
-### 3.6 Client 360 (`/clients/{client}` — tabs 10 + drawers)
+### 3.6 Client 360 / Client Profile (`/clients/{client}` — tabs 10, partials 2, drawers 12)
+
+> **Hii ni page muhimu zaidi ya EMR** — kila clinical role, supervisor, accountant na director hupitia hapa. Ukaguzi wa kina umefanywa kwa kila sehemu ya page (`clients/show.blade.php`, `clients/partials/tab-assessment.blade.php`, `tab-itp.blade.php`, `drawers-profile.blade.php`).
+
+#### 3.6.1 Patient Header & Actions
 | # | Tatizo | Kurekebisha | Kipaumbele |
 |---|---|---|---|
-| 1 | Header button "Billing" iko juu ya tab "Billing" — utata | Badilisha button kuwa "Quick Bill" au ondoa; tab ya Billing ibaki; au button iwe shortcut inayochagua tab | P1 |
-| 2 | Header actions 4 zimejaa: Edit, Transfer & Discharge, Billing, Parent PDF | Weka primary moja ("Clinical Action" kwa clinical), secondary kwenye `⋯` menu; PDFs kwenye menu ya Print | P1 |
-| 3 | Tabs 10 zinahitaji horizontal scroll bila cue | Ongeza fade/arrow; kwa mobile tabs ziwe scrollable na active tab isonge kwenye view; au group tabs kwenye sections (Clinical / Care / Admin) | P1 |
-| 4 | "Profile Snapshot" ina "—" nyingi | Empty values zionyeshe "Not recorded" yenye action ya kuongeza (kama role inaruhusiwa) au zifichwe kama hazina maana | P2 |
-| 5 | Hakuna allergy/risk/alert banner ya kudumu kwenye header ya mgonjwa | Banner ya juicy: suicide/withdrawal risk, allergies, special caution, guardianship — sticky chini ya jina | P0 |
-| 6 | Guardian info "nun" ni test data | Clean data; guardian form iwe na validation ya jina/phone | P0/P2 |
-| 7 | Assessment & ITP partials (PIMIFO) zinaonekana kama forms ndefu bila progress | Onyesha progress/score summary juu; sections collapsible; save draft; ITP approval status badge | P1 |
-| 8 | Patient confidentiality: notes za psychology zinaonekana kwa role zote zenye clinical access? | Review role gating; onyesha lock icon + "Confidential — Psychologist only" kwa tabs zenye notes | P0 |
-| 9 | "Belongings", "Vitals & MAR", "Behavior", "Contract & Stay" tabs zina muundo tofauti kabisa | Standardize: kila tab ina header + action + table/card pattern; empty states | P2 |
-| 10 | Print/PDF ya Parent Report haina preview | Ongeza preview modal kabla ya dispatch (parent contact confirmation) | P1 |
-| 11 | Sticky EMR header nzuri | Panua sticky kuwa tabs pia zinabaki sticky chini ya header kwenye scroll | P2 |
+| 1 | Header imeandikwa "Crisp EMR Sticky Patient Banner" lakini **haiko sticky** (`show.blade.php:33` haina `sticky`) — mtumiaji akiscroll tabs ndefu (Roll, MAR, ITP) hupoteza jina, risk na actions | Weka header + tabs sticky chini ya topbar au sticky tabs peke yake; scroll margin ya kutosha | P1 |
+| 2 | **Primary buttons 3 zinazoshindana** kwenye header: `+ Admit to Bed` (emerald), `Billing` (navy), `Parent PDF` (teal) + `Edit` na `Transfer/Discharge` (white). Hakuna hierarchy ya wazi | Primary moja kwa role (clinical = clinical action; admissions = Admit/Transfer); secondary kwenye `⋯`; PDFs kwenye menu ya Print | P1 |
+| 3 | Button **"Billing"** iko juu ya tab **"Billing"** na inapeleka kwenye billing module (sio tab) — utata | Badilisha kuwa "Open Cashier" (module) au ondoa; tab ya Billing ibaki; au button iwe shortcut inayochagua tab | P1 |
+| 4 | Risk/allergy badges zipo (suicide, withdrawal, allergies — nzuri kwa clinical safety), lakini ziko ndani ya mstari wa jina, ALL CAPS 11px, zinajichanganya na badges za status/code na **zinascroll zikapotea** | Dedicated safety banner sticky chini ya jina: icon + rangi semantic (suicide = red solid, withdrawal = amber/red kulingana na level, allergy = red outline, guardian/legal = slate); fallback "No allergy recorded" kwa clinical roles | P0 |
+| 5 | Badge ya status inaonyesha raw value (`active`, `opd_intake` → `opd intake`), sio label iliyotafsiriwa | Tumia enum label EN/SW (`Admitted`, `OPD Intake`) | P2 |
+| 6 | Age/gender/substances ni mstari mmoja `mwanaume, 34y • Cannabis + Alcohol`; hakuna badge ya age/gender wazi; clinical info inaonekana kwa wasio clinical? (gated kwa `$canClinical` — sawa) | Onyesha age + gender kama chips; substances kwenye sub-line moja yenye truncate + tooltip | P2 |
+| 7 | Snapshot tiles 4: labels `text-[10px] uppercase text-slate-400` (contrast hafifu), "Day 155" teal badala ya neutral/probation, "AA/NA & ITP" imechanganyika kwenye tile moja, balance tile haina overdue/aging semantics | Labels 11px `slate-500`; tiles ziwe semantic (probation amber, day neutral, balance red kama overdue >30d); "Cleared ✓" ni emerald — sawa | P1/P2 |
+| 8 | Idadi ya tiles inabadilika kwa role (2–4), grid `grid-cols-2 lg:grid-cols-4` inaacha clicks tupu kwa non-clinical/non-billing | Grid adaptive (`auto-fit minmax`) au hide tiles kwa upole | P2 |
+| 9 | `Parent PDF` kwa Kiingereza tu; actions zote hazina uniform height/focus ring | Badge/label localized; button standard 36px + focus-visible | P2 |
 
-> Kumbuka: `/clients/9` ilinipa **403 plain page** kwa mtumiaji wa kituo kingine — inaunganishwa na 3.22 Error pages.
+#### 3.6.2 Tabs (10) & Navigation
+| # | Tatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| 1 | Tabs 10 (`Overview, Assessment, ITP, Medical & Labs, Vitals & MAR, Therapy, AA/NA & Roll, Behavior, Billing, Contract & Stays`) kwenye `overflow-x-auto` **bila fade/arrow** na active tab haijiscroll into view | Fade za pande zote + scroll active tab into view; au group kwenye sections (Clinical / Care / Admin) kwa mobile | P1 |
+| 2 | Kila tab switch inafanya **full page reload** (query param) — scroll inarudi juu, hakuna loading state | Weka loading indicator/transition; au client-side tab switching izokuwa progressive enhancement; hifadhi state ya scroll kwenye tab | P2 |
+| 3 | Labels za tabs mchanganyiko SW/EN na zingine hazitafsiriwi (`Vitals & MAR`, `AA/NA & Roll` zi tabo zote) | Tafsiri kamili: `Vipimo & Dawa`, `AA/NA & Mahudhurio` | P2 |
+| 4 | Kwenye mobile tabs zinaonekana kama mistari mirefu ya vidonge; hakuna ishara ya tabs zilizofichwa | Ongeza counter/scroll indicator; kwenye mobile tumia `<select>` ya tab au segmented scroll | P1 |
+
+#### 3.6.3 Overview (`tab=timeline`) — Activity Timeline + Profile Snapshot + Kin
+| # | Tatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| 1 | **Profile Snapshot ina "—" nyingi** na labels hardcoded Kiingereza (`NIDA / ID`, `Mobile`, `Location`, `Marital / Kids`, `Work`) hata kwenye locale ya Kiswahili | Tafsiri labels; empty values "Not recorded" + action ya kuongeza (kama role inaruhusiwa) au ficha field; kama data ipo onyesha formatted | P1 |
+| 2 | Snapshot ni compact list ya `text-slate-400` labels 11px kwenye bg slate-50 — contrast ndogo | Labels `slate-500`, font-weight 600; values `slate-900` | P2 |
+| 3 | `Consent ✓ / No Consent` badge ni 10px; `Reports Enabled / Restricted` + `Restrict / Allow` ni 10.5px underline text, **hakuna confirm** — mtu anaweza kuzuia ripoti za mzazi kwa kubofya moja | Badge 11px; toggle iwe switch yenye confirm + audit log + toast; activity log | P0/P1 |
+| 4 | `+ Add` guardian ni link ndogo ya teal; guardian cards zinaonyesha phone `font-mono`; mahali pa "nun" ni test data | Button labeled "Add Kin"; clean data; validation ya jina/phone kwenye form | P1/P2 |
+| 5 | Activity timeline: filter chips (All/Ops/Clinical/Billing) ni 11px, active navy (sambamba na tabs navy), hakuna date grouping (Today/Yesterday/This week) | Group kwa siku; filter chips neutral; onyesha count | P2 |
+| 6 | Timeline entry: badge 10.5px + title + meta teal + body; meta na body zinaweza kuchanganya; `font-mono` kwenye tarehe | Muundo mmoja: date column kushoto (desktop), badge, title, meta, body; tarehe sans-serif | P2 |
+| 7 | Empty state ya timeline ni `text-xs text-slate-400` "No data" | Empty state yenye icon + maelezo | P2 |
+
+#### 3.6.4 Clinical Tabs
+| Tab | Matatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| **Assessment (`tab-assessment`)** | 4 drawers (Triage, Safety & MSE, Psychosocial, Log Score) — zote `max-w-lg/xl/md`, **footer haiko sticky** (scrolls ndani ya form), close `✕` 12px; 4 tiles + red/amber safety cards + MSE + psychosocial: nyingi sana kwa screen moja; `h-13` header; scores table `thead` nyeupe; `font-mono` kila kitu; "Awaiting MO" etc. hardcoded EN; BMI na withdrawal risk ALL CAPS | Drawer component yenye sticky footer + focus trap; summary tiles 4 za juu; sections collapsible (MSE, Psychosocial); onyesha "Last updated by/at"; progress ya assessment (Triage/MSE/Psychosocial/Score) 4/4 | P1 |
+| **ITP (`tab-itp`)** | Toolbar buttons 4+ (`Edit ITP`, `Outcomes`, `Discharge Plan`, `Approve`) bila hierarchy; approval slot kwa role; `truncate max-w-xs` kwenye clinician notes inakata maandishi muhimu; drawers 3 bila sticky footer; outcomes table 6 cols inahitaji horizontal scroll; "ITP signed X/5" badge ni ndogo | Stepper ya approvals (1/5 … 5/5) kwenye header; clickable approval cards; notes ziwe multi-line (line-clamp-2 + expand); sticky footer drawers | P1 |
+| **Medical & Labs (`tab=doctor`)** | Consultations cards: `findings | Plan:` kwenye sentensi moja; prescriptions table haina `thead` (columns hazina majina); tarehe `d M` bila mwaka (`10 Dec – 20 Dec` inaweza kuwa 2025 au 2026); prescription status ALL CAPS; lab test type ALL CAPS; empty state ni "No data" tu; hakuna action ya "Add consultation/lab" hapa (ni link kwenda Doctor workspace) | Add thead; dates na mwaka; structured card (Diagnosis, Findings, Plan, Doctor, Date); empty states zenye CTA kwa doctor; badge za status semantic | P1/P2 |
+| **Vitals & MAR (`tab=vitals`)** | Tables 6 cols zinabanwa; **withdrawal score ni `text-amber-700` kila wakati** hata 0/low (false alarm); MAR status: only `given` = emerald, `missed/refused/held` zote amber (missed inapaswa kuwa red); "No vitals recorded yet." plain; snapshots za vitals za hivi karibuni hazipo (ni history tu) | Onyesha latest vitals kama summary cards (BP, Pulse, Temp, SpO₂, CIWA) + trend mini; semantic status colors (given emerald, due/held amber, refused slate, missed red); thead sticky; units nzuri | P0 (safety) |
+| **Therapy (`tab=psychology`)** | Confidential note iko kwenye **red box** (inaonekana kama error) na 🔒 emoji; text ya restricted notes ni 11px `slate-400`; Parent-Safe Summary emerald; risk score `Score 3/5 • Risk: HIGH` mono; "Counselling & Psychotherapy Sessions" heading; link `+ Record Session →` | Confidential box iwe purple/slate yenye lock icon ya SVG; Parent-safe summary tofauti kwa rangi; risk badge semantic (low/medium/high); headings zilizotafsiriwa; onyesha trend ya score | P0/P1 |
+| **AA/NA & Roll (`tab=sessions`)** | Stat tiles 4 `text-center` wakati tabs nyingine zina align kushoto (pattern tofauti); tables `thead` nyeupe (nyingine slate-50); "No data" plain; hakuna action ya ku-log attendance hapa | Tiles za kushoto; thead consistent; empty state; link "View Roll Call/Log Attendance" kwa role inayoruhusiwa | P2 |
+| **Behavior (`tab=behavior`)** | Severity badge: **critical = red, nyingine zote slate** (`high`, `medium`, `low` hazitofautiani); "Acknowledge" button ni 10.5px black (tap target ndogo, hakuna confirm); cards zinaonyesha "(category)" raw; `Action:` teal | Semantic severity colors (critical red, high orange, medium amber, low slate); confirm dialog kwa acknowledge + undo; button 36px; category label iliyotafsiriwa | P1 |
+
+#### 3.6.5 Billing & Contract Tabs
+| Tab | Matatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| **Billing (`tab=billing`)** | Invoice header: `Net: 7,200,000 • Paid: 0 • Bal: 7,200,000` **bila TZS** kwenye Net/Paid/Bal (line items zina TZS) — kinyume na standard; `Bal:` ni red kila wakati hata 0; caution deposit ni teal ALL CAPS `(HELD)`; invoice items zinarudiwa (6 × "Monthly Residential Care"); receipts table haina `thead`; "Statement PDF" / "Cashier →" ni actions ndogo; Dates; `Caution Deposit` ni badge ndefu | Format `TZS` consistent kwenye kila amount; group recurring line items; aging/overdue badge; caution status semantic (held amber, refunded emerald, forfeited red); add thead kwa receipts; receipts table paginated; quick action "Record Payment" kwa billing roles | P0/P1 |
+| **Contract & Stays (`tab=belongings`)** | Custody status inaonyeshwa **raw enum** `held_in_safe` kwa `font-mono` (underscores); **inline form** (select 11px + Save) kwenye kila row — inakinzana na kauli "Zero Inline Forms"; hakuna `thead` kwenye tables zote 3 (Belongings, Residency Episodes); contract signatures kwenye emerald box bila maana ya rangi; "ACTIVE" uppercase kwenye date range; `—` nyingi; Intake/Clearance PDF buttons | Label za custody (`Held in safe`, `With client`, `Returned`) zenye badge; badilisha select kuwa action menu/drawer yenye confirm; add thead; signature box neutral yenye check mark kama imesainiwa; date range `d M Y` | P1/P2 |
+
+#### 3.6.6 Drawers (12 kwenye Client Profile)
+| # | Tatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| 1 | Drawers 12: Edit client, Add guardian, Add belonging, Log incident, Transfer/Discharge (5 kwenye `drawers-profile`) + 4 PIMIFO (Assessment) + 3 ITP = 12; zote zinatumia markup ile ile ya mkono, si component | `<x-drawer>` moja: sticky header, sticky footer, scroll body, focus trap, ESC, `aria-labelledby`, scroll lock, return focus | P1 |
+| 2 | Footer (Cancel/Save) iko ndani ya `<form class="flex-1 overflow-y-auto">` — **inascroll na kuondoka** kwenye fomu ndefu (PIMIFO/ITP) | Footer nje ya scroll area (`shrink-0 border-t p-4 flex justify-end gap-2`) | P1 |
+| 3 | Widths: `max-w-md` kwa forms zenye fields 2-col (Edit client max-w-lg; Transfer/Discharge max-w-md; Add guardian/belonging `max-w-md`) — nyembamba kwa desktop | Width tokens `sm|md|lg` (default lg forms 2-col, md kwa confirm) | P2 |
+| 4 | Close button ni `✕` (`&#10005;`) 12px `text-xs`, hakuna `aria-label`, tap target <24px | Icon button 36×36 yenye SVG × na `aria-label="Close"`; ESC close | P1 |
+| 5 | Edit Client Drawer inatumia `request()->boolean('edit')` kufungua auto; guardian `+ Add` meza; **hakuna validation summary** na labels zote Kiingereza | Standard field component (label, error, hint, required); validation summary juu; localized | P1/P2 |
+| 6 | Transfer/Discharge na Add belonging ni hatari lakini hazina confirm/step (discharge inaweza kukamilishwa kwa bahati mbaya) | Confirm dialog yenye summary (client, centre, bed, discharge date, balance) + loading state + audit | P0 (data integrity) |
+| 7 | Hakuna `loading` state kwenye submit yoyote ya drawers (double-click risk) | Button loading state + disable on submit | P1 |
+
+#### 3.6.7 Role Visibility & Data Integrity
+| # | Tatizo | Kurekebisha | Kipaumbele |
+|---|---|---|---|
+| 1 | Confidential psych notes zinaingia kwenye red box kwa `canViewConfidentialPsychologyNotes` (nzuri), lakini **hakuna lock/notice kwa tabs zote** na Counsellor anapata angalau notice ya 11px slate-400; hakuna test ya role gating kwenye view | Policy/Gate moja; tests za kila role; onyesha lock panel yenye maelezo wazi kwa wasioruhusiwa | P0 |
+| 2 | Roll Call tab (`sessions`) inaonyesha attendance summary kwa `canClinical` tu? (tabs zinazofichwa kwa non-clinical) — supervisor hana access? | Thibitisha role matrix: Head/Assistant Supervisor wanapaswa kuona tab hii kwa kituo chao (canWriteDailyOps) | P1 |
+| 3 | Data ya test: guardian "nun", "mbutuli investment", "sample - sdasda", invoices duplicate lines, staff names zenye role kwenye mabano | Clean seed/DB; rules za data production (ona 5.1) | P0 |
+| 4 | `Contract & Stays` tab inaonyesha `Intake PDF` na `Clearance PDF` kwa roles zote zenye access, bila kuzingatia privacy/fee | Review print permissions; audit log kwa downloads | P2 |
+| 5 | Profile Snapshot haiweki `updated_at`/`updated_by` — hakuna audit trail ya nani alibadilisha profile | Onyesha "Last updated by/at" + link kwenye Audit Log | P1 |
+| 6 | Guardian toggle "Restrict/Allow" reports bila confirm; hii inaathiri privacy ya parent report (dispatch) | Confirm dialog + audit log + toast | P0/P1 |
+| 7 | Print/PDF ya Parent Report haina preview na hakuna uthibitishaji wa guardian info | Preview modal (guardian, period, summary) kabla ya dispatch | P1 |
+
+> **Kumbukumbu:** Ukaguzi wa mwonekano wa awali uligundua pia **403 plain page** (`/clients/9` kwa supervisor wa kituo kingine) — inaunganishwa na 3.22 Error pages. Hii inaweza kutokea kwa mtu yeyote anayebofya link ya client wa kituo kingine.
+
+#### 3.6.8 Pendekezo la Muundo mpya wa Client Profile (target design)
+1. **Sticky patient bar**: jina + code + status + age/gender; **safety banner** ya kudumu (risk/allergy/legal) yenye icons na rangi semantic; primary action moja kwa role + `⋯` menu.
+2. **Sticky tabs** zilizogawanywa: *Clinical* (Assessment, ITP, Medical & Labs, Vitals & MAR, Therapy), *Care* (Behavior, AA/NA & Roll), *Admin* (Billing, Contract & Stays); active tab scroll into view.
+3. Kila tab ina **header yenye jina, subtitle, primary action moja** + **summary cards** 2–4 juu + table/cards chini; empty state yenye CTA; sticky thead; hakuna inline forms.
+4. **Drawers 12 → component moja** yenye sticky footer, focus trap, ESC, loading state, confirm kwa hatari.
+5. **Formats**: TZS kila amount, tarehe `d M Y`, `d M Y, H:i` kwa timeline, labels zote EN/SW, hakuna raw enum kwenye UI.
+6. **Data**: clean demo; validation ya guardian; invoice line items zisirudiwe; `updated_by`/audit kwenye profile na guardian toggles.
 
 ### 3.7 Clinical — Doctor (`/clinical/doctor`)
 | # | Tatizo | Kurekebisha | Kipaumbele |
