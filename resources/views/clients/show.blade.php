@@ -49,22 +49,7 @@
                             {{ str_replace('_', ' ', $client->status) }}
                         </span>
 
-                        {{-- Red Safety Alerts Only --}}
-                        @if($canClinical && $assessment?->isHighSuicideRisk())
-                            <span class="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-bold">
-                                &#9888; HIGH SUICIDE RISK
-                            </span>
-                        @endif
-                        @if($canClinical && $assessment?->isHighWithdrawalRisk())
-                            <span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">
-                                &#9888; WITHDRAWAL: {{ strtoupper($assessment->withdrawal_risk_level) }}
-                            </span>
-                        @endif
-                        @if($canClinical && $client->allergies)
-                            <span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[11px] font-semibold">
-                                &#9888; {{ __('shms.allergies') }}: {{ $client->allergies }}
-                            </span>
-                        @endif
+                        <x-safety-banner :client="$client" :assessment="$assessment" :canClinical="$canClinical" />
                     </div>
 
                     <div class="mt-1 text-xs text-slate-500">

@@ -112,4 +112,59 @@ return [
     'log_incident' => 'Log Incident',
     'submit_handover' => 'Submit Handover',
     'no_data' => 'No records found.',
+
+    // Dialogs & Toasts
+    'confirm_delete' => 'Are you sure?',
+    'cancel' => 'Cancel',
+    'confirm' => 'Confirm',
+    'dismiss' => 'Dismiss',
+
+    // Roll Call
+    'roll_call_saved' => 'Roll call saved.',
+    'roll_call_undo' => 'Changes undone.',
+    'roll_call_locked' => 'This roll call is locked.',
+    'roll_call_override_required' => 'Locked — supervisor override required.',
+    'mark_all_present_confirm' => 'Mark all residents Present? This will overwrite existing statuses.',
+    'search' => 'Search residents...',
+    'filter_status' => 'Filter by status',
+    'filter_all' => 'All',
+    'present_count' => 'Present',
+
+    // Clients register (P1)
+    'probation' => 'Probation',
+    'balance' => 'Balance',
+    'balance_due' => 'Due',
+    'overdue' => 'Overdue',
+    'clear' => 'Clear',
+    'credit' => 'Credit',
+    'stage' => 'Stage',
+    'days' => 'Days',
+    'phase' => 'Phase',
+    'detox' => 'Detox',
+    'rehab' => 'Rehab',
+    'reintegration' => 'Reintegration',
+    'open_profile' => 'Open profile',
+    'sort' => 'Sort',
+    'page_size' => 'Per page',
+
+    // Error pages (bilingual; no hardcoded strings)
+    'error' => 'Error',
+    'back_to_dashboard' => 'Back to Dashboard',
+    'contact_support' => 'Contact Support',
+    'demo_mode' => 'Demo Mode — not production',
+    'error_403_title' => 'You are not authorized for this centre',
+    'error_403_message' => 'Huna ruhusa ya kufunguwa ukurasa huu. Wasiliana na msimamizi wa kituo.',
+    'error_404_title' => 'Page not found',
+    'error_404_message' => 'The page you are looking for cannot be found.',
+    'error_419_title' => 'Session expired',
+    'error_419_message' => 'Your session has expired. Please sign in again to continue.',
+    'error_500_title' => 'Something went wrong',
+    'error_500_message' => 'We encountered an unexpected error. Please try again or contact support.',
+
+    // Clinical safety (P0)
+    'suicide_risk_high' => 'HIGH SUICIDE RISK',
+    'withdrawal_risk_label' => 'WITHDRAWAL',
+    'allergy_label' => 'ALLERGY',
+    'allergies_none' => 'No allergy recorded',
+    'legal_flag' => 'LEGAL FLAG',
 ];

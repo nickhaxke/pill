@@ -457,6 +457,12 @@
                 <form method="POST" action="{{ route('clinical.doctor.prescriptions.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
                     @csrf
                     <input type="hidden" name="admission_id" value="{{ $selectedAdmission->id }}">
+                    @if($selectedClient->allergies)
+                        <div class="mb-3 p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center gap-2">
+                            <span>&#9888;</span>
+                            <strong>{{ __('shms.allergy_label') }}:</strong> {{ $selectedClient->allergies }}
+                        </div>
+                    @endif
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Jina la Dawa *' : 'Medication Name *' }}</label>
                         <input type="text" name="drug_name" required class="w-full rounded-lg border border-slate-300 px-3 py-2">

@@ -85,7 +85,7 @@
     </aside>
 
     {{-- Main Workspace Column --}}
-    <div class="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden pb-16 lg:pb-0">
+    <div class="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden pb-24 lg:pb-0 shms-safe-bottom">
         {{-- Compact 52px Topbar --}}
         <header class="h-13 bg-white border-b border-slate-200/90 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
             <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -181,7 +181,7 @@
 </div>
 
 {{-- Compact Mobile Bottom Bar --}}
-<nav class="mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A] text-slate-300 border-t border-slate-800 grid grid-cols-4 text-[10.5px] font-semibold">
+<nav class="mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A] text-slate-300 border-t border-slate-800 grid grid-cols-4 text-[10.5px] font-semibold pb-[env(safe-area-inset-bottom)]">
     <a href="{{ route('dashboard') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('dashboard') ? 'text-teal-400' : '' }}">
         <span>&#9635;</span><span>{{ __('shms.nav_dashboard') }}</span>
     </a>
@@ -281,6 +281,16 @@
         if (el) el.classList.add('hidden');
     }
 
+    function openShmsConfirm(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('hidden');
+    }
+
+    function closeShmsConfirm(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    }
+
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             toggleShmsMobileDrawer(false);
@@ -295,5 +305,7 @@
         }
     });
 </script>
+
+    @stack('scripts')
 </body>
 </html>

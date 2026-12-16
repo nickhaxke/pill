@@ -35,6 +35,12 @@ class ClientController extends Controller
             $filterCentreIds = $scopedCentreIds;
         }
         $substanceFilter = trim((string) $request->input('substance', ''));
+        $sort = in_array($request->input('sort'), ['client_code', 'full_name', 'balance', 'centre'], true)
+            ? $request->input('sort')
+            : 'client_code';
+        $dir = in_array(strtolower($request->input('dir', 'asc')), ['asc', 'desc'], true)
+            ? strtolower($request->input('dir', 'asc'))
+            : 'asc';
 
         $baseScope = Client::query()->where(function ($query) use ($filterCentreIds) {
             $query->whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $filterCentreIds))
@@ -98,8 +104,29 @@ class ClientController extends Controller
                     $sq->where('primary_substance', 'like', "%{$substanceFilter}%")
                         ->orWhere('secondary_substances', 'like', "%{$substanceFilter}%");
                 });
-            })
-            ->orderByDesc('updated_at')
+            });
+
+        // Apply sorting (DB-level for name/code; balance & centre stay in default updated_at order)
+        if ($sort === 'client_code') {
+            $baseScope->orderBy('client_code', $dir);
+        } elseif ($sort === 'full_name') {
+            $baseScope->orderBy('full_name', $dir);
+        } else {
+            $baseScope->orderByDesc('updated_at');
+        }
+
+        $clients = $baseScope
+            ->with([
+                'activeAdmission.centre',
+                'activeAdmission.bed',
+                'activeAdmission.sessionAttendances',
+                'latestAdmission.centre',
+                'latestAdmission.bed',
+                'primaryGuardian',
+                'sponsorGuardian',
+                'invoices',
+                'opdConsultations',
+            ])
             ->paginate(15)
             ->withQueryString();
 
@@ -111,6 +138,8 @@ class ClientController extends Controller
             'statusFilter',
             'centreFilter',
             'substanceFilter',
+            'sort',
+            'dir',
             'accessibleCentres',
             'substances',
             'statusCounts',

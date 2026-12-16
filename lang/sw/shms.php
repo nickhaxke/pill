@@ -112,4 +112,59 @@ return [
     'log_incident' => 'Rekodi Tukio',
     'submit_handover' => 'Funga Zamu',
     'no_data' => 'Hakuna rekodi.',
+
+    // Dialogs & Toasts
+    'confirm_delete' => 'Una hakika?',
+    'cancel' => 'Funga',
+    'confirm' => 'Thibitisha',
+    'dismiss' => 'Futa',
+
+    // Roll Call
+    'roll_call_saved' => 'Hudhurio imehifadhiwa.',
+    'roll_call_undo' => 'Mambo yamefanywa tena.',
+    'roll_call_locked' => 'Hudhurio hii imefungwa.',
+    'roll_call_override_required' => 'Imefungwa — inahitaji uingizaji wa msimamizi.',
+    'mark_all_present_confirm' => 'Wafanya wote "Wapo"? Hii itabadilisha hali zilizopangiwa.',
+    'search' => 'Tafuta wateja...',
+    'filter_status' => 'Filter kulingana na hali',
+    'filter_all' => 'Yote',
+    'present_count' => 'Wapo',
+
+    // Clients register (P1)
+    'probation' => 'Kipindi cha Majaribio',
+    'balance' => 'Salio',
+    'balance_due' => 'Inategemea',
+    'overdue' => 'Zamani',
+    'clear' => 'Safi',
+    'credit' => 'Mkopo',
+    'stage' => 'Hatua',
+    'days' => 'Siku',
+    'phase' => 'Hatua',
+    'detox' => 'Detox',
+    'rehab' => 'Rehabu',
+    'reintegration' => 'Rujivanzo',
+    'open_profile' => 'Fungua Faili',
+    'sort' => 'Emshua',
+    'page_size' => 'Kila ukurasa',
+
+    // Error pages (bilingual; no hardcoded strings)
+    'error' => 'Hitilafu',
+    'back_to_dashboard' => 'Rudi kwenye Muhtasari',
+    'contact_support' => 'Wasiliana na Msaada',
+    'demo_mode' => 'Mdojo — si ya ya kiwango cha kwanza',
+    'error_403_title' => 'Huna ruhusa ya kituo hiki',
+    'error_403_message' => 'Huwezi kuingia ukurasa huu. Wasiliana na msimamizi wa kituo.',
+    'error_404_title' => 'Ukurasa umepotea',
+    'error_404_message' => 'Ukurasa unaotafuta hupatikani.',
+    'error_419_title' => 'Mchakato umeisha',
+    'error_419_message' => 'Mchakato wako umeisha. Tafadhali ingia tena kuendelea.',
+    'error_500_title' => 'Kitu kilatokea',
+    'error_500_message' => 'Tumeangukia hitilafu isiyopangwa. Tafadhali jaribu tena au wasiliana na msaada.',
+
+    // Clinical safety (P0)
+    'suicide_risk_high' => 'HATARI YA KUUA JUU',
+    'withdrawal_risk_label' => 'KUZIWA',
+    'allergy_label' => 'MZIO',
+    'allergies_none' => 'Hakuna mzio uliopimwa',
+    'legal_flag' => 'Nambari ya Kisheria',
 ];

@@ -24,6 +24,12 @@
     <div class="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between">
         <div>
             <div class="flex items-center justify-between mb-6">
+                @if($demoUsers->isNotEmpty())
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-semibold border border-amber-200 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                        {{ __('shms.demo_mode') }}
+                    </span>
+                @endif
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-lg bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-base">+</div>
                     <div>
