@@ -133,6 +133,7 @@ return [
     // Clients register (P1)
     'probation' => 'Probation',
     'balance' => 'Balance',
+    'disabled' => 'Disabled',
     'balance_due' => 'Due',
     'overdue' => 'Overdue',
     'clear' => 'Clear',

@@ -32,70 +32,37 @@
                 @endforeach
             </div>
 
-            {{-- Active Lookup Table & Creator --}}
+            {{-- Active Lookup Table --}}
             <div class="lg:col-span-3 space-y-4">
-                <form method="POST" action="{{ route('settings.lookups.store') }}" class="bg-white border border-slate-200 rounded-xl p-4 grid sm:grid-cols-6 gap-2.5 items-end text-xs">
-                    @csrf
-                    <input type="hidden" name="group_key" value="{{ $activeGroup }}">
-                    <div class="sm:col-span-2">
-                        <label class="block font-semibold text-slate-600 mb-1">English Label *</label>
-                        <input type="text" name="label_en" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                {{-- Toolbar: search + add --}}
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <div class="relative flex-1 min-w-[200px]">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <input type="search" name="lookup_q" value="{{ $lookupSearch }}" placeholder="{{ $sw ? 'Tafuta orodha...' : 'Search lookups...' }}"
+                               class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[12px] focus:ring-2 focus:ring-[#0D9488] outline-none">
                     </div>
-                    <div class="sm:col-span-2">
-                        <label class="block font-semibold text-slate-600 mb-1">Kiswahili Label</label>
-                        <input type="text" name="label_sw" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                    </div>
-
-                    @if($activeGroup === 'stay_program')
-                        <div>
-                            <label class="block font-semibold text-slate-600 mb-1">Months *</label>
-                            <input type="number" name="months" value="3" min="1" max="36" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                    @elseif($activeGroup === 'screening_test')
-                        <div>
-                            <label class="block font-semibold text-slate-600 mb-1">Timing *</label>
-                            <select name="timing" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="same_day">Same-Day (On-Site)</option>
-                                <option value="follow_up">Essential Lab</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-600 mb-1">Gender Scope</label>
-                            <select name="gender_scope" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="all">All Clients</option>
-                                <option value="male">Male Only</option>
-                                <option value="female">Female Only</option>
-                            </select>
-                        </div>
-                    @else
-                        <div>
-                            <label class="block font-semibold text-slate-600 mb-1">Order</label>
-                            <input type="number" name="sort_order" value="10" min="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                    @endif
-
-                    <button type="submit" class="py-2 px-4 rounded-lg bg-[#0B1F3A] text-white font-bold cursor-pointer">
+                    <button type="button" onclick="openShmsDrawer('addLookupDrawer')" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer shrink-0">
                         + {{ $sw ? 'Ongeza' : 'Add Item' }}
                     </button>
-                </form>
+                </div>
 
                 <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
                     <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
-                        <thead class="bg-slate-50 uppercase text-slate-500 border-b border-slate-200">
+                        <thead class="sticky top-0 z-10 bg-slate-50 uppercase text-slate-500 border-b border-slate-200">
                             <tr>
-                                <th class="py-2.5 px-4">Code</th>
-                                <th class="py-2.5 px-4">English</th>
-                                <th class="py-2.5 px-4">Kiswahili</th>
+                                <th class="py-2.5 px-4 font-semibold text-slate-500 uppercase tracking-wider">Code</th>
+                                <th class="py-2.5 px-4 font-semibold text-slate-500 uppercase tracking-wider">English</th>
+                                <th class="py-2.5 px-4 font-semibold text-slate-500 uppercase tracking-wider">Kiswahili</th>
                                 @if(in_array($activeGroup, ['stay_program', 'screening_test'], true))
-                                    <th class="py-2.5 px-4">Rule</th>
+                                    <th class="py-2.5 px-4 font-semibold text-slate-500 uppercase tracking-wider">Rule</th>
                                 @endif
-                                <th class="py-2.5 px-4 text-right">Status</th>
+                                <th class="py-2.5 px-4 text-right font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach($lookups as $item)
-                                <tr>
+                            @forelse($lookups as $item)
+                                <tr class="hover:bg-slate-50/50 border-b border-slate-50/50">
                                     <td class="py-2.5 px-4 font-mono text-slate-500">{{ $item->code }}</td>
                                     <td class="py-2.5 px-4 font-semibold text-[#0B1F3A]">{{ $item->label_en }}</td>
                                     <td class="py-2.5 px-4 text-slate-600">{{ $item->label_sw }}</td>
@@ -109,19 +76,28 @@
                                         </td>
                                     @endif
                                     <td class="py-2.5 px-4 text-right">
-                                        <form method="POST" action="{{ route('settings.lookups.toggle', $item) }}" class="inline">
-                                            @csrf
-                                            <button type="submit" class="px-2.5 py-1 rounded font-bold uppercase cursor-pointer {{ $item->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
-                                                {{ $item->is_active ? 'Active' : 'Disabled' }}
-                                            </button>
-                                        </form>
+                                        <button type="button" class="px-2.5 py-1 rounded font-bold uppercase cursor-pointer {{ $item->is_active ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-200 text-slate-600 border border-slate-300' }}"
+                                                onclick="openToggleLookupConfirm('{{ $item->id }}', '{{ $item->is_active ? 0 : 1 }}')"
+                                                title="{{ $sw ? 'Badilisha hali' : 'Toggle status' }}">
+                                            {{ $item->is_active ? __('shms.clear') : __('shms.disabled') }}
+                                        </button>
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr><td colspan="7" class="py-6 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna orodha.' : 'No lookups.' }}</td></tr>
+                            @endforelse>
                         </tbody>
                     </table>
                     </div>
                 </div>
+
+                {{-- Pagination --}}
+                @if($lookups->hasPages())
+                    <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-[11px]">
+                        <span class="text-slate-500">{{ $sw ? 'Kuonyesha' : 'Showing' }} {{ $lookups->first() }}-{{ $lookups->last() }} {{ $sw ? 'ya' : 'of' }} {{ $lookups->total() }}</span>
+                        {{ $lookups->links() }}
+                    </div>
+                @endif>
             </div>
         </div>
     @elseif($tab === 'centres')
@@ -261,4 +237,63 @@
         </form>
     @endif
 </div>
+
+{{-- Drawer: Add Lookup Item --}}
+<div id="addLookupDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    <div onclick="closeShmsDrawer('addLookupDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+        <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900">{{ $sw ? 'Ongeza Kipande cha Orodha' : 'Add Lookup Item' }}</h2>
+            <button type="button" onclick="closeShmsDrawer('addLookupDrawer')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+        </div>
+        <form method="POST" action="{{ route('settings.lookups.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+            @csrf
+            <input type="hidden" name="group_key" value="{{ $activeGroup }}">
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Code *' : 'Code *' }}</label>
+                <input type="text" name="code" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'English Label *' : 'English Label *' }}</label>
+                <input type="text" name="label_en" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kiswahili Label' : 'Kiswahili Label' }}</label>
+                <input type="text" name="label_sw" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('addLookupDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Confirm: Toggle Lookup Status --}}
+<x-confirm-dialog id="toggleLookupConfirm"
+                  title="{{ $sw ? 'Badilisha Hali' : 'Toggle Status' }}"
+                  message="{{ $sw ? 'Unabadilisha hali ya kipande hiki cha orodha.' : 'You are changing the status of this lookup item.' }}"
+                  confirmLabel="{{ __('shms.confirm') }}"
+                  cancelLabel="{{ __('shms.cancel') }}">
+</x-confirm-dialog>
+
+<script>
+    function openToggleLookupConfirm(id) {
+        const dlg = document.getElementById('toggleLookupConfirm');
+        if (!dlg) return;
+        dlg.classList.remove('hidden');
+        const btn = dlg.querySelector('[data-shms-action="confirm"]');
+        const fresh = btn.cloneNode(true);
+        btn.parentNode.replaceChild(fresh, btn);
+        fresh.onclick = function () {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '{{ route('settings.lookups.toggle', 0) }}'.replace(/\/0\/toggle$/, '/' + id + '/toggle');
+            form.innerHTML = '<input type="hidden" name="_token" value="{{ csrf_token() }}">';
+            document.body.appendChild(form);
+            form.submit();
+            closeShmsConfirm('toggleLookupConfirm');
+        };
+    }
+</script>
 @endsection

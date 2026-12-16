@@ -133,6 +133,7 @@ return [
     // Clients register (P1)
     'probation' => 'Kipindi cha Majaribio',
     'balance' => 'Salio',
+    'disabled' => 'Imesogezwa',
     'balance_due' => 'Inategemea',
     'overdue' => 'Zamani',
     'clear' => 'Safi',

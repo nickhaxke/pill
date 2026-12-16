@@ -26,12 +26,21 @@ class SettingsController extends Controller
         $activeGroup = array_key_exists($request->input('group', 'region'), $groups)
             ? $request->input('group', 'region')
             : 'region';
+        $lookupSearch = trim((string) $request->input('lookup_q', ''));
 
         $lookups = SystemLookup::query()
             ->where('group_key', $activeGroup)
+            ->when($lookupSearch !== '', function ($q) use ($lookupSearch) {
+                $q->where(function ($sq) use ($lookupSearch) {
+                    $sq->where('code', 'like', "%{$lookupSearch}%")
+                        ->orWhere('label_en', 'like', "%{$lookupSearch}%")
+                        ->orWhere('label_sw', 'like', "%{$lookupSearch}%");
+                });
+            })
             ->orderBy('sort_order')
             ->orderBy('label_en')
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
         $centres = Centre::with('beds')->orderBy('id')->get();
         $tariffs = ServiceTariff::with('centreOverrides')->orderBy('category')->orderBy('code')->get();
@@ -41,6 +50,7 @@ class SettingsController extends Controller
             'tab',
             'groups',
             'activeGroup',
+            'lookupSearch',
             'lookups',
             'centres',
             'tariffs',
