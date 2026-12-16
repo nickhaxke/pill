@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Doctor Consultation &amp; Digital Prescription Builder</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary": "#0c0400",
+            "on-secondary-fixed": "#00201d",
+            "on-secondary-container": "#006f66",
+            "on-primary-fixed-variant": "#364764",
+            "primary-fixed": "#d6e3ff",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-fixed-dim": "#ffb95f",
+            "surface-container-highest": "#e0e3e5",
+            "surface": "#f7f9fb",
+            "secondary-fixed-dim": "#6bd8cb",
+            "on-tertiary": "#ffffff",
+            "tertiary-container": "#2f1a00",
+            "on-primary-container": "#7587a7",
+            "background": "#f7f9fb",
+            "error": "#ba1a1a",
+            "inverse-primary": "#b5c7ea",
+            "surface-dim": "#d8dadc",
+            "surface-variant": "#e0e3e5",
+            "on-surface": "#191c1e",
+            "error-container": "#ffdad6",
+            "inverse-surface": "#2d3133",
+            "surface-bright": "#f7f9fb",
+            "on-primary-fixed": "#071c36",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#89f5e7",
+            "on-tertiary-container": "#bc7700",
+            "tertiary-fixed": "#ffddb8",
+            "on-error": "#ffffff",
+            "surface-container-high": "#e6e8ea",
+            "outline-variant": "#c4c6ce",
+            "secondary": "#006a61",
+            "on-tertiary-fixed-variant": "#653e00",
+            "inverse-on-surface": "#eff1f3",
+            "on-primary": "#ffffff",
+            "on-tertiary-fixed": "#2a1700",
+            "on-secondary": "#ffffff",
+            "primary-fixed-dim": "#b5c7ea",
+            "secondary-container": "#86f2e4",
+            "on-surface-variant": "#44474d",
+            "surface-container-low": "#f2f4f6",
+            "surface-tint": "#4d5f7d",
+            "surface-container": "#eceef0",
+            "on-secondary-fixed-variant": "#005049",
+            "primary-container": "#0b1f3a",
+            "on-error-container": "#93000a",
+            "primary": "#000615",
+            "outline": "#75777e"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ],
+            "mono": [
+              "JetBrains Mono"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased overflow-hidden flex h-screen w-screen">
+<!-- SideNavBar (Shared Component) -->
+<aside class="bg-primary-container dark:bg-primary font-headline text-on-primary dark:text-on-primary docked full-height left-0 w-64 border-r border-outline-variant dark:border-outline flex flex-col justify-between h-screen py-4 px-3 shrink-0">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-3 pb-6 mb-2 border-b border-on-primary-container/20">
+<div class="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center text-on-secondary font-bold text-lg shrink-0">
+          S
+        </div>
+<div class="flex flex-col">
+<span class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight">SHMS HMIS</span>
+<span class="text-xs text-on-primary-container font-medium">Sober House Care</span>
+</div>
+</div>
+<!-- Navigation Tabs -->
+<nav class="flex flex-col gap-1 mt-2">
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span>Clients</span>
+</a>
+<a class="text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-r-lg text-sm" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">medical_services</span>
+<span>Clinical</span>
+</a>
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">fact_check</span>
+<span>Roll Call</span>
+</a>
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">payments</span>
+<span>Billing</span>
+</a>
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Tabs -->
+<div class="flex flex-col gap-1 pt-4 border-t border-on-primary-container/20">
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+<a class="text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<div class="flex-1 flex flex-col h-screen overflow-hidden">
+<!-- TopNavBar (Shared Component) -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface font-headline text-on-surface dark:text-inverse-on-surface docked full-width top-0 border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 h-16 shrink-0">
+<!-- Left: Brand + Search Bar -->
+<div class="flex items-center gap-6">
+<span class="text-xl font-bold font-headline text-primary-container dark:text-inverse-primary tracking-tight">SHMS</span>
+<div class="relative w-72">
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+<input class="w-full pl-9 pr-3 py-1.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary" placeholder="Search Client ID, Name, or Rx..." type="text"/>
+</div>
+</div>
+<!-- Right: Multi-Centre Switcher, SW|EN Toggle, Icons, Avatar -->
+<div class="flex items-center gap-3">
+<!-- Multi-Centre Switcher -->
+<button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant hover:bg-surface-container-high transition-colors duration-150 text-xs font-semibold text-primary-container" id="centreSwitcherBtn">
+<span class="material-symbols-outlined text-[16px] text-secondary">apartment</span>
+<span>Assigned: Kigamboni VIP &amp; Men</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-bold text-[10px]">Switch</span>
+</button>
+<!-- SW | EN Toggle -->
+<div class="flex items-center bg-surface-container-low border border-outline-variant rounded-lg p-0.5 text-xs font-semibold">
+<button class="px-2 py-1 rounded text-on-surface-variant hover:text-on-surface transition-colors" id="langSw">SW</button>
+<button class="px-2 py-1 rounded bg-surface-container-lowest text-secondary shadow-sm font-bold" id="langEn">EN</button>
+</div>
+<!-- Trailing Icon Actions -->
+<button class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-container-highest hover:text-on-surface transition-colors duration-150" title="Notifications">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<button class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-container-highest hover:text-on-surface transition-colors duration-150" title="Doctor Role Badge">
+<span class="material-symbols-outlined text-[20px]">badge</span>
+</button>
+<!-- Staff User Avatar -->
+<div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A professional portrait of an East African male physician in a crisp white medical coat over a navy shirt, wearing a stethoscope, standing in a bright modern hospital clinic with soft natural lighting and a clean light-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBy43t5BqLJiQaQsA0qrAVMA0ZuJl9GGtvBwPRlfK8ClM_1fd1basHb54JZh0LWzsBRrEvyTTvA4gNnQYMPPs7YHe4Cy3Z8Q9wEENiFHBQ78D9xLWb4UBCBLK0bhDt2uV-muolzmcrm43Enb_oWaKYfoN4DossQ-Qr51FP9lY3r0rlXdfN7We5HSdHy_EmBc_xcGcKMZhMqQ_aKQCZN0x6jCPBYAGbrXZZZtfdjUkyBcnh9fqyiPxkuL60zIyBE6g"/>
+<div class="hidden xl:flex flex-col leading-tight">
+<span class="text-xs font-bold text-on-surface">Dr. Amani K.</span>
+<span class="text-[10px] text-secondary font-semibold">Visiting MO • Multi-Centre</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Sticky Hospital Patient Banner -->
+<div class="bg-surface-container-lowest border-b border-outline-variant px-6 py-3 flex flex-wrap items-center justify-between gap-4 shrink-0">
+<div class="flex items-center gap-4">
+<img class="w-11 h-11 rounded-full object-cover border-2 border-secondary" data-alt="A respectful, clear headshot portrait of a young Tanzanian man in his late twenties wearing a neat casual collared shirt against a neutral clinical light-gray background, illuminated by soft, even daylight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgNkp5hQZrCRcqK5htsS3soAoh1UYD5juRpGZrhDSZglR8le4rjQ6XIDkmCYfATMS8S-hhbEovLbvdT7cLUgASCpTDCZnm8uNSalhSWF_jebG3Vh-x9uyC_p9mcah4d0oc4d5k1QVXFxHoou2Nvpq0p95uCrqSdbGe705cM5flToTEyyaPbhRgRigVn0MIpLAwtxbf2ETFJLwVbYFq_NBaFhr8cRyULHRaHUom9r6SXO5faF3GukV8zC5PGG44_w"/>
+<div class="flex flex-col">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h1 class="text-base font-bold text-primary-container">Juma M.</h1>
+<span class="font-mono-code text-xs font-semibold px-2 py-0.5 rounded bg-surface-container-low border border-outline-variant text-on-surface">SH-KIG-2026-014</span>
+<span class="text-xs font-medium text-on-surface-variant">Kigamboni Men • Bed 3B</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-xs font-bold">
+<span class="material-symbols-outlined text-[14px]">warning</span>
+              Allergy: Penicillin
+            </span>
+<span class="font-mono-code text-xs font-semibold px-2 py-0.5 rounded bg-secondary-container/50 text-on-secondary-fixed-variant">BP 118/76</span>
+</div>
+<div class="flex items-center gap-4 text-xs text-on-surface-variant mt-0.5">
+<span>Day 18 in Program</span>
+<span>•</span>
+<span>Active Meds: <strong class="text-on-surface">Diazepam 10mg, Thiamine B1</strong></span>
+<span>•</span>
+<span>Balance Due: <strong class="font-mono-code text-on-surface">TZS 145,000</strong></span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-semibold text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px] text-secondary">receipt_long</span>
+          + Write Bill
+        </button>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-semibold text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px] text-primary-container">picture_as_pdf</span>
+          Parent Report PDF
+        </button>
+</div>
+</div>
+<!-- Split Workspace: Left 30% Queue | Right 70% Consultation & Rx -->
+<div class="flex-1 flex overflow-hidden">
+<!-- Left 30% Sidebar Panel: Today Consultation & Review Queue -->
+<section class="w-[30%] min-w-[290px] max-w-[380px] bg-surface-container-lowest border-r border-outline-variant flex flex-col overflow-hidden">
+<div class="p-4 border-b border-outline-variant flex items-center justify-between">
+<div>
+<h2 class="text-sm font-bold text-primary-container">Today Consultation &amp; Review Queue</h2>
+<p class="text-xs text-on-surface-variant mt-0.5">5 clients scheduled • Kigamboni</p>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold">5</span>
+</div>
+<div class="flex-1 overflow-y-auto divide-y divide-outline-variant/60" id="queueList">
+<!-- Client 1: Selected -->
+<button class="queue-item w-full text-left p-4 bg-secondary-container/25 border-l-4 border-secondary transition-colors" onclick="selectClient(this, 'Juma M.', 'SH-KIG-2026-014')">
+<div class="flex items-center justify-between mb-1">
+<span class="text-sm font-bold text-primary-container">Juma M.</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-container text-on-primary">IPD</span>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant">
+<span class="font-mono-code">SH-KIG-2026-014</span>
+<span class="text-secondary font-semibold">In Consultation</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1.5 truncate">Detox Day 18 • Insomnia &amp; Lab Review</p>
+</button>
+<!-- Client 2 -->
+<button class="queue-item w-full text-left p-4 hover:bg-surface-container-low border-l-4 border-transparent transition-colors" onclick="selectClient(this, 'Hassan R.', 'SH-KIG-2026-021')">
+<div class="flex items-center justify-between mb-1">
+<span class="text-sm font-bold text-on-surface">Hassan R.</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">OPD</span>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant">
+<span class="font-mono-code">SH-KIG-2026-021</span>
+<span>10:30 AM</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1.5 truncate">Follow-up • Medication Refill</p>
+</button>
+<!-- Client 3 -->
+<button class="queue-item w-full text-left p-4 hover:bg-surface-container-low border-l-4 border-transparent transition-colors" onclick="selectClient(this, 'Neema S.', 'SH-VIP-2026-008')">
+<div class="flex items-center justify-between mb-1">
+<span class="text-sm font-bold text-on-surface">Neema S.</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-container text-on-primary">IPD</span>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant">
+<span class="font-mono-code">SH-VIP-2026-008</span>
+<span>11:00 AM</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1.5 truncate">Kigamboni VIP • Admission Assessment</p>
+</button>
+<!-- Client 4 -->
+<button class="queue-item w-full text-left p-4 hover:bg-surface-container-low border-l-4 border-transparent transition-colors" onclick="selectClient(this, 'Baraka T.', 'SH-KIG-2026-019')">
+<div class="flex items-center justify-between mb-1">
+<span class="text-sm font-bold text-on-surface">Baraka T.</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-container text-on-primary">IPD</span>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant">
+<span class="font-mono-code">SH-KIG-2026-019</span>
+<span>11:30 AM</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1.5 truncate">BP Check &amp; Tremor Evaluation</p>
+</button>
+<!-- Client 5 -->
+<button class="queue-item w-full text-left p-4 hover:bg-surface-container-low border-l-4 border-transparent transition-colors" onclick="selectClient(this, 'Kelvin D.', 'SH-KIG-2026-004')">
+<div class="flex items-center justify-between mb-1">
+<span class="text-sm font-bold text-on-surface">Kelvin D.</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">OPD</span>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant">
+<span class="font-mono-code">SH-KIG-2026-004</span>
+<span>12:00 PM</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1.5 truncate">Toxicology Clearance Review</p>
+</button>
+</div>
+</section>
+<!-- Main 70% Workspace -->
+<main class="flex-1 bg-surface overflow-y-auto p-6 space-y-6">
+<!-- 1) Consultation SOAP Notes & Partner Lab Results Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5">
+<div class="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-secondary">clinical_notes</span>
+<h2 class="text-base font-bold text-primary-container">1. Consultation SOAP Notes &amp; Partner Lab Results</h2>
+</div>
+<span class="text-xs font-mono-code text-on-surface-variant">Visit: 14 May 2026 • 09:45 EAT</span>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+<!-- Left 2 cols: SOAP Inputs -->
+<div class="lg:col-span-2 space-y-4">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div>
+<label class="block text-xs font-bold text-on-surface-variant mb-1">Chief Complaint (Subjective)</label>
+<textarea class="w-full text-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-2.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" rows="2">Mild nocturnal insomnia and residual anxiety; appetite improving on Day 18.</textarea>
+</div>
+<div>
+<label class="block text-xs font-bold text-on-surface-variant mb-1">Clinical Findings (Objective)</label>
+<textarea class="w-full text-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-2.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" rows="2">Alert, oriented x3. BP 118/76 mmHg, HR 74 bpm. No resting tremor. Hydration adequate.</textarea>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div>
+<label class="block text-xs font-bold text-on-surface-variant mb-1">Diagnosis / Assessment (ICD-10)</label>
+<input class="w-full text-sm rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="F10.30 — Alcohol Withdrawal, Uncomplicated (Stabilizing)"/>
+</div>
+<div>
+<label class="block text-xs font-bold text-on-surface-variant mb-1">Partner Hospital Referral</label>
+<select class="w-full text-sm rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+<option selected="">None — Manage at Sober House</option>
+<option>Muhimbili National Hospital (MNH)</option>
+<option>Temeke Regional Referral Hospital</option>
+<option>Aga Khan Hospital Dar es Salaam</option>
+</select>
+</div>
+</div>
+</div>
+<!-- Right 1 col: Lab Result Upload Card -->
+<div class="bg-surface-container-low border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="text-xs font-bold text-primary-container uppercase tracking-wider">Partner Lab Results</span>
+<span class="material-symbols-outlined text-secondary text-[18px]">science</span>
+</div>
+<div class="bg-surface-container-lowest border border-secondary/40 rounded-lg p-3 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[20px] shrink-0" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<div>
+<p class="text-xs font-bold text-secondary">HIV / Hep-B / Toxicology PDF Uploaded ✓</p>
+<p class="text-[11px] text-on-surface-variant mt-0.5 font-mono-code">LAB-KIG-014.pdf • 1.2 MB</p>
+</div>
+</div>
+</div>
+<button class="mt-3 w-full py-2 px-3 rounded-lg border border-dashed border-outline bg-surface-container-lowest hover:bg-surface-container-high text-xs font-semibold text-primary-container flex items-center justify-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px]">upload_file</span>
+                Upload Additional Lab PDF
+              </button>
+</div>
+</div>
+</section>
+<!-- 2) Digital Prescription Builder Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-secondary">prescriptions</span>
+<h2 class="text-base font-bold text-primary-container">2. Digital Prescription Builder</h2>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+                Auto-Send to Nurse MAR Queue
+              </span>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-xs font-bold text-primary-container flex items-center gap-1 transition-colors" onclick="addMedicationRow()">
+<span class="material-symbols-outlined text-[16px]">add</span>
+              + Add Medication
+            </button>
+</div>
+<!-- Medication Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+<th class="py-2.5 pr-3">Drug Name</th>
+<th class="py-2.5 px-3">Dosage</th>
+<th class="py-2.5 px-3">Route</th>
+<th class="py-2.5 px-3">Frequency Slot</th>
+<th class="py-2.5 px-3">Duration</th>
+<th class="py-2.5 pl-3 text-right">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 text-sm" id="rxTableBody">
+<!-- Row 1: Diazepam -->
+<tr>
+<td class="py-3 pr-3">
+<input class="w-full text-sm font-semibold rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="Diazepam"/>
+</td>
+<td class="py-3 px-3">
+<input class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="10mg"/>
+</td>
+<td class="py-3 px-3">
+<select class="text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+<option selected="">Oral</option>
+<option>IM</option>
+<option>IV</option>
+</select>
+</td>
+<td class="py-3 px-3">
+<div class="flex items-center gap-2.5 text-xs font-medium text-on-surface flex-wrap">
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input checked="" class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Morning</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Noon</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input checked="" class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Evening</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Night</span>
+</label>
+</div>
+</td>
+<td class="py-3 px-3">
+<input class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="14 Days"/>
+</td>
+<td class="py-3 pl-3 text-right">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/40 transition-colors" onclick="this.closest('tr').remove()" title="Remove">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</td>
+</tr>
+<!-- Row 2: Thiamine B1 -->
+<tr>
+<td class="py-3 pr-3">
+<input class="w-full text-sm font-semibold rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="Thiamine B1"/>
+</td>
+<td class="py-3 px-3">
+<input class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="100mg"/>
+</td>
+<td class="py-3 px-3">
+<select class="text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+<option selected="">Oral</option>
+<option>IM</option>
+<option>IV</option>
+</select>
+</td>
+<td class="py-3 px-3">
+<div class="flex items-center gap-2.5 text-xs font-medium text-on-surface flex-wrap">
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input checked="" class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Morning</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Noon</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input checked="" class="rounded border-outline text-secondary focus:ring-1 focus:ring-secondary" type="checkbox"/>
+<span>Evening</span>
+</label>
+<label class="inline-flex items-center gap-1 cursor-pointer">
+<input class="rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span>Night</span>
+</label>
+</div>
+</td>
+<td class="py-3 px-3">
+<input class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary" type="text" value="14 Days"/>
+</td>
+<td class="py-3 pl-3 text-right">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/40 transition-colors" onclick="this.closest('tr').remove()" title="Remove">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Footer Actions: Billing Folio Toggle & Sign Consultation CTA -->
+<div class="mt-5 pt-4 border-t border-outline-variant flex flex-wrap items-center justify-between gap-4">
+<label class="flex items-center gap-3 cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline text-secondary focus:ring-secondary" type="checkbox"/>
+<span class="text-xs font-semibold text-on-surface">Post Chargeable Medication/Lab to Client Billing Folio</span>
+</label>
+<button class="px-5 py-2.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-on-secondary text-sm font-bold flex items-center gap-2 shadow-sm transition-colors" onclick="signConsultation()">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+              Sign Consultation &amp; Activate Rx
+            </button>
+</div>
+</section>
+</main>
+</div>
+</div>
+<!-- Toast Notification -->
+<div class="fixed bottom-5 right-5 hidden bg-primary-container text-on-primary px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-semibold z-50" id="toast">
+<span class="material-symbols-outlined text-secondary-fixed">check_circle</span>
+<span id="toastMsg">Consultation signed &amp; Rx activated in Nurse MAR Queue.</span>
+</div>
+<script>
+    function selectClient(el, name, id) {
+      document.querySelectorAll('.queue-item').forEach(item => {
+        item.classList.remove('bg-secondary-container/25', 'border-secondary');
+        item.classList.add('border-transparent');
+      });
+      el.classList.add('bg-secondary-container/25', 'border-secondary');
+      el.classList.remove('border-transparent');
+    }
+
+    function addMedicationRow() {
+      const tbody = document.getElementById('rxTableBody');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="py-3 pr-3">
+          <input type="text" placeholder="Medication Name" class="w-full text-sm font-semibold rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+        </td>
+        <td class="py-3 px-3">
+          <input type="text" value="100mg" class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+        </td>
+        <td class="py-3 px-3">
+          <select class="text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+            <option selected>Oral</option>
+            <option>IM</option>
+            <option>IV</option>
+          </select>
+        </td>
+        <td class="py-3 px-3">
+          <div class="flex items-center gap-2.5 text-xs font-medium text-on-surface flex-wrap">
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" checked class="rounded border-outline text-secondary focus:ring-secondary">
+              <span>Morning</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="rounded border-outline text-secondary focus:ring-secondary">
+              <span>Noon</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" checked class="rounded border-outline text-secondary focus:ring-secondary">
+              <span>Evening</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="rounded border-outline text-secondary focus:ring-secondary">
+              <span>Night</span>
+            </label>
+          </div>
+        </td>
+        <td class="py-3 px-3">
+          <input type="text" value="14 Days" class="w-24 font-mono-code text-sm rounded-lg border border-outline-variant px-2.5 py-1.5 text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary">
+        </td>
+        <td class="py-3 pl-3 text-right">
+          <button onclick="this.closest('tr').remove()" class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/40 transition-colors" title="Remove">
+            <span class="material-symbols-outlined text-[18px]">delete</span>
+          </button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    function signConsultation() {
+      const toast = document.getElementById('toast');
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3500);
+    }
+  </script>
+</body></html>

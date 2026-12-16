@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+
+<html class="light" lang="sw"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>SHMS • Jiko &amp; Stoo ya Chakula</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline": "#75777e",
+            "tertiary-container": "#2f1a00",
+            "on-primary-container": "#7587a7",
+            "on-secondary-container": "#006f66",
+            "tertiary": "#0c0400",
+            "on-tertiary-fixed-variant": "#653e00",
+            "primary": "#000615",
+            "on-primary-fixed-variant": "#364764",
+            "surface-bright": "#f7f9fb",
+            "tertiary-fixed": "#ffddb8",
+            "background": "#f7f9fb",
+            "surface-container-high": "#e6e8ea",
+            "surface-dim": "#d8dadc",
+            "on-error-container": "#93000a",
+            "primary-fixed-dim": "#b5c7ea",
+            "inverse-surface": "#2d3133",
+            "on-background": "#191c1e",
+            "on-secondary-fixed": "#00201d",
+            "on-tertiary-fixed": "#2a1700",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "inverse-on-surface": "#eff1f3",
+            "surface-variant": "#e0e3e5",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface": "#191c1e",
+            "surface": "#f7f9fb",
+            "surface-container-low": "#f2f4f6",
+            "primary-fixed": "#d6e3ff",
+            "secondary-fixed": "#89f5e7",
+            "secondary-container": "#86f2e4",
+            "surface-container": "#eceef0",
+            "error": "#ba1a1a",
+            "secondary-fixed-dim": "#6bd8cb",
+            "on-tertiary-container": "#bc7700",
+            "secondary": "#006a61",
+            "on-secondary-fixed-variant": "#005049",
+            "on-primary-fixed": "#071c36",
+            "on-tertiary": "#ffffff",
+            "on-secondary": "#ffffff",
+            "primary-container": "#0b1f3a",
+            "inverse-primary": "#b5c7ea",
+            "on-primary": "#ffffff",
+            "on-surface-variant": "#44474d",
+            "outline-variant": "#c4c6ce",
+            "surface-container-lowest": "#ffffff",
+            "surface-tint": "#4d5f7d",
+            "tertiary-fixed-dim": "#ffb95f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": ["Plus Jakarta Sans"],
+            "display": ["Plus Jakarta Sans"],
+            "body": ["Plus Jakarta Sans"],
+            "label": ["Plus Jakarta Sans"],
+            "mono": ["JetBrains Mono", "monospace"]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+<div class="max-w-[390px] mx-auto min-h-screen bg-surface relative pb-24 shadow-sm">
+<!-- 1. Compact Top Header -->
+<header class="sticky top-0 z-50 flex justify-between items-center w-full px-4 py-2.5 bg-primary-container text-on-primary shadow-sm">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-8 h-8 rounded-lg bg-secondary/20 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary-fixed text-[18px]" data-icon="restaurant">restaurant</span>
+</div>
+<div class="min-w-0">
+<h1 class="font-headline text-sm font-bold tracking-tight text-on-primary truncate">Jiko &amp; Stoo • Kigamboni Men</h1>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="inline-flex items-center gap-1 text-[10px] font-medium text-primary-fixed-dim bg-on-primary/10 px-1.5 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-fixed"></span>
+              Mpishi: Mama Amina
+            </span>
+</div>
+</div>
+</div>
+<!-- SW | EN Toggle -->
+<div aria-label="Language toggle" class="flex items-center bg-on-primary/10 rounded-lg p-0.5 shrink-0" role="group">
+<button class="px-2 py-1 text-[11px] font-bold rounded-md bg-secondary text-on-secondary transition-all active:scale-95" id="lang-sw" onclick="setLang('sw')">SW</button>
+<button class="px-2 py-1 text-[11px] font-bold rounded-md text-primary-fixed-dim hover:text-on-primary transition-all active:scale-95" id="lang-en" onclick="setLang('en')">EN</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="px-3.5 pt-3.5 space-y-4">
+<!-- 2. Top Live Occupancy Banner -->
+<section aria-label="Active Headcount" class="bg-surface-container-lowest rounded-xl p-3.5 border border-outline-variant/60 shadow-xs">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-secondary-container/60 text-on-secondary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="group">group</span>
+</div>
+<div>
+<p class="text-[11px] font-semibold text-on-surface-variant leading-tight">Wateja Waliopo Leo (Active Headcount)</p>
+<div class="flex items-baseline gap-1.5 mt-0.5">
+<span class="font-mono-num text-base font-bold text-primary-container">42 Residents</span>
+<span class="text-xs font-semibold text-secondary">(+ 2 Special Diet)</span>
+</div>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary-container text-on-secondary-container shrink-0">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span>
+            LIVE
+          </span>
+</div>
+</section>
+<!-- 3. Section 1: Milo ya Leo (Today Meals) -->
+<section aria-labelledby="meals-heading" class="space-y-2.5">
+<div class="flex items-center justify-between px-0.5">
+<h2 class="font-headline text-sm font-extrabold text-primary-container tracking-tight" id="meals-heading">Milo ya Leo (Today Meals)</h2>
+<span class="font-mono-num text-[11px] font-semibold text-on-surface-variant">1/4 Logged</span>
+</div>
+<div class="grid grid-cols-1 gap-2.5">
+<!-- Card 1: Chai / Asubuhi -->
+<div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/60 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-secondary-container/50 text-on-secondary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="local_cafe">local_cafe</span>
+</div>
+<div class="min-w-0">
+<h3 class="text-xs font-bold text-on-surface truncate">Chai / Asubuhi</h3>
+<p class="font-mono-num text-[11px] text-on-surface-variant mt-0.5">42 Portions • 07:30</p>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-secondary-container text-on-secondary-container shrink-0">
+              Done ✓
+            </span>
+</div>
+<!-- Card 2: Chakula cha Mchana (Primary CTA) -->
+<div class="bg-surface-container-lowest rounded-xl p-3.5 border-2 border-secondary/40 shadow-xs flex flex-col gap-2.5" id="lunch-card">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-start gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-secondary text-on-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="lunch_dining">lunch_dining</span>
+</div>
+<div class="min-w-0">
+<h3 class="text-xs font-bold text-primary-container">Chakula cha Mchana</h3>
+<p class="text-[11px] text-on-surface-variant mt-0.5 leading-snug">Rice, Beans, Greens, Fruit</p>
+</div>
+</div>
+<span class="font-mono-num text-[11px] font-semibold text-secondary shrink-0">13:00</span>
+</div>
+<button class="w-full py-2 px-3 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95" id="lunch-cta" onclick="logMeal('lunch')">
+<span class="material-symbols-outlined text-[16px]" data-icon="check_circle">check_circle</span>
+<span>Log Now</span>
+</button>
+</div>
+<!-- Card 3: Chakula cha Jioni -->
+<div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/60 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="dinner_dining">dinner_dining</span>
+</div>
+<div class="min-w-0">
+<h3 class="text-xs font-bold text-on-surface truncate">Chakula cha Jioni</h3>
+<p class="font-mono-num text-[11px] text-on-surface-variant mt-0.5">42 Portions • 19:00</p>
+</div>
+</div>
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface-container text-on-surface-variant shrink-0">
+              Pending
+            </span>
+</div>
+<!-- Card 4: Matunda / Mlo Maalum -->
+<div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/60 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-tertiary-fixed/70 text-on-tertiary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="medical_services">medical_services</span>
+</div>
+<div class="min-w-0">
+<h3 class="text-xs font-bold text-on-surface truncate">Matunda / Mlo Maalum</h3>
+<p class="text-[11px] text-on-surface-variant mt-0.5">2 Sick Clients • Soft Diet</p>
+</div>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary-container text-[11px] font-bold transition-all active:scale-95 shrink-0" onclick="showToast('Mlo Maalum (2 Sick Clients) umerekodiwa')">
+              + Log
+            </button>
+</div>
+</div>
+</section>
+<!-- 4. Section 2: Stoo ya Chakula (Pantry Stock) -->
+<section aria-labelledby="pantry-heading" class="space-y-2.5 pt-1">
+<div class="flex items-center justify-between px-0.5">
+<h2 class="font-headline text-sm font-extrabold text-primary-container tracking-tight" id="pantry-heading">Stoo ya Chakula (Pantry Stock)</h2>
+<span class="text-[11px] font-semibold text-error">2 Alerts</span>
+</div>
+<div class="grid grid-cols-1 gap-2.5">
+<!-- Item 1: Rice (Mchele) -->
+<div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/60 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="text-xs font-bold text-on-surface">Rice (Mchele)</h3>
+<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">OK</span>
+</div>
+<p class="font-mono-num text-sm font-bold text-primary-container mt-0.5" id="stock-rice">120 kg</p>
+</div>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary-container text-[11px] font-bold transition-all active:scale-95 shrink-0" onclick="adjustStock('rice', 'Rice (Mchele)')">
+              + Stock In / Out
+            </button>
+</div>
+<!-- Item 2: Cooking Oil (LOW STOCK - Red Alert) -->
+<div class="bg-error-container/35 rounded-xl p-3 border border-error/40 space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-error text-[16px]" data-icon="warning">warning</span>
+<h3 class="text-xs font-bold text-on-error-container">Cooking Oil</h3>
+<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-error text-on-error">LOW STOCK</span>
+</div>
+<p class="font-mono-num text-sm font-bold text-on-error-container mt-0.5">4 Liters</p>
+</div>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-lowest/90 text-on-error-container border border-error/20 text-[11px] font-bold transition-all active:scale-95 shrink-0" onclick="adjustStock('oil', 'Cooking Oil')">
+                + Stock In / Out
+              </button>
+</div>
+<button class="w-full py-2 px-3 rounded-lg bg-error hover:bg-on-error-container text-on-error text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95" onclick="showToast('Ombi la Manunuzi ya Cooking Oil limetumwa!')">
+<span class="material-symbols-outlined text-[16px]" data-icon="shopping_cart">shopping_cart</span>
+<span>Omba Manunuzi (Request Food)</span>
+</button>
+</div>
+<!-- Item 3: Beans (Maharage) -->
+<div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/60 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="text-xs font-bold text-on-surface">Beans (Maharage)</h3>
+<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">OK</span>
+</div>
+<p class="font-mono-num text-sm font-bold text-primary-container mt-0.5">85 kg</p>
+</div>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary-container text-[11px] font-bold transition-all active:scale-95 shrink-0" onclick="adjustStock('beans', 'Beans (Maharage)')">
+              + Stock In / Out
+            </button>
+</div>
+<!-- Item 4: Sugar (Low Amber) -->
+<div class="bg-tertiary-fixed/30 rounded-xl p-3 border border-tertiary-fixed-dim/60 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="text-xs font-bold text-on-tertiary-fixed">Sugar</h3>
+<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant">Low Amber</span>
+</div>
+<p class="font-mono-num text-sm font-bold text-on-tertiary-fixed mt-0.5">6 kg</p>
+</div>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-lowest text-on-tertiary-fixed-variant border border-tertiary-fixed-dim/50 text-[11px] font-bold transition-all active:scale-95 shrink-0" onclick="adjustStock('sugar', 'Sugar')">
+              + Stock In / Out
+            </button>
+</div>
+</div>
+</section>
+</main>
+<!-- Toast Feedback -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden bg-primary-container text-on-primary text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap" id="toast">
+<span id="toast-msg"></span>
+</div>
+<!-- 5. Sticky Bottom Mobile Navigation (3 items: Milo, Stoo, Maombi ya Chakula) -->
+<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-50 flex justify-around items-center px-2 py-1.5 bg-surface-container-lowest shadow-[0_-2px_10px_rgba(11,31,58,0.06)]">
+<button class="nav-btn flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-xl px-4 py-1.5 active:scale-95 transition-all duration-150" onclick="setNav(this, 'Milo')">
+<span class="material-symbols-outlined text-[20px]" data-icon="restaurant_menu">restaurant_menu</span>
+<span class="font-label text-xs font-medium mt-0.5">Milo</span>
+</button>
+<button class="nav-btn flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-xl px-4 py-1.5 active:scale-95 transition-all duration-150" onclick="setNav(this, 'Stoo')">
+<span class="material-symbols-outlined text-[20px]" data-icon="inventory_2">inventory_2</span>
+<span class="font-label text-xs font-medium mt-0.5">Stoo</span>
+</button>
+<button class="nav-btn flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-xl px-3 py-1.5 active:scale-95 transition-all duration-150" onclick="setNav(this, 'Maombi ya Chakula')">
+<span class="material-symbols-outlined text-[20px]" data-icon="shopping_bag">shopping_bag</span>
+<span class="font-label text-xs font-medium mt-0.5">Maombi ya Chakula</span>
+</button>
+</nav>
+</div>
+<script>
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+    }
+
+    function setLang(lang) {
+      const sw = document.getElementById('lang-sw');
+      const en = document.getElementById('lang-en');
+      if (lang === 'sw') {
+        sw.className = 'px-2 py-1 text-[11px] font-bold rounded-md bg-secondary text-on-secondary transition-all active:scale-95';
+        en.className = 'px-2 py-1 text-[11px] font-bold rounded-md text-primary-fixed-dim hover:text-on-primary transition-all active:scale-95';
+        showToast('Lugha: Kiswahili');
+      } else {
+        en.className = 'px-2 py-1 text-[11px] font-bold rounded-md bg-secondary text-on-secondary transition-all active:scale-95';
+        sw.className = 'px-2 py-1 text-[11px] font-bold rounded-md text-primary-fixed-dim hover:text-on-primary transition-all active:scale-95';
+        showToast('Language: English');
+      }
+    }
+
+    function logMeal(id) {
+      const btn = document.getElementById('lunch-cta');
+      btn.className = 'w-full py-2 px-3 rounded-lg bg-secondary-container text-on-secondary-container text-xs font-bold flex items-center justify-center gap-1.5 transition-all';
+      btn.innerHTML = '<span>Done ✓ (42 Portions Logged)</span>';
+      showToast('Chakula cha Mchana kimerekodiwa!');
+    }
+
+    function adjustStock(key, label) {
+      showToast(`Sasisha Stoo: ${label}`);
+    }
+
+    function setNav(el, name) {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.className = 'nav-btn flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-xl px-3 py-1.5 active:scale-95 transition-all duration-150';
+      });
+      el.className = 'nav-btn flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-xl px-4 py-1.5 active:scale-95 transition-all duration-150';
+      showToast(name);
+    }
+  </script>
+</body></html>

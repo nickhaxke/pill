@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Formal Residential Admission Wizard (Mapokezi)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#ffdad6",
+            "outline-variant": "#c4c6ce",
+            "on-primary-fixed-variant": "#364764",
+            "tertiary-fixed-dim": "#ffb95f",
+            "tertiary-fixed": "#ffddb8",
+            "on-primary-container": "#7587a7",
+            "secondary-fixed": "#89f5e7",
+            "error": "#ba1a1a",
+            "on-tertiary-fixed": "#2a1700",
+            "on-error-container": "#93000a",
+            "primary-fixed-dim": "#b5c7ea",
+            "on-tertiary-container": "#bc7700",
+            "background": "#f7f9fb",
+            "on-primary-fixed": "#071c36",
+            "on-error": "#ffffff",
+            "primary-fixed": "#d6e3ff",
+            "surface-dim": "#d8dadc",
+            "secondary": "#006a61",
+            "on-secondary-fixed": "#00201d",
+            "secondary-fixed-dim": "#6bd8cb",
+            "on-secondary": "#ffffff",
+            "inverse-surface": "#2d3133",
+            "primary": "#000615",
+            "surface-variant": "#e0e3e5",
+            "on-secondary-fixed-variant": "#005049",
+            "on-background": "#191c1e",
+            "outline": "#75777e",
+            "surface-container-highest": "#e0e3e5",
+            "primary-container": "#0b1f3a",
+            "surface-bright": "#f7f9fb",
+            "on-surface": "#191c1e",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "tertiary-container": "#2f1a00",
+            "tertiary": "#0c0400",
+            "on-surface-variant": "#44474d",
+            "inverse-primary": "#b5c7ea",
+            "on-secondary-container": "#006f66",
+            "on-tertiary-fixed-variant": "#653e00",
+            "surface-container-high": "#e6e8ea",
+            "on-primary": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "surface": "#f7f9fb",
+            "inverse-on-surface": "#eff1f3",
+            "secondary-container": "#86f2e4",
+            "surface-container": "#eceef0",
+            "surface-tint": "#4d5f7d"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-secondary-container selection:text-on-secondary-fixed">
+<div class="flex min-h-screen w-full">
+<!-- Left Sidebar (SideNavBar) -->
+<aside class="hidden md:flex flex-col justify-between h-screen w-64 py-4 px-3 bg-primary-container dark:bg-primary border-r border-outline-variant dark:border-outline sticky top-0 shrink-0 font-headline text-on-primary dark:text-on-primary">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-3 pb-6 mb-4 border-b border-on-primary-container/20">
+<div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shrink-0">
+<span class="material-symbols-outlined text-2xl">local_hospital</span>
+</div>
+<div class="min-w-0">
+<div class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight tracking-tight">SHMS HMIS</div>
+<div class="text-xs text-on-primary-container font-medium truncate">Sober House Care</div>
+</div>
+</div>
+<!-- Primary Navigation -->
+<nav class="space-y-1">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm" href="#">
+<span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">group</span>
+<span>Clients</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">medical_services</span>
+<span>Clinical</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">fact_check</span>
+<span>Roll Call</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">payments</span>
+<span>Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="space-y-1 pt-4 border-t border-on-primary-container/20">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150 text-sm font-medium" href="#">
+<span class="material-symbols-outlined text-xl">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- Top Header (TopNavBar) -->
+<header class="sticky top-0 z-30 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 h-16 font-headline text-on-surface dark:text-inverse-on-surface">
+<!-- Left: Brand (mobile) + Global Search Bar -->
+<div class="flex items-center gap-4 flex-1 max-w-xl">
+<span class="md:hidden text-xl font-bold font-headline text-primary-container dark:text-inverse-primary">SHMS</span>
+<div class="relative w-full max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
+<input class="w-full pl-10 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary transition-colors duration-150" placeholder="Search client ID, alias, or receipt (e.g. SH-KIG-2026-014)..." type="text"/>
+</div>
+</div>
+<!-- Right: Centre Context Selector, SW | EN, Notifications, Badge, Staff Avatar -->
+<div class="flex items-center gap-3">
+<!-- Centre Context Selector -->
+<div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-sm font-semibold text-primary-container">
+<span class="material-symbols-outlined text-secondary text-lg">domain</span>
+<select aria-label="Centre Context" class="bg-transparent border-none p-0 pr-6 text-sm font-semibold text-primary-container focus:ring-0 cursor-pointer">
+<option selected="">Kigamboni VIP Centre</option>
+<option>Mbezi Beach Centre</option>
+<option>Arusha Recovery House</option>
+</select>
+</div>
+<!-- Bilingual SW | EN Toggle -->
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-bold tracking-wide text-on-surface transition-colors duration-150" id="langToggle" type="button">
+            SW | EN
+          </button>
+<!-- Trailing Icon Actions -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-xl">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<div class="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/60 text-on-secondary-fixed-variant text-xs font-semibold">
+<span class="material-symbols-outlined text-base">badge</span>
+<span>Intake Officer</span>
+</div>
+<!-- Staff User Avatar -->
+<img alt="Staff User Avatar" class="w-9 h-9 rounded-full object-cover border border-outline-variant shrink-0" data-alt="A professional portrait of an East African healthcare intake officer in a crisp navy clinical blazer over a white shirt, standing in a bright modern hospital reception area. Soft, natural daylight illuminates the scene, reflecting a compassionate, trustworthy, and clinical HMIS aesthetic with a clean light-mode background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBJHuTbG3ceq6wWN4Pgj1SlY6iqfk6HPb5Bbmqm49Od-5ViPD5zJK1OuK0r27S2FVTNfB_ZkLPRSGhjCo8RSar9gJYKoKeK6cTCxcMx_swnSgfSceX2xAjBv6APSVpotMApJM1GqnQ2KHIVBsQf85um0l-aTkv8KQYvJprGk0MN5GaQUUuLBdTJHEIHd4m89M_BC94-P1i7XSbpnDx6XsWQZnyOB72Z3cP8ThRxRIckGl466gwM_qNt3QWb34EH9Q"/>
+</div>
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+<!-- Page Header & Horizontal 5-Step Admission Wizard Stepper -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 space-y-6">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 text-xs font-semibold text-secondary uppercase tracking-wider mb-1">
+<span class="material-symbols-outlined text-base">assignment_ind</span>
+<span>Admissions • Mapokezi</span>
+</div>
+<h1 class="text-2xl font-extrabold font-headline text-primary-container tracking-tight">
+                Formal Residential Admission Wizard (Mapokezi)
+              </h1>
+</div>
+<div class="flex items-center gap-2 text-xs text-on-surface-variant bg-surface-container-low px-3 py-2 rounded-lg border border-outline-variant">
+<span class="material-symbols-outlined text-base text-secondary">schedule</span>
+<span>Draft Auto-Saved • <span class="font-mono-code font-semibold text-on-surface">10:42 EAT</span></span>
+</div>
+</div>
+<!-- 5-Step Horizontal Stepper -->
+<nav aria-label="Admission Progress" class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+<!-- Step 1: Completed -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-secondary-container/30 border border-secondary/30">
+<div class="w-7 h-7 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-base" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+<div class="min-w-0">
+<div class="text-xs font-bold text-secondary truncate">1. Client Identity &amp; Alias</div>
+<div class="text-[11px] text-on-secondary-fixed-variant">Completed</div>
+</div>
+</div>
+<!-- Step 2: Active -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-secondary text-on-secondary border border-secondary">
+<div class="w-7 h-7 rounded-full bg-on-secondary text-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                2
+              </div>
+<div class="min-w-0">
+<div class="text-xs font-bold truncate">2. Centre &amp; Bed Assignment</div>
+<div class="text-[11px] text-secondary-fixed">Active Step</div>
+</div>
+</div>
+<!-- Step 3: Upcoming -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="w-7 h-7 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center font-bold text-xs shrink-0">
+                3
+              </div>
+<div class="min-w-0">
+<div class="text-xs font-semibold text-on-surface-variant truncate">3. Authorized Guardians</div>
+<div class="text-[11px] text-outline">Upcoming</div>
+</div>
+</div>
+<!-- Step 4: Upcoming -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="w-7 h-7 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center font-bold text-xs shrink-0">
+                4
+              </div>
+<div class="min-w-0">
+<div class="text-xs font-semibold text-on-surface-variant truncate">4. Substance, Screening &amp; Belongings</div>
+<div class="text-[11px] text-outline">Upcoming</div>
+</div>
+</div>
+<!-- Step 5: Upcoming -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="w-7 h-7 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center font-bold text-xs shrink-0">
+                5
+              </div>
+<div class="min-w-0">
+<div class="text-xs font-semibold text-on-surface-variant truncate">5. Fee Plan &amp; Initial Bill</div>
+<div class="text-[11px] text-outline">Upcoming</div>
+</div>
+</div>
+</nav>
+</section>
+<!-- Main 2-Column Form Area -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- Left Column (5 cols) -->
+<div class="lg:col-span-5 space-y-6">
+<!-- a) Selected Client Summary Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-5">
+<div class="flex items-start justify-between gap-4">
+<div class="flex items-center gap-3.5">
+<img alt="Client Portrait" class="w-14 h-14 rounded-xl object-cover border border-outline-variant shrink-0" data-alt="A calm, respectful head-and-shoulders portrait of a young East African adult male in casual smart attire against a clean, soft neutral clinical background. High-key natural lighting creates a hopeful, dignified, and modern medical record aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBWeq8fFWK84MTKl6Gee4IL3TsB3_Tg9JxzPGJHdFRdDF_bxcv4qnbHeRWSjOPceGSrGms6vTQw8MjesigdUOb7RLUMIfjD4GoP33-5c1t6MXnBpZ8Jq-VwCO18NXeBBeuhLthViSTPc69MYSRJs0kjtHtP5g22LBYMnVUPOBoRIKX9U0R1LcRdeHtsJC0oCgm2avOGc6sTSrCzY-40ZqpJ0u-pnjf1Vgte8MzLgRn9zGukhbkjy0hYXrISEgrZrA"/>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-mono-code text-sm font-bold text-primary-container bg-primary-fixed/50 px-2.5 py-0.5 rounded">SH-KIG-2026-014</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-xs">visibility_off</span>
+                        Alias Option
+                      </span>
+</div>
+<h2 class="text-base font-bold text-on-surface mt-1">Client “Juma K.” (Confidential)</h2>
+<p class="text-xs text-on-surface-variant">Male • 29 yrs • Dar es Salaam</p>
+</div>
+</div>
+</div>
+<!-- Substance Profile Summary -->
+<div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold text-primary-container uppercase tracking-wider">Substance Profile Summary</span>
+<span class="text-xs font-semibold text-secondary">Primary: Alcohol &amp; Cannabis</span>
+</div>
+<p class="text-xs text-on-surface-variant leading-relaxed">
+                  7-year history; last use 48h prior to intake. Mild withdrawal tremors noted at triage; cleared for residential VIP wing.
+                </p>
+</div>
+<!-- Screening Checklist -->
+<div class="space-y-2.5">
+<div class="flex items-center justify-between">
+<h3 class="text-xs font-bold text-primary-container uppercase tracking-wider">Screening Checklist</h3>
+<span class="text-xs font-semibold text-on-tertiary-fixed-variant bg-tertiary-fixed px-2 py-0.5 rounded-full">Pending Lab</span>
+</div>
+<div class="divide-y divide-outline-variant/60 border border-outline-variant rounded-lg overflow-hidden">
+<div class="flex items-center justify-between px-3.5 py-2.5 bg-surface-container-lowest">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-lg text-on-tertiary-container">pending</span>
+<span class="text-sm font-medium text-on-surface">HIV / Hep-B / General Checkup</span>
+</div>
+<span class="text-xs font-semibold text-on-tertiary-fixed-variant bg-tertiary-fixed px-2 py-0.5 rounded">Pending</span>
+</div>
+</div>
+</div>
+</section>
+<!-- b) Personal Belongings Safe Custody Quick Table -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-4">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="text-base font-bold text-primary-container">Personal Belongings Safe Custody</h2>
+<p class="text-xs text-on-surface-variant">Logged at Mapokezi reception &amp; sealed in Safe #04</p>
+</div>
+<button class="inline-flex items-center gap-1 text-xs font-semibold text-secondary hover:text-on-secondary-fixed-variant" type="button">
+<span class="material-symbols-outlined text-base">add</span>
+                  Add Item
+                </button>
+</div>
+<div class="overflow-x-auto border border-outline-variant rounded-lg">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+<th class="py-2.5 px-3">Item</th>
+<th class="py-2.5 px-3">Custody Status</th>
+<th class="py-2.5 px-3 text-right">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 text-sm">
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-2.5 px-3 font-medium text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-on-surface-variant">smartphone</span>
+                        Phone
+                      </td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">Sealed in Safe</span>
+</td>
+<td class="py-2.5 px-3 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" type="button">View Tag</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-2.5 px-3 font-medium text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-on-surface-variant">account_balance_wallet</span>
+<span>Wallet <span class="font-mono-code text-xs font-semibold text-primary-container">TZS 45,000</span></span>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">Counted &amp; Logged</span>
+</td>
+<td class="py-2.5 px-3 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" type="button">Receipt</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-2.5 px-3 font-medium text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-on-surface-variant">badge</span>
+                        ID Card
+                      </td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-primary-fixed text-on-primary-fixed">Scanned &amp; Held</span>
+</td>
+<td class="py-2.5 px-3 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" type="button">Preview</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+<!-- Right Column (7 cols) -->
+<div class="lg:col-span-7 space-y-6">
+<!-- a) Interactive Visual Ward & Bed Picker Grid for Kigamboni VIP -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-5">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div>
+<h2 class="text-base font-bold text-primary-container">Kigamboni VIP — Visual Ward &amp; Bed Picker</h2>
+<p class="text-xs text-on-surface-variant">Select an available suite for residential assignment</p>
+</div>
+<!-- Legend -->
+<div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
+<span class="inline-flex items-center gap-1.5 text-on-secondary-fixed-variant">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span> Available
+                  </span>
+<span class="inline-flex items-center gap-1.5 text-primary-container">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span> Occupied
+                  </span>
+<span class="inline-flex items-center gap-1.5 text-on-tertiary-fixed-variant">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary-fixed-dim"></span> Maintenance
+                  </span>
+</div>
+</div>
+<!-- Suites 01–08 Grid -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5" id="bedGrid">
+<!-- Suite 01: Occupied -->
+<button class="text-left p-3.5 rounded-xl border border-primary-container/20 bg-primary-container text-on-primary opacity-90 cursor-not-allowed space-y-2" disabled="" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold">Suite 01</span>
+<span class="material-symbols-outlined text-lg">bed</span>
+</div>
+<div class="text-xs font-semibold text-primary-fixed-dim">Occupied</div>
+<div class="text-[11px] text-on-primary-container truncate">SH-KIG-2026-004</div>
+</button>
+<!-- Suite 02: Available -->
+<button class="suite-card text-left p-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:border-secondary transition-all space-y-2" data-status="available" data-suite="Suite 02" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold text-primary-container">Suite 02</span>
+<span class="material-symbols-outlined text-lg text-secondary">bed</span>
+</div>
+<div class="text-xs font-semibold text-on-secondary-fixed-variant">Available</div>
+<div class="text-[11px] text-on-surface-variant">Single VIP • Ground</div>
+</button>
+<!-- Suite 03: Occupied -->
+<button class="text-left p-3.5 rounded-xl border border-primary-container/20 bg-primary-container text-on-primary opacity-90 cursor-not-allowed space-y-2" disabled="" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold">Suite 03</span>
+<span class="material-symbols-outlined text-lg">bed</span>
+</div>
+<div class="text-xs font-semibold text-primary-fixed-dim">Occupied</div>
+<div class="text-[11px] text-on-primary-container truncate">SH-KIG-2026-009</div>
+</button>
+<!-- Suite 04: Selected in Teal -->
+<button class="suite-card text-left p-3.5 rounded-xl border-2 border-secondary bg-secondary-container/40 ring-2 ring-secondary/20 transition-all space-y-2" data-status="available" data-suite="Suite 04" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold text-on-secondary-fixed">Suite 04</span>
+<span class="material-symbols-outlined text-lg text-secondary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<div class="text-xs font-bold text-secondary">Selected • Available</div>
+<div class="text-[11px] text-on-secondary-fixed-variant font-medium">Single VIP • Garden View</div>
+</button>
+<!-- Suite 05: Maintenance -->
+<button class="text-left p-3.5 rounded-xl border border-tertiary-fixed-dim bg-tertiary-fixed/50 text-on-tertiary-fixed-variant cursor-not-allowed space-y-2" disabled="" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold">Suite 05</span>
+<span class="material-symbols-outlined text-lg">build</span>
+</div>
+<div class="text-xs font-semibold">Maintenance</div>
+<div class="text-[11px] opacity-80">AC Servicing</div>
+</button>
+<!-- Suite 06: Available -->
+<button class="suite-card text-left p-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:border-secondary transition-all space-y-2" data-status="available" data-suite="Suite 06" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold text-primary-container">Suite 06</span>
+<span class="material-symbols-outlined text-lg text-secondary">bed</span>
+</div>
+<div class="text-xs font-semibold text-on-secondary-fixed-variant">Available</div>
+<div class="text-[11px] text-on-surface-variant">Single VIP • Upper</div>
+</button>
+<!-- Suite 07: Occupied -->
+<button class="text-left p-3.5 rounded-xl border border-primary-container/20 bg-primary-container text-on-primary opacity-90 cursor-not-allowed space-y-2" disabled="" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold">Suite 07</span>
+<span class="material-symbols-outlined text-lg">bed</span>
+</div>
+<div class="text-xs font-semibold text-primary-fixed-dim">Occupied</div>
+<div class="text-[11px] text-on-primary-container truncate">SH-KIG-2026-011</div>
+</button>
+<!-- Suite 08: Available -->
+<button class="suite-card text-left p-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:border-secondary transition-all space-y-2" data-status="available" data-suite="Suite 08" type="button">
+<div class="flex items-center justify-between">
+<span class="font-mono-code text-xs font-bold text-primary-container">Suite 08</span>
+<span class="material-symbols-outlined text-lg text-secondary">bed</span>
+</div>
+<div class="text-xs font-semibold text-on-secondary-fixed-variant">Available</div>
+<div class="text-[11px] text-on-surface-variant">Single VIP • Upper</div>
+</button>
+</div>
+</section>
+<!-- b) Bottom Fee Plan & Sponsorship Split Preview Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-5">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+<div>
+<h2 class="text-base font-bold text-primary-container">Fee Plan &amp; Sponsorship Split Preview</h2>
+<p class="text-xs text-on-surface-variant">Selected Bed: <span class="font-mono-code font-bold text-secondary" id="selectedSuiteLabel">Suite 04</span> (Kigamboni VIP)</p>
+</div>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant text-xs font-semibold text-on-surface">
+<span class="material-symbols-outlined text-sm text-secondary">payments</span>
+                  TZS Billing
+                </span>
+</div>
+<!-- Key Fee Summary Strip -->
+<div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-wrap items-center justify-between gap-4">
+<div class="text-xs sm:text-sm font-medium text-on-surface">
+                  Kigamboni VIP Monthly: <span class="font-mono-code font-bold text-primary-container">TZS 1,200,000/mo</span>
+<span class="mx-2 text-outline-variant">|</span>
+                  Consultation Fee: <span class="font-mono-code font-bold text-primary-container">TZS 50,000</span>
+</div>
+</div>
+<!-- Payer Mode Selector -->
+<div class="space-y-2.5">
+<span class="text-xs font-bold text-primary-container uppercase tracking-wider">Payer Mode</span>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+<label class="flex items-center justify-between p-3.5 rounded-xl border-2 border-secondary bg-secondary-container/25 cursor-pointer">
+<div class="flex items-center gap-2.5">
+<input checked="" class="text-secondary focus:ring-secondary" name="payerMode" type="radio" value="family"/>
+<div>
+<div class="text-sm font-bold text-on-surface">Family 100%</div>
+<div class="text-xs text-on-surface-variant">Direct guardian settlement</div>
+</div>
+</div>
+<span class="font-mono-code text-xs font-bold text-secondary">100%</span>
+</label>
+<label class="flex items-center justify-between p-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:border-secondary cursor-pointer transition-colors">
+<div class="flex items-center gap-2.5">
+<input class="text-secondary focus:ring-secondary" name="payerMode" type="radio" value="partial"/>
+<div>
+<div class="text-sm font-bold text-on-surface">Partial Sponsor</div>
+<div class="text-xs text-on-surface-variant">NGO / Corporate split</div>
+</div>
+</div>
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">Split</span>
+</label>
+</div>
+</div>
+<!-- Action Footer -->
+<div class="pt-3 border-t border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<button class="px-4 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-sm font-semibold text-on-surface transition-colors" type="button">
+                  ← Back to Identity
+                </button>
+<button class="px-6 py-2.5 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary text-sm font-bold transition-colors flex items-center justify-center gap-2" type="button">
+<span>Save &amp; Proceed to Guardians -&gt;</span>
+</button>
+</div>
+</section>
+</div>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Interactive Bed Picker
+    const suiteCards = document.querySelectorAll('.suite-card');
+    const selectedSuiteLabel = document.getElementById('selectedSuiteLabel');
+
+    suiteCards.forEach(card => {
+      card.addEventListener('click', () => {
+        suiteCards.forEach(c => {
+          c.classList.remove('border-2', 'border-secondary', 'bg-secondary-container/40', 'ring-2', 'ring-secondary/20');
+          c.classList.add('border', 'border-outline-variant', 'bg-surface-container-lowest');
+          const icon = c.querySelector('.material-symbols-outlined');
+          if (icon) {
+            icon.textContent = 'bed';
+            icon.style.fontVariationSettings = "'FILL' 0";
+          }
+          const status = c.querySelectorAll('div')[1];
+          if (status) {
+            status.textContent = 'Available';
+            status.className = 'text-xs font-semibold text-on-secondary-fixed-variant';
+          }
+        });
+
+        card.classList.remove('border', 'border-outline-variant', 'bg-surface-container-lowest');
+        card.classList.add('border-2', 'border-secondary', 'bg-secondary-container/40', 'ring-2', 'ring-secondary/20');
+        const activeIcon = card.querySelector('.material-symbols-outlined');
+        if (activeIcon) {
+          activeIcon.textContent = 'check_circle';
+          activeIcon.style.fontVariationSettings = "'FILL' 1";
+        }
+        const activeStatus = card.querySelectorAll('div')[1];
+        if (activeStatus) {
+          activeStatus.textContent = 'Selected • Available';
+          activeStatus.className = 'text-xs font-bold text-secondary';
+        }
+
+        if (selectedSuiteLabel) {
+          selectedSuiteLabel.textContent = card.dataset.suite;
+        }
+      });
+    });
+
+    // Bilingual SW | EN Toggle
+    const langToggle = document.getElementById('langToggle');
+    let isSw = false;
+    if (langToggle) {
+      langToggle.addEventListener('click', () => {
+        isSw = !isSw;
+        langToggle.textContent = isSw ? 'EN | SW' : 'SW | EN';
+      });
+    }
+  </script>
+</body></html>

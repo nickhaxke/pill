@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+
+<html class="light" lang="sw"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS • Kazi Zangu za Leo</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-fixed": "#ffddb8",
+            "tertiary-container": "#2f1a00",
+            "surface-container-high": "#e6e8ea",
+            "primary-container": "#0b1f3a",
+            "tertiary": "#0c0400",
+            "on-secondary": "#ffffff",
+            "on-error-container": "#93000a",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed-dim": "#b5c7ea",
+            "on-surface-variant": "#44474d",
+            "primary": "#000615",
+            "on-surface": "#191c1e",
+            "surface-container-lowest": "#ffffff",
+            "outline-variant": "#c4c6ce",
+            "on-primary-fixed-variant": "#364764",
+            "surface-container-highest": "#e0e3e5",
+            "surface-dim": "#d8dadc",
+            "secondary": "#006a61",
+            "on-tertiary-container": "#bc7700",
+            "surface": "#f7f9fb",
+            "on-primary-fixed": "#071c36",
+            "on-primary-container": "#7587a7",
+            "secondary-fixed-dim": "#6bd8cb",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-secondary-fixed-variant": "#005049",
+            "surface-tint": "#4d5f7d",
+            "on-primary": "#ffffff",
+            "surface-variant": "#e0e3e5",
+            "on-error": "#ffffff",
+            "background": "#f7f9fb",
+            "surface-container-low": "#f2f4f6",
+            "on-tertiary-fixed-variant": "#653e00",
+            "error": "#ba1a1a",
+            "secondary-container": "#86f2e4",
+            "primary-fixed": "#d6e3ff",
+            "inverse-on-surface": "#eff1f3",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed": "#00201d",
+            "error-container": "#ffdad6",
+            "inverse-primary": "#b5c7ea",
+            "on-background": "#191c1e",
+            "on-tertiary-fixed": "#2a1700",
+            "secondary-fixed": "#89f5e7",
+            "surface-container": "#eceef0",
+            "outline": "#75777e",
+            "inverse-surface": "#2d3133",
+            "on-secondary-container": "#006f66"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": ["Plus Jakarta Sans"],
+            "display": ["Plus Jakarta Sans"],
+            "body": ["Plus Jakarta Sans"],
+            "label": ["Plus Jakarta Sans"],
+            "mono": ["JetBrains Mono"]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-low text-on-surface antialiased flex justify-center min-h-screen">
+<!-- Mobile 390px Viewport Container -->
+<div class="w-full max-w-[390px] bg-surface min-h-screen flex flex-col relative shadow-xl">
+<!-- TopAppBar -->
+<header class="bg-primary-container dark:bg-primary-container text-on-primary dark:text-on-primary sticky top-0 z-50 flex justify-between items-center w-full px-4 py-2.5 shadow-sm">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-secondary-fixed text-[20px] shrink-0" data-icon="local_hospital" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+<h1 class="font-headline text-sm font-bold tracking-tight text-on-primary truncate">SHMS • Kigamboni Men</h1>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="flex items-center bg-primary/40 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-tight active:scale-95 transition-all duration-150" id="langToggle" type="button">
+<span class="text-secondary-fixed font-bold">SW</span>
+<span class="text-on-primary-container mx-1">|</span>
+<span class="text-on-primary-container">EN</span>
+</button>
+<span class="bg-on-primary-fixed-variant/60 text-primary-fixed text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
+          Msimamizi Mkuu
+        </span>
+</div>
+</header>
+<!-- Main Scrollable Content -->
+<main class="flex-1 px-3.5 pt-4 pb-36 space-y-5">
+<!-- Section 1: Kazi Zangu za Leo (Today Tasks) -->
+<section aria-labelledby="tasks-heading">
+<div class="flex items-center justify-between mb-2.5">
+<div>
+<h2 class="font-headline text-base font-extrabold text-primary-container tracking-tight" id="tasks-heading">
+              Kazi Zangu za Leo
+            </h2>
+<p class="text-[11px] text-on-surface-variant font-medium">Today Tasks • Alhamisi, 14 Mei</p>
+</div>
+<span class="font-mono-code text-[11px] font-semibold bg-secondary-container/60 text-on-secondary-container px-2 py-0.5 rounded-full">
+            1/4 Done
+          </span>
+</div>
+<!-- 2x2 Bento Grid for 4 Tap-Friendly Checklist Cards -->
+<div class="grid grid-cols-2 gap-2.5">
+<!-- Card 1: Done (Emerald / Secondary) -->
+<button class="text-left bg-secondary-container/45 border border-secondary/30 rounded-xl p-3 flex flex-col justify-between min-h-[88px] active:scale-95 transition-all duration-150" type="button">
+<div class="flex items-center justify-between w-full mb-1.5">
+<span class="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[15px]" data-icon="check">check</span>
+</span>
+<span class="text-[10px] font-bold bg-secondary text-on-secondary px-2 py-0.5 rounded-full">
+                Done ✓
+              </span>
+</div>
+<p class="text-xs font-bold text-on-secondary-fixed leading-snug">
+              1. Hudhurio la Asubuhi
+            </p>
+</button>
+<!-- Card 2: Pending (Amber / Tertiary-Fixed) -->
+<button class="text-left bg-tertiary-fixed/55 border border-tertiary-fixed-dim rounded-xl p-3 flex flex-col justify-between min-h-[88px] active:scale-95 transition-all duration-150" type="button">
+<div class="flex items-center justify-between w-full mb-1.5">
+<span class="w-6 h-6 rounded-full bg-on-tertiary-container/20 text-on-tertiary-fixed-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-[15px]" data-icon="schedule">schedule</span>
+</span>
+<span class="text-[10px] font-bold bg-tertiary-fixed-dim/70 text-on-tertiary-fixed px-2 py-0.5 rounded-full">
+                Pending
+              </span>
+</div>
+<p class="text-xs font-bold text-on-tertiary-fixed leading-snug">
+              2. Kipindi cha Saa 4
+            </p>
+</button>
+<!-- Card 3: Pending -->
+<button class="text-left bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 flex flex-col justify-between min-h-[88px] active:scale-95 transition-all duration-150 hover:bg-surface-container-low" type="button">
+<div class="flex items-center justify-between w-full mb-1.5">
+<span class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-[15px]" data-icon="nights_stay">nights_stay</span>
+</span>
+<span class="text-[10px] font-semibold bg-surface-container-high text-on-surface-variant px-2 py-0.5 rounded-full">
+                Pending
+              </span>
+</div>
+<p class="text-xs font-bold text-on-surface leading-snug">
+              3. Hudhurio la Jioni
+            </p>
+</button>
+<!-- Card 4: + Log -->
+<button class="text-left bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 flex flex-col justify-between min-h-[88px] active:scale-95 transition-all duration-150 hover:bg-surface-container-low" type="button">
+<div class="flex items-center justify-between w-full mb-1.5">
+<span class="w-6 h-6 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[15px]" data-icon="receipt_long">receipt_long</span>
+</span>
+<span class="text-[10px] font-bold bg-primary-container text-on-primary px-2 py-0.5 rounded-full">
+                + Log
+              </span>
+</div>
+<p class="text-xs font-bold text-on-surface leading-snug">
+              4. Ripoti Uharibifu / Fedha
+            </p>
+</button>
+</div>
+</section>
+<!-- Section 2: Morning Roll Call — 42 Active Residents -->
+<section aria-labelledby="rollcall-heading" class="space-y-3">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="font-headline text-sm font-extrabold text-primary-container tracking-tight" id="rollcall-heading">
+              Morning Roll Call — 42 Active Residents
+            </h2>
+<p class="text-[11px] text-on-surface-variant">Gusa hali ya mteja kusasisha papo hapo</p>
+</div>
+</div>
+<!-- Quick Search & Mark All Present -->
+<div class="flex items-center gap-2">
+<div class="relative flex-1">
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" data-icon="search">search</span>
+<input class="w-full pl-8 pr-3 py-2 text-xs bg-surface-container-lowest border border-outline-variant/70 rounded-xl text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary" id="residentSearch" placeholder="Tafuta jina au chumba..." type="text"/>
+</div>
+<button class="bg-secondary text-on-secondary text-xs font-bold px-3 py-2 rounded-xl whitespace-nowrap shadow-sm active:scale-95 transition-all duration-150 flex items-center gap-1" id="markAllBtn" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="done_all">done_all</span>
+            Mark All Present
+          </button>
+</div>
+<!-- Resident Rows Container -->
+<div class="space-y-2.5" id="residentList">
+<!-- Resident 1 -->
+<div class="resident-card bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 space-y-2.5 shadow-sm" data-name="Juma Rashid" data-room="B-04">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-10 h-10 rounded-full object-cover border border-outline-variant/50 shrink-0" data-alt="Clean clinical portrait headshot of an East African adult male resident in his early thirties wearing a neat navy polo shirt against a soft neutral light gray clinic background, warm natural lighting, calm and dignified expression, modern HMIS healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDrbuBNVW-KGByWuVtTLwHKWBOHa3S7TZKHBg1Z_hhs8lFzX_7L6rU3RNJIl4AgKZcwi97WlCEyxShHVWnZ2ERl_3ZRFjnqTAOvtz9MAcIYyhE4YwbrnLd9bZ8CoZKblrxdL5przgkM9ukiHX0rDlA2-po5pX8q96mySdp7NV9anU4yGBbA-z6iIctVFEQPAyyYPHGCDb0m-ry6I7bmuF5ONbhQComQxbd4-yAPQ6U1u6x88JtqTsI80wtOviKyyw"/>
+<div>
+<h3 class="text-sm font-bold text-on-surface leading-tight">Juma Rashid</h3>
+<p class="font-mono-code text-[11px] text-on-surface-variant">Room B-04 • Bed 2</p>
+</div>
+</div>
+<span class="font-mono-code text-[10px] font-semibold text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded">
+                #014
+              </span>
+</div>
+<!-- 5 Color-Coded 1-Tap Pill Toggles -->
+<div class="grid grid-cols-5 gap-1.5 status-pills">
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-bold bg-secondary text-on-secondary transition-all active:scale-95" data-status="present" type="button">Present ✓</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="sick" type="button">Sick</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="hosp" type="button">Hosp</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="leave" type="button">Leave</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="absent" type="button">Absent!</button>
+</div>
+</div>
+<!-- Resident 2 -->
+<div class="resident-card bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 space-y-2.5 shadow-sm" data-name="Hassan Mwangi" data-room="A-02">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-10 h-10 rounded-full object-cover border border-outline-variant/50 shrink-0" data-alt="Clean clinical portrait headshot of an East African adult male resident in his late twenties wearing a crisp teal t-shirt against a bright light-mode hospital background, soft studio lighting, hopeful and composed expression, modern HMIS healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBHz6TGkPfZ_-aREEEO9-Z0JahcuEiVAN4Tq2NwH-u9Iwl3AFACAJVx_2vWm2e1C42NtRP6p7xegyiSbhDi-Yy6bQ-9g8ud5JWdN5v2JOcMMaugDZkOAyX-NS0nTQKj8bVerAmi4XwKUY83c4dnrXGdHCiPNr4Sftftbp0IorQIg3L7p4GzyP_jzb3pNfohlVr79Ni_vAXbnTs1PvBe6YtNEcRae4nDUg2RzLnCfhRYLsoC2NZiRFoqgN3LfCJiJw"/>
+<div>
+<h3 class="text-sm font-bold text-on-surface leading-tight">Hassan Mwangi</h3>
+<p class="font-mono-code text-[11px] text-on-surface-variant">Room A-02 • Bed 1</p>
+</div>
+</div>
+<span class="font-mono-code text-[10px] font-semibold text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded">
+                #019
+              </span>
+</div>
+<div class="grid grid-cols-5 gap-1.5 status-pills">
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="present" type="button">Present ✓</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed transition-all active:scale-95" data-status="sick" type="button">Sick</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="hosp" type="button">Hosp</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="leave" type="button">Leave</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="absent" type="button">Absent!</button>
+</div>
+</div>
+<!-- Resident 3 -->
+<div class="resident-card bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 space-y-2.5 shadow-sm" data-name="baraka Joseph" data-room="C-01">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-10 h-10 rounded-full object-cover border border-outline-variant/50 shrink-0" data-alt="Clean clinical portrait headshot of an East African adult male resident in his forties wearing a clean white collared shirt against a soft clinical light gray background, even high-key lighting, serene and respectful expression, modern HMIS healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDL21ySyXEwePeW_C1GYagGlm_suT8KPSiYuob5QsikZCr818tKR-GVlF1czyyKJaig0rxOcv8R_KAl2mQ_GLG0BD-nldJh8oSUpZ9zXWaEAnNBUZ-QrNUcqQqRQCGG_hpW9BKC9PqWNI9Z09EdJtGOAqG-ZK5j0HiKHhi7VDOArjzmPHhWc0hGSyT606PCFDk09hVsx-hIf1oNfsn9LOk11Z9UFF6UQlUed2HXhX8wJCgeG_f4bT1W--C0jQWdNQ"/>
+<div>
+<h3 class="text-sm font-bold text-on-surface leading-tight">Baraka Joseph</h3>
+<p class="font-mono-code text-[11px] text-on-surface-variant">Room C-01 • Bed 4</p>
+</div>
+</div>
+<span class="font-mono-code text-[10px] font-semibold text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded">
+                #027
+              </span>
+</div>
+<div class="grid grid-cols-5 gap-1.5 status-pills">
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="present" type="button">Present ✓</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="sick" type="button">Sick</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="hosp" type="button">Hosp</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="leave" type="button">Leave</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-bold bg-error text-on-error transition-all active:scale-95" data-status="absent" type="button">Absent!</button>
+</div>
+</div>
+<!-- Resident 4 -->
+<div class="resident-card bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 space-y-2.5 shadow-sm" data-name="Kelvin Mushi" data-room="B-01">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-10 h-10 rounded-full object-cover border border-outline-variant/50 shrink-0" data-alt="Clean clinical portrait headshot of a young East African adult male resident in his mid twenties wearing a light blue casual shirt against a crisp white clinical background, soft natural daylight, attentive expression, modern HMIS healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAkUGMKu0vSgUgY7FzJJ2naqfF-8yJbxQQAn8S4tONGOU0L0bnSseODzwP3Nxq2hjQbnsTgr2idLbTTiWowgrp9GyFY0oqYIkn0lkIHM1p6wD3mDHQzWdzCu-AeXMTHWa_Mr5jNJKz7WPkIfyEhwliiDpyoGcS6-CkVWud9lj5T_GtmCDgybjZriX7MObCQO1bddMvK7EfHcYVfGubEFpjIBbHOq5x6jNOl_-7TqAxCPfuMLH9QYpKXOhUbd140lQ"/>
+<div>
+<h3 class="text-sm font-bold text-on-surface leading-tight">Kelvin Mushi</h3>
+<p class="font-mono-code text-[11px] text-on-surface-variant">Room B-01 • Bed 3</p>
+</div>
+</div>
+<span class="font-mono-code text-[10px] font-semibold text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded">
+                #031
+              </span>
+</div>
+<div class="grid grid-cols-5 gap-1.5 status-pills">
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-bold bg-secondary text-on-secondary transition-all active:scale-95" data-status="present" type="button">Present ✓</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="sick" type="button">Sick</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="hosp" type="button">Hosp</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="leave" type="button">Leave</button>
+<button class="pill-btn py-1.5 rounded-lg text-[10px] font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all active:scale-95" data-status="absent" type="button">Absent!</button>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Floating Crimson Quick Action Button above Bottom Nav Bar -->
+<div class="fixed bottom-[76px] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 flex justify-end pointer-events-none z-40">
+<button class="pointer-events-auto bg-error text-on-error font-bold text-xs px-4 py-3 rounded-full shadow-lg flex items-center gap-1.5 active:scale-95 transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="add_alert">add_alert</span>
+        + Log Behavior / Issue
+      </button>
+</div>
+<!-- BottomNavBar (5 destinations, 'Leo' active) -->
+<nav class="bg-surface-container-lowest dark:bg-inverse-surface fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-50 flex justify-around items-center px-2 py-1.5 shadow-[0_-4px_16px_rgba(11,31,58,0.06)]">
+<a class="flex flex-col items-center justify-center bg-secondary-container dark:bg-secondary text-on-secondary-container dark:text-on-secondary rounded-xl px-2 py-1.5 active:scale-95 transition-all duration-150" href="#leo">
+<span class="material-symbols-outlined text-[20px]" data-icon="today" style="font-variation-settings: 'FILL' 1;">today</span>
+<span class="font-label text-xs font-medium mt-0.5">Leo</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1.5 hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-150" href="#wateja">
+<span class="material-symbols-outlined text-[20px]" data-icon="group">group</span>
+<span class="font-label text-xs font-medium mt-0.5">Wateja</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1.5 hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-150" href="#vipindi">
+<span class="material-symbols-outlined text-[20px]" data-icon="event_note">event_note</span>
+<span class="font-label text-xs font-medium mt-0.5">Vipindi</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1.5 hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-150" href="#matukio">
+<span class="material-symbols-outlined text-[20px]" data-icon="warning">warning</span>
+<span class="font-label text-xs font-medium mt-0.5">Matukio</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1.5 hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-150" href="#fedha">
+<span class="material-symbols-outlined text-[20px]" data-icon="payments">payments</span>
+<span class="font-label text-xs font-medium mt-0.5">Fedha</span>
+</a>
+</nav>
+</div>
+<script>
+    const statusStyles = {
+      present: ['bg-secondary', 'text-on-secondary', 'font-bold'],
+      sick: ['bg-tertiary-fixed', 'text-on-tertiary-fixed', 'font-bold'],
+      hosp: ['bg-primary-fixed', 'text-on-primary-fixed', 'font-bold'],
+      leave: ['bg-surface-container-highest', 'text-on-surface', 'font-bold'],
+      absent: ['bg-error', 'text-on-error', 'font-bold']
+    };
+
+    const inactiveClasses = ['bg-surface-container-low', 'text-on-surface-variant', 'font-semibold'];
+
+    function setPillActive(group, targetBtn) {
+      const buttons = group.querySelectorAll('.pill-btn');
+      buttons.forEach(btn => {
+        Object.values(statusStyles).flat().forEach(cls => btn.classList.remove(cls));
+        inactiveClasses.forEach(cls => btn.classList.add(cls));
+      });
+      const status = targetBtn.getAttribute('data-status');
+      inactiveClasses.forEach(cls => targetBtn.classList.remove(cls));
+      statusStyles[status].forEach(cls => targetBtn.classList.add(cls));
+    }
+
+    document.querySelectorAll('.status-pills').forEach(group => {
+      group.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        setPillActive(group, btn);
+      });
+    });
+
+    document.getElementById('markAllBtn').addEventListener('click', () => {
+      document.querySelectorAll('.resident-card').forEach(card => {
+        if (card.style.display !== 'none') {
+          const presentBtn = card.querySelector('.pill-btn[data-status="present"]');
+          if (presentBtn) {
+            setPillActive(card.querySelector('.status-pills'), presentBtn);
+          }
+        }
+      });
+    });
+
+    document.getElementById('residentSearch').addEventListener('input', (e) => {
+      const query = e.target.value.toLowerCase().trim();
+      document.querySelectorAll('.resident-card').forEach(card => {
+        const name = card.getAttribute('data-name').toLowerCase();
+        const room = card.getAttribute('data-room').toLowerCase();
+        card.style.display = (name.includes(query) || room.includes(query)) ? '' : 'none';
+      });
+    });
+  </script>
+</body></html>

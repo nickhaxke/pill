@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Reception, Inquiries &amp; OPD Consultation Queue</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary": "#006a61",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#006f66",
+            "on-secondary": "#ffffff",
+            "outline": "#75777e",
+            "surface-container-lowest": "#ffffff",
+            "on-primary": "#ffffff",
+            "surface-bright": "#f7f9fb",
+            "tertiary-container": "#2f1a00",
+            "on-background": "#191c1e",
+            "surface-container": "#eceef0",
+            "tertiary-fixed": "#ffddb8",
+            "background": "#f7f9fb",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-surface": "#191c1e",
+            "primary-container": "#0b1f3a",
+            "on-tertiary-container": "#bc7700",
+            "on-secondary-fixed-variant": "#005049",
+            "on-error": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "on-error-container": "#93000a",
+            "surface": "#f7f9fb",
+            "on-tertiary": "#ffffff",
+            "surface-container-high": "#e6e8ea",
+            "surface-dim": "#d8dadc",
+            "on-secondary-fixed": "#00201d",
+            "inverse-on-surface": "#eff1f3",
+            "on-surface-variant": "#44474d",
+            "secondary-container": "#86f2e4",
+            "secondary-fixed": "#89f5e7",
+            "outline-variant": "#c4c6ce",
+            "on-primary-fixed-variant": "#364764",
+            "primary": "#000615",
+            "secondary-fixed-dim": "#6bd8cb",
+            "primary-fixed": "#d6e3ff",
+            "tertiary": "#0c0400",
+            "inverse-primary": "#b5c7ea",
+            "on-tertiary-fixed": "#2a1700",
+            "surface-tint": "#4d5f7d",
+            "primary-fixed-dim": "#b5c7ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-primary-container": "#7587a7",
+            "error-container": "#ffdad6",
+            "inverse-surface": "#2d3133",
+            "surface-variant": "#e0e3e5",
+            "on-primary-fixed": "#071c36",
+            "on-tertiary-fixed-variant": "#653e00"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ],
+            "mono": [
+              "JetBrains Mono"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface antialiased selection:bg-secondary-container selection:text-on-secondary-fixed">
+<div class="flex h-screen overflow-hidden">
+<!-- SideNavBar (Shared Component) -->
+<aside class="hidden md:flex flex-col justify-between h-screen w-64 py-4 px-3 bg-primary-container dark:bg-primary border-r border-outline-variant dark:border-outline shrink-0">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 py-1">
+<div class="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shrink-0">
+<span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+</div>
+<div class="flex flex-col">
+<span class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight">SHMS HMIS</span>
+<span class="text-xs text-on-primary-container dark:text-primary-fixed-dim">Sober House Care</span>
+</div>
+</div>
+<!-- Primary Navigation -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span>Clients</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">medical_services</span>
+<span>Clinical</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">fact_check</span>
+<span>Roll Call</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">payments</span>
+<span>Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="flex flex-col gap-1 pt-4 border-t border-on-primary-fixed-variant/40">
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+<!-- TopNavBar (Shared Component) -->
+<header class="flex justify-between items-center w-full px-6 h-16 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline shrink-0">
+<!-- Left: Brand (Mobile) + Global Search -->
+<div class="flex items-center gap-4 flex-1 max-w-xl">
+<span class="md:hidden text-xl font-bold font-headline text-primary-container dark:text-inverse-primary">SHMS</span>
+<div class="relative w-full max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary transition-colors duration-150" placeholder="Search OPD Visit No, Client Alias, or Guardian Phone..." type="text"/>
+</div>
+</div>
+<!-- Right: Centre Context + SW | EN + Icons + Staff Avatar -->
+<div class="flex items-center gap-3">
+<!-- Centre Context Switcher -->
+<div class="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs font-semibold text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">domain</span>
+<span>Kigamboni VIP &amp; Men Reception</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">expand_more</span>
+</div>
+<!-- SW | EN Toggle -->
+<button class="px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-bold font-mono-code text-secondary transition-colors duration-150" id="langToggle" type="button">
+            SW | EN
+          </button>
+<!-- Notifications -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<!-- Role Badge -->
+<div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/60 text-on-secondary-fixed-variant text-xs font-semibold">
+<span class="material-symbols-outlined text-[15px]">badge</span>
+<span>OPD Reception</span>
+</div>
+<!-- Staff Avatar -->
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant shrink-0" data-alt="A clean, professional headshot portrait of an East African clinical reception nurse in a crisp navy medical scrub top against a soft, bright hospital-white background, warm natural lighting, calm and welcoming expression, modern clinical HMIS aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBotedIBOTpcabOZJhfshNjsBiAFBp-ZFDWmoFEPUELzsdV5O2rnjnkez9k8SWQ1S5OTk_d9JtYU_3sJFyQFYNw9uhnYsbFmaF0TgDMDzIj7yEKQ1cRkBmpZbKqi-9jY9UUqol4AJEJDzpGirSCZAo4-mV_T1HZEZrMBp2DE3MsAIKFg3AhTd2cG_9HarsDayZ3h22_0O73D0HjEe308FOVudS6CtQ6AHIKKnFkE3QHcGL_x1HDXV3G8wJgXD3Suw"/>
+</div>
+</header>
+<!-- Content + Slide-Over Drawer Area -->
+<div class="flex-1 flex overflow-hidden relative">
+<!-- Main Scrollable Canvas -->
+<main class="flex-1 overflow-y-auto p-6 space-y-6">
+<!-- Page Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 text-xs font-semibold text-secondary uppercase tracking-wider mb-1">
+<span class="material-symbols-outlined text-[15px]">clinical_notes</span>
+<span>Outpatient &amp; Intake Desk</span>
+</div>
+<h1 class="text-2xl font-bold font-headline text-on-surface tracking-tight">Reception, Inquiries &amp; OPD Consultation Queue</h1>
+<p class="text-sm text-on-surface-variant mt-0.5">Manage walk-in consultations, triage vitals, and direct bed admissions for Kigamboni VIP &amp; Men.</p>
+</div>
+<div class="flex flex-wrap items-center gap-3 shrink-0">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-sm font-semibold text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px] text-primary-container">bed</span>
+<span>+ Direct Bed Admission</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-sm font-semibold text-on-secondary transition-colors duration-150" id="openDrawerBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">person_add</span>
+<span>+ New Walk-In / Inquiry</span>
+</button>
+</div>
+</div>
+<!-- Top Quick Stats Strip (5-Column Bento) -->
+<section aria-label="OPD Queue Summary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="text-xs font-semibold">Today Inquiries</span>
+<span class="material-symbols-outlined text-[18px] text-primary-container">call_received</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-code text-on-surface">6</span>
+<span class="text-xs text-secondary font-medium">+2 vs yesterday</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="text-xs font-semibold">Waiting Consultation Fee</span>
+<span class="material-symbols-outlined text-[18px] text-on-tertiary-container">payments</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-code text-on-tertiary-fixed-variant">2</span>
+<span class="text-xs text-on-surface-variant">TZS 100,000 pending</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="text-xs font-semibold">In Nurse Triage</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">monitor_heart</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-code text-on-surface">1</span>
+<span class="text-xs text-on-surface-variant">Vitals active</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="text-xs font-semibold">With Doctor/Counselor</span>
+<span class="material-symbols-outlined text-[18px] text-primary-container">stethoscope</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-code text-on-surface">2</span>
+<span class="text-xs text-on-surface-variant">In assessment</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between col-span-2 sm:col-span-1">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="text-xs font-semibold">Ready for Bed Admission</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">check_circle</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-code text-secondary">1</span>
+<span class="text-xs text-secondary font-medium">Bed KIG-M-04 free</span>
+</div>
+</div>
+</section>
+<!-- OPD Queue Table Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<!-- Table Toolbar -->
+<div class="px-5 py-4 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-surface-container-lowest">
+<div class="flex items-center gap-2">
+<h2 class="text-base font-bold font-headline text-on-surface">Active OPD Consultation Queue</h2>
+<span class="px-2 py-0.5 rounded-full text-xs font-mono-code font-semibold bg-surface-container text-on-surface-variant">6 Visits</span>
+</div>
+<!-- Stage Filter Pills -->
+<div class="flex flex-wrap items-center gap-1.5" id="queueFilters">
+<button class="filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-primary-container text-on-primary transition-colors" data-filter="all" type="button">All (6)</button>
+<button class="filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors" data-filter="unpaid" type="button">Unpaid Fee (2)</button>
+<button class="filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors" data-filter="triage" type="button">Triage / Doctor (3)</button>
+<button class="filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors" data-filter="admit" type="button">Ready to Admit (1)</button>
+</div>
+</div>
+<!-- Responsive Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+<th class="py-3 px-4">Visit No</th>
+<th class="py-3 px-4">Client / Alias Name</th>
+<th class="py-3 px-4">Guardian Contact</th>
+<th class="py-3 px-4">Substance Concern</th>
+<th class="py-3 px-4">Consultation Fee Status</th>
+<th class="py-3 px-4">Current Stage</th>
+<th class="py-3 px-4 text-right">1-Click Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-sm">
+<!-- Row 1: Ready to Admit -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="admit">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-089</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">Juma M. (Alias: Kijana)</div>
+<div class="text-xs text-on-surface-variant">Walk-In • 08:40 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Amina Mwangi (Mother)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 713 442 890</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Alcohol &amp; Khat</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-mono-code">Paid TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-secondary-container/50 text-on-secondary-fixed-variant border border-secondary/20">
+                        Ready to Admit
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-on-secondary text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">bed</span>
+<span>Admit to Bed</span>
+</button>
+</td>
+</tr>
+<!-- Row 2: Unpaid Fee -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="unpaid">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-090</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">Hassan R. (Alias: Simba)</div>
+<div class="text-xs text-on-surface-variant">Family Referral • 09:15 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Rashid Omar (Uncle)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 754 881 204</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Heroin / Opioids</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-fixed text-on-tertiary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-container"></span>
+<span class="font-mono-code">Unpaid — TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-container text-on-surface-variant">
+                        Triage Vitals
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary-fixed hover:bg-tertiary-fixed-dim text-on-tertiary-fixed-variant text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">receipt_long</span>
+<span>Bill Consult Fee</span>
+</button>
+</td>
+</tr>
+<!-- Row 3: In Nurse Triage -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="triage">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-091</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">David K. (Alias: D-Kay)</div>
+<div class="text-xs text-on-surface-variant">Walk-In • 09:35 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Grace Kileo (Sister)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 688 310 552</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Cannabis &amp; Alcohol</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-mono-code">Paid TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-fixed text-on-primary-fixed-variant">
+                        Triage Vitals
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px] text-secondary">monitor_heart</span>
+<span>Record Triage Vitals</span>
+</button>
+</td>
+</tr>
+<!-- Row 4: Doctor Assessment -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="triage">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-092</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">Peter N. (Alias: Mwanza)</div>
+<div class="text-xs text-on-surface-variant">Phone Inquiry • 10:05 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Joseph Nyerere (Father)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 715 902 118</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Alcohol Dependency</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-mono-code">Paid TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-fixed text-on-primary-fixed-variant">
+                        Doctor Assessment
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-on-secondary text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">bed</span>
+<span>Admit to Bed</span>
+</button>
+</td>
+</tr>
+<!-- Row 5: Psychologist Intake -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="triage">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-093</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">Salim A. (Alias: Salim-K)</div>
+<div class="text-xs text-on-surface-variant">Walk-In • 10:20 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Fatuma Ally (Spouse)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 762 119 405</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Prescription Sedatives</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-mono-code">Paid TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-fixed text-on-primary-fixed-variant">
+                        Psychologist Intake
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px] text-secondary">monitor_heart</span>
+<span>Record Triage Vitals</span>
+</button>
+</td>
+</tr>
+<!-- Row 6: Unpaid Fee -->
+<tr class="queue-row hover:bg-surface-container-low/60 transition-colors" data-status="unpaid">
+<td class="py-3.5 px-4 font-mono-code font-semibold text-primary-container whitespace-nowrap">OPD-2026-094</td>
+<td class="py-3.5 px-4">
+<div class="font-semibold text-on-surface">Kelvin T. (Alias: KT)</div>
+<div class="text-xs text-on-surface-variant">Walk-In • 10:45 AM</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Robert Tenga (Brother)</div>
+<div class="text-xs font-mono-code text-on-surface-variant">+255 784 553 019</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Polysubstance</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-fixed text-on-tertiary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-container"></span>
+<span class="font-mono-code">Unpaid — TZS 50,000</span>
+</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-container text-on-surface-variant">
+                        Triage Vitals
+                      </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary-fixed hover:bg-tertiary-fixed-dim text-on-tertiary-fixed-variant text-xs font-semibold transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">receipt_long</span>
+<span>Bill Consult Fee</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<!-- Right Slide-Over Drawer (Open by Default) -->
+<aside class="w-full sm:w-96 bg-surface-container-lowest border-l border-outline-variant flex flex-col shrink-0 z-20" id="walkInDrawer">
+<!-- Drawer Header -->
+<div class="px-5 py-4 border-b border-outline-variant flex items-center justify-between bg-surface-container-low/50">
+<div>
+<span class="text-[11px] font-bold uppercase tracking-wider text-secondary">OPD Intake</span>
+<h2 class="text-base font-bold font-headline text-on-surface">Quick Walk-In Consultation Registration</h2>
+</div>
+<button aria-label="Close drawer" class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" id="closeDrawerBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Drawer Form Body -->
+<form class="flex-1 overflow-y-auto p-5 space-y-4">
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1.5" for="guardianName">Caller / Guardian Name <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" id="guardianName" placeholder="e.g. Amina Mwangi" type="text"/>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1.5" for="guardianPhone">Phone <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2 text-sm font-mono-code bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" id="guardianPhone" placeholder="+255 713 000 000" type="tel"/>
+</div>
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1.5" for="relationship">Relationship</label>
+<select class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" id="relationship">
+<option>Mother</option>
+<option>Father</option>
+<option>Spouse</option>
+<option>Sibling</option>
+<option>Self / Walk-In</option>
+</select>
+</div>
+</div>
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1.5" for="preferredCentre">Preferred Centre</label>
+<select class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" id="preferredCentre">
+<option selected="">Kigamboni VIP &amp; Men Centre</option>
+<option>Mbezi Beach Women &amp; Youth</option>
+<option>Arusha Highlands Residential</option>
+</select>
+</div>
+<!-- Consultation Tariff Box -->
+<div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-xs font-semibold text-on-surface-variant">Consultation Tariff</span>
+<span class="text-sm font-bold font-mono-code text-on-surface">TZS 50,000</span>
+</div>
+<p class="text-[11px] text-on-surface-variant leading-relaxed">
+                Includes initial nurse triage vitals, physician assessment, and confidential intake screening.
+              </p>
+</div>
+</form>
+<!-- Drawer Footer -->
+<div class="p-5 border-t border-outline-variant bg-surface-container-low/50">
+<button class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-sm font-semibold text-on-secondary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">post_add</span>
+<span>Create Visit &amp; Post Consultation Bill</span>
+</button>
+</div>
+</aside>
+</div>
+</div>
+</div>
+<script>
+    // Drawer Toggle
+    const drawer = document.getElementById('walkInDrawer');
+    const openBtn = document.getElementById('openDrawerBtn');
+    const closeBtn = document.getElementById('closeDrawerBtn');
+
+    openBtn.addEventListener('click', () => {
+      drawer.classList.remove('hidden');
+      drawer.classList.add('flex');
+    });
+
+    closeBtn.addEventListener('click', () => {
+      drawer.classList.add('hidden');
+      drawer.classList.remove('flex');
+    });
+
+    // Queue Filter Logic
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const rows = document.querySelectorAll('.queue-row');
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter');
+
+        filterButtons.forEach(b => {
+          b.classList.remove('bg-primary-container', 'text-on-primary');
+          b.classList.add('bg-surface-container-low', 'text-on-surface-variant');
+        });
+        btn.classList.remove('bg-surface-container-low', 'text-on-surface-variant');
+        btn.classList.add('bg-primary-container', 'text-on-primary');
+
+        rows.forEach(row => {
+          if (filter === 'all' || row.getAttribute('data-status') === filter) {
+            row.classList.remove('hidden');
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // SW | EN Toggle Feedback
+    const langToggle = document.getElementById('langToggle');
+    let isSwahili = false;
+    langToggle.addEventListener('click', () => {
+      isSwahili = !isSwahili;
+      langToggle.textContent = isSwahili ? 'EN | SW' : 'SW | EN';
+    });
+  </script>
+</body></html>

@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Psychologist &amp; Counseling Workspace</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-highest": "#e0e3e5",
+            "on-tertiary-fixed-variant": "#653e00",
+            "tertiary": "#0c0400",
+            "inverse-on-surface": "#eff1f3",
+            "surface-container": "#eceef0",
+            "secondary-container": "#86f2e4",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-secondary": "#ffffff",
+            "on-tertiary-container": "#bc7700",
+            "primary": "#000615",
+            "tertiary-container": "#2f1a00",
+            "on-primary": "#ffffff",
+            "inverse-surface": "#2d3133",
+            "tertiary-fixed": "#ffddb8",
+            "surface-variant": "#e0e3e5",
+            "on-background": "#191c1e",
+            "error": "#ba1a1a",
+            "on-primary-container": "#7587a7",
+            "surface": "#f7f9fb",
+            "surface-bright": "#f7f9fb",
+            "on-surface-variant": "#44474d",
+            "secondary-fixed": "#89f5e7",
+            "primary-fixed": "#d6e3ff",
+            "on-primary-fixed": "#071c36",
+            "surface-dim": "#d8dadc",
+            "error-container": "#ffdad6",
+            "secondary-fixed-dim": "#6bd8cb",
+            "background": "#f7f9fb",
+            "primary-container": "#0b1f3a",
+            "surface-container-lowest": "#ffffff",
+            "inverse-primary": "#b5c7ea",
+            "on-secondary-container": "#006f66",
+            "surface-tint": "#4d5f7d",
+            "on-error": "#ffffff",
+            "on-tertiary-fixed": "#2a1700",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-low": "#f2f4f6",
+            "on-primary-fixed-variant": "#364764",
+            "on-secondary-fixed": "#00201d",
+            "on-tertiary": "#ffffff",
+            "outline": "#75777e",
+            "primary-fixed-dim": "#b5c7ea",
+            "outline-variant": "#c4c6ce",
+            "on-surface": "#191c1e",
+            "on-error-container": "#93000a",
+            "on-secondary-fixed-variant": "#005049",
+            "secondary": "#006a61"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ],
+            "mono": [
+              "JetBrains Mono"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased overflow-hidden">
+<div class="flex h-screen w-screen overflow-hidden">
+<!-- Left Sidebar (SideNavBar) -->
+<aside class="bg-primary-container dark:bg-primary font-headline text-on-primary dark:text-on-primary docked full-height left-0 w-64 border-r border-outline-variant dark:border-outline flex flex-col justify-between h-screen py-4 px-3 shrink-0">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-3 py-2 mb-6">
+<div class="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center text-on-secondary font-bold text-base shrink-0">
+<span class="material-symbols-outlined text-xl" data-icon="local_hospital" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+</div>
+<div class="min-w-0">
+<div class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight tracking-tight">SHMS HMIS</div>
+<div class="text-xs text-on-primary-container font-medium truncate">Sober House Care</div>
+</div>
+</div>
+<!-- Primary Navigation -->
+<nav class="space-y-1">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="group">group</span>
+<span>Clients</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="medical_services" style="font-variation-settings: 'FILL' 1;">medical_services</span>
+<span>Clinical</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="fact_check">fact_check</span>
+<span>Roll Call</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="payments">payments</span>
+<span>Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="pt-4 border-t border-on-primary-fixed-variant/40 space-y-1">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="settings">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="logout">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Right Column -->
+<div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface font-headline text-on-surface dark:text-inverse-on-surface docked full-width top-0 border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 h-16 shrink-0">
+<!-- Left: Global Search -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined text-on-surface-variant text-lg absolute left-3 top-1/2 -translate-y-1/2" data-icon="search">search</span>
+<input class="w-full pl-10 pr-4 py-1.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors" placeholder="Search client ID, name, or clinical notes..." type="text"/>
+</div>
+</div>
+<!-- Right: Context, Language, Alerts, Profile -->
+<div class="flex items-center gap-4">
+<!-- Centre Context Pill -->
+<button class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors" type="button">
+<span class="material-symbols-outlined text-base text-secondary" data-icon="apartment">apartment</span>
+<span>Assigned: All Kigamboni Houses</span>
+<span class="text-secondary font-bold ml-1">[Switch]</span>
+</button>
+<!-- Language Toggle -->
+<div class="inline-flex items-center rounded-lg border border-outline-variant bg-surface-container-low p-0.5 text-xs font-bold">
+<button class="px-2 py-1 rounded text-on-surface-variant hover:text-on-surface" type="button">SW</button>
+<span class="text-outline-variant">|</span>
+<button class="px-2 py-1 rounded bg-surface-container-lowest text-secondary shadow-sm" type="button">EN</button>
+</div>
+<!-- Notifications Bell -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-xl" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<!-- Staff User Profile -->
+<div class="flex items-center gap-2.5 pl-3 border-l border-outline-variant">
+<img alt="Staff User Avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A professional studio portrait of a compassionate East African female lead psychologist in a crisp white clinical coat over navy attire, smiling warmly. Clean bright clinical lighting, neutral light-grey background, high-resolution modern hospital staff directory aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCaykk0djAOgnMvgw3pgjw_hFrQ1gRnWHrucXCgMwMoENJdVo7Ml68W1O5S_emUrxxZbsHjIX3P0jN62zpFgTaj6vaNF_uJ3o7QieLVDr-vzpdRktnvoU3lPRn5cTOR7b_OgbJK2aVb6nwME1axkCEPgHEkAbUQomHD1Ub98KzIcTr0vVPCZTUZhwwx5mFX4R604hRQdMPRk2Ugm7Lq4vNbedXg5LcNZRU3G9Py0KG6L0WCKab6WaSP7Zu23bZSfg"/>
+<div class="leading-tight">
+<div class="text-xs font-bold text-on-surface">Dr. Neema K.</div>
+<div class="text-[11px] font-medium text-secondary">Lead Psychologist</div>
+</div>
+</div>
+</div>
+</header>
+<!-- Sticky Hospital EMR Patient Banner -->
+<div class="bg-surface-container-lowest border-b border-outline-variant px-6 py-3 shrink-0 z-10">
+<div class="flex flex-wrap items-center justify-between gap-4">
+<div class="flex items-center gap-3.5 min-w-0">
+<img alt="Juma M. Avatar" class="w-11 h-11 rounded-lg object-cover border border-outline-variant shrink-0" data-alt="A respectful, dignified headshot of an East African male resident in his late twenties wearing a clean casual collared shirt, soft natural daylight, neutral clinical background, modern hospital EMR patient profile photo." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDZmSGU0LV5elpLqYKDRcYQ_i2H7IfCBB21j0f-sDnyLvU8TDNa-MLXi6j5xB_2n_lAaX2BEnzAjS1VukV4UnWUCn5j91yHqJJXtbgx9q5z-VHxzbKlNEaaPxK2VT6bUm6Zxwtv-dsxsEaTbNWlUR8dGfkYOK7frdqn0g9u0XSiXi8RGsSmqEqbi-joAWzpe4q6GiJUjYJwEC2GWRbz0fVX5tkLZuQ2mUsmA7fxB4qNjI9Zx2OmRlUA7iglXKD1Aw"/>
+<div class="min-w-0">
+<div class="flex flex-wrap items-center gap-2">
+<h1 class="text-base font-extrabold text-primary-container tracking-tight">Juma M.</h1>
+<span class="font-mono-code text-xs font-semibold px-2 py-0.5 rounded bg-surface-container text-on-surface border border-outline-variant">SH-KIG-2026-014</span>
+<span class="text-xs font-medium text-on-surface-variant">|</span>
+<span class="text-xs font-semibold text-on-surface">Kigamboni Men</span>
+<span class="text-xs font-medium text-on-surface-variant">•</span>
+<span class="font-mono-code text-xs font-bold text-secondary">Day 47 of 180</span>
+</div>
+<div class="flex flex-wrap items-center gap-2 mt-1">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-xs" data-icon="warning" style="font-variation-settings: 'FILL' 1;">warning</span>
+                  Allergy: Penicillin
+                </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-secondary-container text-on-secondary-container">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                  Active • Residential Care
+                </span>
+<span class="text-[11px] text-on-surface-variant font-medium">Bed: KIG-M-04 • Primary Counselor: Dr. Neema K.</span>
+</div>
+</div>
+</div>
+<!-- Quick Action Buttons -->
+<div class="flex items-center gap-2.5 shrink-0">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors" type="button">
+<span class="material-symbols-outlined text-base text-secondary" data-icon="receipt_long">receipt_long</span>
+              + Write Bill
+            </button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-xs font-bold text-on-primary hover:bg-primary transition-colors" type="button">
+<span class="material-symbols-outlined text-base" data-icon="picture_as_pdf">picture_as_pdf</span>
+              Parent Report PDF
+            </button>
+</div>
+</div>
+</div>
+<!-- Split Workspace (30% / 70%) -->
+<main class="flex-1 overflow-y-auto bg-surface p-6">
+<div class="grid grid-cols-12 gap-6 max-w-[1600px] mx-auto items-start">
+<!-- Left 30% Panel (4 cols on 12-col grid) — Therapy Session History -->
+<section class="col-span-12 lg:col-span-4 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="p-4 border-b border-outline-variant bg-surface-container-low/50">
+<div class="flex items-center justify-between mb-3">
+<div>
+<h2 class="text-sm font-extrabold text-primary-container tracking-tight">Therapy Session History</h2>
+<p class="text-xs text-on-surface-variant">Recovery trajectory (Last 6 sessions)</p>
+</div>
+<span class="font-mono-code text-xs font-bold px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed">6 Sessions</span>
+</div>
+<!-- Recovery Trajectory Sparkline Chart -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-3">
+<div class="flex items-center justify-between text-[11px] font-semibold text-on-surface-variant mb-1.5">
+<span>Recovery Score Trend</span>
+<span class="font-mono-code text-secondary font-bold">+1.5 pts (6 wks)</span>
+</div>
+<svg aria-label="Recovery trajectory sparkline" class="w-full h-14 overflow-visible" viewbox="0 0 260 56">
+<defs>
+<lineargradient id="sparklineFill" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#006a61" stop-opacity="0.18"></stop>
+<stop offset="100%" stop-color="#006a61" stop-opacity="0.0"></stop>
+</lineargradient>
+</defs>
+<!-- Subtle grid lines -->
+<line stroke="#e0e3e5" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="260" y1="12" y2="12"></line>
+<line stroke="#e0e3e5" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="260" y1="28" y2="28"></line>
+<line stroke="#e0e3e5" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="260" y1="44" y2="44"></line>
+<!-- Area fill -->
+<path d="M 10 42 L 58 38 L 106 30 L 154 30 L 202 22 L 250 14 L 250 54 L 10 54 Z" fill="url(#sparklineFill)"></path>
+<!-- Line -->
+<polyline fill="none" points="10,42 58,38 106,30 154,30 202,22 250,14" stroke="#006a61" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></polyline>
+<!-- Data points -->
+<circle cx="10" cy="42" fill="#ffffff" r="3" stroke="#006a61" stroke-width="2"></circle>
+<circle cx="58" cy="38" fill="#ffffff" r="3" stroke="#006a61" stroke-width="2"></circle>
+<circle cx="106" cy="30" fill="#ffffff" r="3" stroke="#006a61" stroke-width="2"></circle>
+<circle cx="154" cy="30" fill="#ffffff" r="3" stroke="#006a61" stroke-width="2"></circle>
+<circle cx="202" cy="22" fill="#ffffff" r="3" stroke="#006a61" stroke-width="2"></circle>
+<circle cx="250" cy="14" fill="#006a61" r="4" stroke="#ffffff" stroke-width="2"></circle>
+</svg>
+<div class="flex justify-between text-[10px] font-mono-code text-on-surface-variant mt-1">
+<span>S1 (2/5)</span>
+<span>S2 (2.5/5)</span>
+<span>S3 (3/5)</span>
+<span>S4 (3/5)</span>
+<span>S5 (3.5/5)</span>
+<span class="text-secondary font-bold">S6 (4/5)</span>
+</div>
+</div>
+</div>
+<!-- Past 6 Sessions List -->
+<div class="divide-y divide-outline-variant">
+<!-- Session 1 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">14 May 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">Individual</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary-container text-on-secondary-container">Low Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Practiced CBT urge-surfing techniques for evening cravings; strong insight into workplace triggers.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-secondary">Score: 4/5</span>
+</div>
+</div>
+<!-- Session 2 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">09 May 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-container-high text-on-surface">Group</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary-container text-on-secondary-container">Low Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Active peer support participation; shared sobriety milestone reflections with Kigamboni Men cohort.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-secondary">Score: 3.5/5</span>
+</div>
+</div>
+<!-- Session 3 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">04 May 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant">Family</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant">Medium Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Joint call with elder brother; discussed boundary setting around weekend social gatherings.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-on-tertiary-container">Score: 3/5</span>
+</div>
+</div>
+<!-- Session 4 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">28 Apr 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">Individual</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant">Medium Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Addressed sleep disruption and mild irritability; introduced guided evening mindfulness audio.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-on-tertiary-container">Score: 3/5</span>
+</div>
+</div>
+<!-- Session 5 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">21 Apr 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-container-high text-on-surface">Group</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-error-container text-on-error-container">High Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Expressed frustration following work-related stress; debriefed with counselor immediately post-group.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-error">Score: 2.5/5</span>
+</div>
+</div>
+<!-- Session 6 -->
+<div class="p-3.5 hover:bg-surface-container-low/60 transition-colors cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant">14 Apr 2026</span>
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">Individual</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-error-container text-on-error-container">High Risk</span>
+</div>
+</div>
+<p class="text-xs text-on-surface line-clamp-2 leading-relaxed">Initial intake stabilization; established rapport and identified primary peer-pressure triggers.</p>
+<div class="flex items-center justify-between mt-2">
+<span class="text-[11px] text-on-surface-variant">Dr. Neema K.</span>
+<span class="font-mono-code text-xs font-bold text-error">Score: 2/5</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Main 70% Workspace (8 cols on 12-col grid) — New Counseling Session Record -->
+<section class="col-span-12 lg:col-span-8 bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<div class="flex items-center justify-between pb-4 mb-5 border-b border-outline-variant">
+<div>
+<h2 class="text-lg font-extrabold text-primary-container tracking-tight">New Counseling Session Record</h2>
+<p class="text-xs text-on-surface-variant mt-0.5">Document clinical assessment, relapse risk, and guardian-safe progress summary.</p>
+</div>
+<span class="font-mono-code text-xs font-semibold text-on-surface-variant bg-surface-container-low px-2.5 py-1 rounded border border-outline-variant">
+                18 May 2026 • 10:30 EAT
+              </span>
+</div>
+<form class="space-y-6" id="counseling-form">
+<!-- Row 1: Session Mode & Mood State -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+<!-- Session Mode Pills -->
+<div>
+<label class="block text-xs font-bold text-on-surface mb-2">Session Mode</label>
+<div class="flex flex-wrap gap-2" id="session-mode-group">
+<button class="mode-pill px-3.5 py-2 rounded-lg text-xs font-bold bg-secondary text-on-secondary border border-secondary transition-colors" data-mode="Individual 1-on-1" type="button">
+                      Individual 1-on-1
+                    </button>
+<button class="mode-pill px-3.5 py-2 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant hover:bg-surface-container transition-colors" data-mode="Group Therapy" type="button">
+                      Group Therapy
+                    </button>
+<button class="mode-pill px-3.5 py-2 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant hover:bg-surface-container transition-colors" data-mode="Family Counseling" type="button">
+                      Family Counseling
+                    </button>
+</div>
+</div>
+<!-- Mood State Selector -->
+<div>
+<label class="block text-xs font-bold text-on-surface mb-2" for="mood-state">Mood State</label>
+<select class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest text-sm font-medium text-on-surface py-2 px-3 focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" id="mood-state">
+<option selected="" value="Calm / Reflective">Calm / Reflective</option>
+<option value="Motivated">Motivated</option>
+<option value="Anxious">Anxious</option>
+<option value="Irritable">Irritable</option>
+<option value="Depressed">Depressed</option>
+</select>
+</div>
+</div>
+<!-- Row 2: Relapse Risk & Recovery Progress Score -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+<!-- Relapse Risk Pills -->
+<div>
+<label class="block text-xs font-bold text-on-surface mb-2">Relapse Risk Assessment</label>
+<div class="flex gap-2" id="risk-group">
+<button class="risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-secondary-container text-on-secondary-container border-2 border-secondary transition-colors" data-risk="Low" type="button">
+                      Low
+                    </button>
+<button class="risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant hover:bg-tertiary-fixed/40 transition-colors" data-risk="Medium" type="button">
+                      Medium
+                    </button>
+<button class="risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant hover:bg-error-container/40 transition-colors" data-risk="High" type="button">
+                      High
+                    </button>
+</div>
+</div>
+<!-- Recovery Progress Score Slider -->
+<div>
+<div class="flex items-center justify-between mb-2">
+<label class="text-xs font-bold text-on-surface" for="recovery-score">Recovery Progress Score</label>
+<span class="font-mono-code text-sm font-extrabold text-secondary bg-secondary-container/60 px-2.5 py-0.5 rounded" id="recovery-score-display">4 / 5</span>
+</div>
+<div class="pt-1">
+<input class="w-full h-2 bg-surface-container-high rounded-lg appearance-none cursor-pointer accent-secondary" id="recovery-score" max="5" min="1" step="1" type="range" value="4"/>
+<div class="flex justify-between text-[10px] font-mono-code text-on-surface-variant mt-1">
+<span>1 (Critical)</span>
+<span>2</span>
+<span>3</span>
+<span>4</span>
+<span>5 (Optimal)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Row 3: Key Triggers Tags -->
+<div>
+<label class="block text-xs font-bold text-on-surface mb-2">Key Triggers Identified</label>
+<div class="flex flex-wrap items-center gap-2" id="triggers-container">
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface border border-outline-variant">
+                    Social Peer Pressure
+                    <button aria-label="Remove trigger" class="text-on-surface-variant hover:text-error" onclick="this.parentElement.remove()" type="button">
+<span class="material-symbols-outlined text-sm" data-icon="close">close</span>
+</button>
+</span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface border border-outline-variant">
+                    Work Stress
+                    <button aria-label="Remove trigger" class="text-on-surface-variant hover:text-error" onclick="this.parentElement.remove()" type="button">
+<span class="material-symbols-outlined text-sm" data-icon="close">close</span>
+</button>
+</span>
+<button class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-secondary border border-dashed border-secondary hover:bg-secondary-container/30 transition-colors" id="add-trigger-btn" type="button">
+<span class="material-symbols-outlined text-sm" data-icon="add">add</span>
+                    Add Trigger
+                  </button>
+</div>
+</div>
+<!-- Row 4: Prominently Separated Dual-Pane Notes Section -->
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+<!-- Confidential Clinical Notes -->
+<div class="rounded-xl border-2 border-error/50 bg-error-container/10 p-4 flex flex-col">
+<div class="flex items-start gap-2 mb-2.5">
+<span class="material-symbols-outlined text-lg text-error shrink-0 mt-0.5" data-icon="lock" style="font-variation-settings: 'FILL' 1;">lock</span>
+<div>
+<h3 class="text-xs font-extrabold text-primary-container leading-snug">Confidential Clinical Notes</h3>
+<p class="text-[11px] font-semibold text-error">Restricted: Psychologist, Doctor &amp; Top Director Only</p>
+</div>
+</div>
+<textarea class="w-full flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-3 text-xs text-on-surface leading-relaxed focus:outline-none focus:ring-2 focus:ring-error/50 focus:border-error" placeholder="Enter sensitive clinical observations, trauma disclosures, or psychiatric risk notes..." rows="5">Client demonstrated strong emotional regulation when discussing past weekend cravings. Acknowledged lingering guilt regarding family finances, but actively used breathing exercises during session. No suicidal ideation or acute withdrawal symptoms noted.</textarea>
+</div>
+<!-- Parent-Safe Progress Summary -->
+<div class="rounded-xl border-2 border-secondary/50 bg-secondary-container/15 p-4 flex flex-col">
+<div class="flex items-start gap-2 mb-2.5">
+<span class="material-symbols-outlined text-lg text-secondary shrink-0 mt-0.5" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<div>
+<h3 class="text-xs font-extrabold text-primary-container leading-snug">Parent-Safe Progress Summary</h3>
+<p class="text-[11px] font-semibold text-secondary">Included in 1-Click Parent Report PDF</p>
+</div>
+</div>
+<textarea class="w-full flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-3 text-xs text-on-surface leading-relaxed focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" placeholder="Write a supportive, guardian-friendly summary suitable for family updates..." rows="5">Juma had a very constructive counseling session today. He is actively engaging in his recovery program, practicing healthy stress-management techniques, and maintaining a positive attitude toward his upcoming milestones.</textarea>
+</div>
+</div>
+<!-- Row 5: Next Goal & Primary CTA -->
+<div class="pt-2 border-t border-outline-variant space-y-4">
+<div>
+<label class="block text-xs font-bold text-on-surface mb-1.5" for="next-goal">Next Goal (Before Next Session)</label>
+<input class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" id="next-goal" type="text" value="Complete daily evening mindfulness log for 7 consecutive days and attend Friday peer-mentorship group."/>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="text-xs font-semibold text-secondary hidden items-center gap-1.5" id="save-status">
+<span class="material-symbols-outlined text-base" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+                    Counseling record saved to Juma M.'s EMR.
+                  </span>
+<div class="ml-auto flex items-center gap-3">
+<button class="px-4 py-2.5 rounded-lg border border-outline-variant text-xs font-bold text-on-surface-variant hover:bg-surface-container-low transition-colors" type="button">
+                      Save as Draft
+                    </button>
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-secondary text-on-secondary text-xs font-bold hover:bg-on-secondary-container transition-colors shadow-sm" type="submit">
+<span class="material-symbols-outlined text-base" data-icon="save">save</span>
+                      Save Counseling Record
+                    </button>
+</div>
+</div>
+</div>
+</form>
+</section>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Session Mode Pills
+    document.querySelectorAll('.mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-pill').forEach(b => {
+          b.className = 'mode-pill px-3.5 py-2 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant hover:bg-surface-container transition-colors';
+        });
+        btn.className = 'mode-pill px-3.5 py-2 rounded-lg text-xs font-bold bg-secondary text-on-secondary border border-secondary transition-colors';
+      });
+    });
+
+    // Relapse Risk Pills
+    document.querySelectorAll('.risk-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.risk-pill').forEach(b => {
+          b.className = 'risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-semibold bg-surface-container-low text-on-surface-variant border border-outline-variant transition-colors';
+        });
+        const risk = btn.getAttribute('data-risk');
+        if (risk === 'Low') {
+          btn.className = 'risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-secondary-container text-on-secondary-container border-2 border-secondary transition-colors';
+        } else if (risk === 'Medium') {
+          btn.className = 'risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant border-2 border-on-tertiary-container transition-colors';
+        } else {
+          btn.className = 'risk-pill flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-error-container text-on-error-container border-2 border-error transition-colors';
+        }
+      });
+    });
+
+    // Recovery Score Slider
+    const slider = document.getElementById('recovery-score');
+    const scoreDisplay = document.getElementById('recovery-score-display');
+    slider.addEventListener('input', (e) => {
+      scoreDisplay.textContent = `${e.target.value} / 5`;
+    });
+
+    // Add Trigger
+    const addTriggerBtn = document.getElementById('add-trigger-btn');
+    const triggersContainer = document.getElementById('triggers-container');
+    addTriggerBtn.addEventListener('click', () => {
+      const triggerName = prompt('Enter new trigger:');
+      if (triggerName && triggerName.trim() !== '') {
+        const tag = document.createElement('span');
+        tag.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface border border-outline-variant';
+        tag.innerHTML = `${triggerName.trim()} <button type="button" class="text-on-surface-variant hover:text-error" onclick="this.parentElement.remove()" aria-label="Remove trigger"><span class="material-symbols-outlined text-sm">close</span></button>`;
+        triggersContainer.insertBefore(tag, addTriggerBtn);
+      }
+    });
+
+    // Form Submit Feedback
+    document.getElementById('counseling-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const status = document.getElementById('save-status');
+      status.classList.remove('hidden');
+      status.classList.add('inline-flex');
+      setTimeout(() => {
+        status.classList.add('hidden');
+        status.classList.remove('inline-flex');
+      }, 4000);
+    });
+  </script>
+</body></html>

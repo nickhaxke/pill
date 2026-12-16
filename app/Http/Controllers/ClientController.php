@@ -1,0 +1,593 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\UserRole;
+use App\Models\Admission;
+use App\Models\Client;
+use App\Models\ClientBelonging;
+use App\Models\ClientGuardian;
+use App\Models\RoomBed;
+use App\Models\SystemLookup;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\CentreScopeService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class ClientController extends Controller
+{
+    public function index(Request $request, CentreScopeService $scope): View
+    {
+        $user = $request->user();
+        abort_if($user->roleEnum() === UserRole::Cook, 403);
+
+        $scopedCentreIds = $scope->activeScopeCentreIds($user);
+        $accessibleCentres = $scope->accessibleCentres($user);
+        $search = trim((string) $request->input('q', ''));
+        $statusFilter = (string) $request->input('status', 'all');
+        $centreFilter = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($centreFilter !== null && in_array($centreFilter, $scopedCentreIds, true)) {
+            $filterCentreIds = [$centreFilter];
+        } else {
+            $centreFilter = null;
+            $filterCentreIds = $scopedCentreIds;
+        }
+        $substanceFilter = trim((string) $request->input('substance', ''));
+
+        $baseScope = Client::query()->where(function ($query) use ($filterCentreIds) {
+            $query->whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $filterCentreIds))
+                ->orWhereHas('opdConsultations', fn ($q) => $q->whereIn('centre_id', $filterCentreIds));
+        });
+
+        $probationCutoff = today()->subDays(89)->toDateString();
+
+        $statusCounts = [
+            'all' => (clone $baseScope)->count(),
+            'active' => (clone $baseScope)->whereIn('status', ['active', 'admitted'])->count(),
+            'probation' => (clone $baseScope)->whereIn('status', ['active', 'admitted'])
+                ->whereHas('admissions', fn ($q) => $q->where('admission_status', 'active')->whereDate('admitted_at', '>=', $probationCutoff))
+                ->count(),
+            'post_90' => (clone $baseScope)->whereIn('status', ['active', 'admitted'])
+                ->whereHas('admissions', fn ($q) => $q->where('admission_status', 'active')->whereDate('admitted_at', '<', $probationCutoff))
+                ->count(),
+            'prospect' => (clone $baseScope)->whereIn('status', ['prospect', 'opd_intake'])->count(),
+            'aftercare' => (clone $baseScope)->where('status', 'aftercare')->count(),
+            'discharged' => (clone $baseScope)->where('status', 'discharged')->count(),
+        ];
+
+        $clients = (clone $baseScope)
+            ->with([
+                'activeAdmission.centre',
+                'activeAdmission.bed',
+                'activeAdmission.sessionAttendances',
+                'latestAdmission.centre',
+                'latestAdmission.bed',
+                'primaryGuardian',
+                'sponsorGuardian',
+                'invoices',
+                'opdConsultations',
+            ])
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('full_name', 'like', "%{$search}%")
+                        ->orWhere('alias_name', 'like', "%{$search}%")
+                        ->orWhere('client_code', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('national_id', 'like', "%{$search}%")
+                        ->orWhereHas('guardians', function ($gq) use ($search) {
+                            $gq->where('full_name', 'like', "%{$search}%")
+                                ->orWhere('phone', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($statusFilter === 'active', fn ($q) => $q->whereIn('status', ['active', 'admitted']))
+            ->when($statusFilter === 'prospect', fn ($q) => $q->whereIn('status', ['prospect', 'opd_intake']))
+            ->when($statusFilter === 'probation', function ($q) use ($probationCutoff) {
+                $q->whereIn('status', ['active', 'admitted'])
+                    ->whereHas('admissions', fn ($aq) => $aq->where('admission_status', 'active')->whereDate('admitted_at', '>=', $probationCutoff));
+            })
+            ->when($statusFilter === 'post_90', function ($q) use ($probationCutoff) {
+                $q->whereIn('status', ['active', 'admitted'])
+                    ->whereHas('admissions', fn ($aq) => $aq->where('admission_status', 'active')->whereDate('admitted_at', '<', $probationCutoff));
+            })
+            ->when(! in_array($statusFilter, ['all', 'active', 'prospect', 'probation', 'post_90'], true), fn ($q) => $q->where('status', $statusFilter))
+            ->when($substanceFilter !== '', function ($q) use ($substanceFilter) {
+                $q->where(function ($sq) use ($substanceFilter) {
+                    $sq->where('primary_substance', 'like', "%{$substanceFilter}%")
+                        ->orWhere('secondary_substances', 'like', "%{$substanceFilter}%");
+                });
+            })
+            ->orderByDesc('updated_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        $substances = SystemLookup::forGroup('substance')->reject(fn ($s) => $s->code === 'polydrug')->values();
+
+        return view('clients.index', compact(
+            'clients',
+            'search',
+            'statusFilter',
+            'centreFilter',
+            'substanceFilter',
+            'accessibleCentres',
+            'substances',
+            'statusCounts',
+        ));
+    }
+
+    public function show(Request $request, Client $client, CentreScopeService $scope): View
+    {
+        $user = $request->user();
+        $role = $user->roleEnum();
+        abort_if($role === UserRole::Cook, 403);
+
+        $this->assertClientScope($scope, $user, $client);
+
+        $client->load([
+            'guardians',
+            'admissions.centre',
+            'admissions.bed',
+            'admissions.belongings.logger',
+            'admissions.billingAgreement',
+            'admissions.transfers.fromCentre',
+            'admissions.transfers.toCentre',
+            'opdConsultations.centre',
+            'medicalConsultations.doctor',
+            'labRecords.uploader',
+            'prescriptions.doctor',
+            'medicationAdministrations.prescription',
+            'medicationAdministrations.nurse',
+            'nursingVitals.nurse',
+            'therapySessions.psychologist',
+            'latestAssessment.clearer',
+            'latestAssessment.assessor',
+            'screeningScores.recorder',
+            'latestTreatmentPlan.leadClinician',
+            'invoices.items',
+            'invoices.adjustments',
+            'payments.receiver',
+        ]);
+
+        $activeAdmission = $client->activeAdmission ?? $client->latestAdmission;
+        $latestOpd = $client->opdConsultations->first();
+
+        $rollCalls = $client->rollCalls()->with('recorder', 'centre')->orderByDesc('roll_date')->orderByDesc('id')->get();
+        $sessionAttendances = $client->sessionAttendances()->with('session.centre')->latest('id')->get();
+        $incidents = $client->behaviorIncidents()->with(['reporter', 'reviewer', 'centre', 'maintenanceTicket'])->orderByDesc('occurred_at')->get();
+
+        // Unified Chronological Timeline ("Faili Moja")
+        $timeline = collect();
+
+        foreach ($client->admissions as $adm) {
+            $timeline->push([
+                'date' => $adm->admitted_at->startOfDay(),
+                'group' => 'ops',
+                'title' => "Admitted to {$adm->centre->name} ({$adm->admission_code})",
+                'meta' => 'Bed: '.($adm->bed?->displayLabel() ?? 'Unassigned')." • Planned {$adm->planned_months} mos",
+                'body' => $adm->intake_notes ?: 'Formal intake completed.',
+                'badge' => 'Admission',
+                'color' => 'teal',
+            ]);
+            if ($adm->actual_discharge_at) {
+                $timeline->push([
+                    'date' => $adm->actual_discharge_at->endOfDay(),
+                    'group' => 'ops',
+                    'title' => "Discharged ({$adm->discharge_type})",
+                    'meta' => $adm->centre->name,
+                    'body' => 'Stay concluded and bed released.',
+                    'badge' => 'Discharge',
+                    'color' => 'navy',
+                ]);
+            }
+        }
+
+        foreach ($client->opdConsultations as $opd) {
+            $timeline->push([
+                'date' => $opd->visit_date->startOfDay()->addHours(9),
+                'group' => 'ops',
+                'title' => "OPD Intake Visit ({$opd->visit_no})",
+                'meta' => ($opd->centre?->name ?? '').' • Status: '.strtoupper(str_replace('_', ' ', $opd->consultation_status)),
+                'body' => $opd->doctor_clearance_notes ?: ($opd->triage_notes ?: 'Registered at Mapokezi.'),
+                'badge' => 'Mapokezi',
+                'color' => 'teal',
+            ]);
+        }
+
+        if ($role->canViewClinicalRecords()) {
+            foreach ($sessionAttendances->take(30) as $att) {
+                if (! $att->session) {
+                    continue;
+                }
+                $timeline->push([
+                    'date' => $att->session->session_date->setTimeFromTimeString($att->session->start_time.':00'),
+                    'group' => 'ops',
+                    'title' => "{$att->session->topic} ({$att->session->session_type})",
+                    'meta' => "Facilitator: {$att->session->facilitator_name} • Participation: {$att->participation_level}",
+                    'body' => $att->attended ? 'Attended full session.' : 'Missed session.',
+                    'badge' => 'Session',
+                    'color' => $att->attended ? 'emerald' : 'amber',
+                ]);
+            }
+
+            foreach ($incidents->take(30) as $inc) {
+                $timeline->push([
+                    'date' => $inc->occurred_at,
+                    'group' => 'ops',
+                    'title' => $inc->title,
+                    'meta' => 'Logged by '.($inc->reporter?->name ?? 'Staff')." • Severity: {$inc->severity}",
+                    'body' => $inc->description,
+                    'badge' => ucfirst($inc->category),
+                    'color' => $inc->severity === 'critical' ? 'red' : ($inc->category === 'milestone' ? 'emerald' : 'amber'),
+                ]);
+            }
+        }
+
+        if ($role->canViewClinicalLabAndDoctorTab()) {
+            foreach ($client->medicalConsultations as $mc) {
+                $timeline->push([
+                    'date' => $mc->consulted_at,
+                    'group' => 'clinical',
+                    'title' => 'Doctor Consultation: '.($mc->diagnosis ?: 'Clinical Review'),
+                    'meta' => 'By '.($mc->doctor?->name ?? 'Doctor'),
+                    'body' => $mc->treatment_plan ?: $mc->chief_complaint,
+                    'badge' => 'Doctor',
+                    'color' => 'teal',
+                ]);
+            }
+        }
+
+        if ($role->canViewClinicalRecords()) {
+            foreach ($client->nursingVitals->take(20) as $vt) {
+                $timeline->push([
+                    'date' => $vt->recorded_at,
+                    'group' => 'clinical',
+                    'title' => "Nursing Vitals: BP {$vt->bp_systolic}/{$vt->bp_diastolic}, Pulse {$vt->pulse}",
+                    'meta' => 'By '.($vt->nurse?->name ?? 'Nurse')." • Temp {$vt->temp_c}°C",
+                    'body' => $vt->nursing_note ?: 'Vital signs recorded.',
+                    'badge' => 'Vitals',
+                    'color' => 'teal',
+                ]);
+            }
+
+            foreach ($client->therapySessions as $ts) {
+                $timeline->push([
+                    'date' => $ts->session_date->setTime(15, 0),
+                    'group' => 'clinical',
+                    'title' => ucfirst($ts->mode)." Therapy Session (Score {$ts->progress_score}/5)",
+                    'meta' => 'By '.($ts->psychologist?->name ?? 'Psychologist'),
+                    'body' => $ts->parent_safe_summary,
+                    'badge' => 'Psychology',
+                    'color' => 'emerald',
+                ]);
+            }
+
+            if ($client->latestAssessment) {
+                $as = $client->latestAssessment;
+                $timeline->push([
+                    'date' => $as->updated_at ?? now(),
+                    'group' => 'clinical',
+                    'title' => 'PIMIFO Assessment — '.$as->clearanceLabel('en'),
+                    'meta' => 'Withdrawal: '.strtoupper($as->withdrawal_risk_level).' • Suicide Risk: '.strtoupper($as->suicide_risk_level),
+                    'body' => $as->clinical_impression ?: ($as->medical_officer_comments ?: 'Comprehensive clinical & psychosocial assessment updated.'),
+                    'badge' => 'PIMIFO',
+                    'color' => $as->isHighSuicideRisk() ? 'red' : 'teal',
+                ]);
+            }
+
+            foreach ($client->screeningScores->take(10) as $sc) {
+                $timeline->push([
+                    'date' => $sc->screened_at->setTime(11, 0),
+                    'group' => 'clinical',
+                    'title' => "{$sc->tool_code} Screening: {$sc->score}",
+                    'meta' => 'By '.($sc->recorder?->name ?? 'Clinician'),
+                    'body' => collect([$sc->interpretation, $sc->action_plan])->filter()->implode(' — ') ?: 'Standardized tool score recorded.',
+                    'badge' => $sc->tool_code,
+                    'color' => 'teal',
+                ]);
+            }
+        }
+
+        if ($role->canManageBilling()) {
+            foreach ($client->payments as $pay) {
+                $timeline->push([
+                    'date' => $pay->paid_at,
+                    'group' => 'billing',
+                    'title' => 'Payment Received: TZS '.number_format((float) $pay->amount)." ({$pay->receipt_no})",
+                    'meta' => strtoupper($pay->payment_method)." • Payer: {$pay->payer_name}",
+                    'body' => $pay->reference_no ? "Ref: {$pay->reference_no}" : 'Recorded at counter.',
+                    'badge' => 'Billing',
+                    'color' => 'emerald',
+                ]);
+            }
+        }
+
+        foreach ($rollCalls->take(30) as $rc) {
+            $timeline->push([
+                'date' => $rc->roll_date->setTime($rc->shift === 'morning' ? 7 : 20, 0),
+                'group' => 'ops',
+                'title' => ucfirst($rc->shift).' Roll Call: '.strtoupper(str_replace('_', ' ', $rc->status)),
+                'meta' => 'Recorded by '.($rc->recorder?->name ?? 'Supervisor'),
+                'body' => $rc->note ?: 'Daily roll call verification.',
+                'badge' => 'Roll Call',
+                'color' => $rc->status === 'absent_missing' ? 'red' : ($rc->status === 'present' ? 'emerald' : 'amber'),
+            ]);
+        }
+
+        $timelineFilter = in_array($request->input('tfilter', 'all'), ['all', 'ops', 'clinical', 'billing'], true)
+            ? $request->input('tfilter', 'all')
+            : 'all';
+
+        $timeline = $timeline
+            ->when($timelineFilter !== 'all', fn ($c) => $c->where('group', $timelineFilter))
+            ->sortByDesc('date')
+            ->values();
+
+        $totalRolls = $rollCalls->count();
+        $presentRolls = $rollCalls->where('status', 'present')->count();
+        $attendanceRate = $totalRolls > 0 ? (int) round(($presentRolls / $totalRolls) * 100) : 100;
+        $balanceDue = $client->outstandingBalance();
+
+        $accessibleCentres = $scope->accessibleCentres($user);
+        $availableBedsByCentre = RoomBed::query()
+            ->with('centre')
+            ->whereIn('centre_id', $accessibleCentres->pluck('id'))
+            ->where('status', 'available')
+            ->where('is_active', true)
+            ->get()
+            ->groupBy('centre_id');
+
+        $defaultTab = $role->isFinanceOnly() ? 'billing' : 'timeline';
+        $activeTab = $request->input('tab', $defaultTab);
+        if (! $role->canViewClinicalRecords() && in_array($activeTab, ['assessment', 'itp', 'sessions', 'behavior', 'vitals', 'doctor', 'psychology'], true)) {
+            abort(403, 'Clinical and recovery records are restricted for finance accounts.');
+        }
+        $dischargeReasons = SystemLookup::forGroup('discharge_reason');
+        $guardianRelationships = SystemLookup::forGroup('guardian_relationship');
+        $incidentCategories = SystemLookup::forGroup('incident_category');
+
+        $editLookups = [
+            'regions' => SystemLookup::forGroup('region'),
+            'tribes' => SystemLookup::forGroup('tribe'),
+            'substances' => SystemLookup::forGroup('substance')->reject(fn ($s) => $s->code === 'polydrug')->values(),
+            'substance_routes' => SystemLookup::forGroup('substance_route'),
+            'marital_statuses' => SystemLookup::forGroup('marital_status'),
+            'education_levels' => SystemLookup::forGroup('education_level'),
+            'occupations' => SystemLookup::forGroup('occupation'),
+            'religions' => SystemLookup::forGroup('religion'),
+        ];
+
+        return view('clients.show', compact(
+            'client',
+            'activeAdmission',
+            'latestOpd',
+            'timeline',
+            'timelineFilter',
+            'rollCalls',
+            'sessionAttendances',
+            'incidents',
+            'attendanceRate',
+            'balanceDue',
+            'accessibleCentres',
+            'availableBedsByCentre',
+            'activeTab',
+            'dischargeReasons',
+            'guardianRelationships',
+            'incidentCategories',
+            'editLookups',
+        ));
+    }
+
+    public function update(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        $clientCentreId = $this->assertClientScope($scope, $user, $client);
+
+        $data = $request->validate([
+            'first_name' => ['nullable', 'string', 'max:80'],
+            'middle_name' => ['nullable', 'string', 'max:80'],
+            'last_name' => ['nullable', 'string', 'max:80'],
+            'full_name' => ['required_without:first_name', 'nullable', 'string', 'max:191'],
+            'alias_name' => ['nullable', 'string', 'max:120'],
+            'gender' => ['required', 'in:Male,Female'],
+            'dob' => ['nullable', 'date'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'secondary_phone' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'email', 'max:191'],
+            'national_id' => ['nullable', 'string', 'max:64'],
+            'photo' => ['nullable', 'image', 'max:4096'],
+            'home_address' => ['nullable', 'string', 'max:255'],
+            'region' => ['nullable', 'string', 'max:80'],
+            'district_ward' => ['nullable', 'string', 'max:120'],
+            'tribe' => ['nullable', 'string', 'max:80'],
+            'religion' => ['nullable', 'string', 'max:60'],
+            'marital_status' => ['nullable', 'string', 'max:40'],
+            'children_count' => ['nullable', 'integer', 'min:0', 'max:30'],
+            'education_level' => ['nullable', 'string', 'max:80'],
+            'profession' => ['nullable', 'string', 'max:120'],
+            'occupation' => ['nullable', 'string', 'max:120'],
+            'physical_disability' => ['nullable', 'string', 'max:191'],
+            'criminal_record_flag' => ['nullable', 'boolean'],
+            'criminal_record_notes' => ['nullable', 'string', 'max:500'],
+            'primary_substance' => ['required', 'string', 'max:120'],
+            'secondary_substances' => ['nullable', 'string', 'max:191'],
+            'substance_duration' => ['nullable', 'string', 'max:80'],
+            'substance_route' => ['nullable', 'string', 'max:60'],
+            'substance_frequency' => ['nullable', 'string', 'max:120'],
+            'substance_dosage' => ['nullable', 'string', 'max:120'],
+            'last_use_date' => ['nullable', 'date'],
+            'prior_rehab_history' => ['nullable', 'string'],
+            'relapse_reason' => ['nullable', 'string'],
+            'motivation_notes' => ['nullable', 'string'],
+            'allergies' => ['nullable', 'string', 'max:255'],
+            'chronic_conditions' => ['nullable', 'string', 'max:255'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:191'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
+            'emergency_contact_relation' => ['nullable', 'string', 'max:80'],
+            'consent_signed' => ['nullable', 'boolean'],
+        ]);
+
+        $old = $client->only(['full_name', 'phone', 'national_id', 'allergies', 'chronic_conditions', 'primary_substance', 'consent_signed']);
+
+        $nameParts = Client::resolveNameParts(
+            $data['first_name'] ?? null,
+            $data['middle_name'] ?? null,
+            $data['last_name'] ?? null,
+            $data['full_name'] ?? $client->full_name
+        );
+
+        $payload = array_merge(collect($data)->except(['photo', 'consent_signed', 'criminal_record_flag'])->all(), $nameParts);
+        $payload['consent_signed'] = $request->boolean('consent_signed');
+        if ($request->has('criminal_record_flag')) {
+            $payload['criminal_record_flag'] = $request->boolean('criminal_record_flag');
+        }
+
+        if ($request->hasFile('photo')) {
+            $payload['photo_path'] = $request->file('photo')->store('clients', 'public');
+        }
+
+        $client->update($payload);
+
+        AuditLogger::record(
+            'client.updated',
+            $client,
+            $clientCentreId,
+            $old,
+            $client->only(['full_name', 'phone', 'national_id', 'allergies', 'chronic_conditions', 'primary_substance', 'consent_signed'])
+        );
+
+        return back()->with('success', "Client master file ({$client->client_code}) updated.");
+    }
+
+    public function storeGuardian(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        $clientCentreId = $this->assertClientScope($scope, $user, $client);
+
+        $data = $request->validate([
+            'role_type' => ['nullable', 'in:next_of_kin,sponsor,both'],
+            'full_name' => ['required', 'string', 'max:191'],
+            'relationship' => ['required', 'string', 'max:60'],
+            'phone' => ['required', 'string', 'max:32'],
+            'alt_phone' => ['nullable', 'string', 'max:32'],
+            'email' => ['nullable', 'email', 'max:191'],
+            'street' => ['nullable', 'string', 'max:120'],
+            'ward' => ['nullable', 'string', 'max:120'],
+            'district' => ['nullable', 'string', 'max:120'],
+            'region' => ['nullable', 'string', 'max:120'],
+            'can_receive_reports' => ['nullable', 'boolean'],
+        ]);
+
+        $guardian = ClientGuardian::create([
+            'client_id' => $client->id,
+            'role_type' => $data['role_type'] ?? 'both',
+            'full_name' => $data['full_name'],
+            'relationship' => $data['relationship'],
+            'phone' => $data['phone'],
+            'alt_phone' => $data['alt_phone'] ?? null,
+            'email' => $data['email'] ?? null,
+            'street' => $data['street'] ?? null,
+            'ward' => $data['ward'] ?? null,
+            'district' => $data['district'] ?? null,
+            'region' => $data['region'] ?? null,
+            'is_primary' => $client->guardians()->doesntExist(),
+            'can_receive_reports' => $request->boolean('can_receive_reports'),
+            'can_authorize_discharge' => ($data['role_type'] ?? 'both') !== 'sponsor',
+        ]);
+
+        AuditLogger::record('guardian.created', $guardian, $clientCentreId, null, $guardian->only(['full_name', 'relationship', 'can_receive_reports']));
+
+        return back()->with('success', "Guardian {$guardian->full_name} added.");
+    }
+
+    public function toggleGuardianReports(Request $request, ClientGuardian $guardian, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageAdmissions() || $user->roleEnum()->canDispatchParentReports(), 403);
+        $client = $guardian->client;
+        $clientCentreId = $this->assertClientScope($scope, $user, $client);
+
+        $old = (bool) $guardian->can_receive_reports;
+        $guardian->update(['can_receive_reports' => ! $old]);
+
+        AuditLogger::record(
+            'guardian.reports_toggled',
+            $guardian,
+            $clientCentreId,
+            ['can_receive_reports' => $old],
+            ['can_receive_reports' => (bool) $guardian->can_receive_reports]
+        );
+
+        return back()->with('success', "Updated RPT-01 whitelist for {$guardian->full_name}.");
+    }
+
+    public function storeBelonging(Request $request, Admission $admission, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+
+        $data = $request->validate([
+            'item_name' => ['required', 'string', 'max:191'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'condition_notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $belonging = ClientBelonging::create([
+            'admission_id' => $admission->id,
+            'item_name' => $data['item_name'],
+            'quantity' => $data['quantity'],
+            'condition_notes' => $data['condition_notes'] ?? null,
+            'custody_status' => 'held_in_safe',
+            'logged_by' => $user->id,
+        ]);
+
+        AuditLogger::record('belonging.logged', $belonging, (int) $admission->centre_id, null, $belonging->only(['item_name', 'quantity']));
+
+        return back()->with('success', 'Belonging item added to safe custody.');
+    }
+
+    public function updateBelongingStatus(Request $request, ClientBelonging $belonging, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        $admission = $belonging->admission;
+        $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+
+        $data = $request->validate([
+            'custody_status' => ['required', 'in:held_in_safe,with_client,returned_at_discharge'],
+        ]);
+
+        $old = $belonging->custody_status;
+        $belonging->update([
+            'custody_status' => $data['custody_status'],
+            'returned_by' => $data['custody_status'] !== 'held_in_safe' ? $user->id : null,
+            'returned_at' => $data['custody_status'] !== 'held_in_safe' ? now() : null,
+        ]);
+
+        AuditLogger::record(
+            'belonging.status_updated',
+            $belonging,
+            (int) $admission->centre_id,
+            ['custody_status' => $old],
+            ['custody_status' => $data['custody_status']]
+        );
+
+        return back()->with('success', "Updated custody status for {$belonging->item_name}.");
+    }
+
+    private function assertClientScope(CentreScopeService $scope, User $user, Client $client): ?int
+    {
+        $clientCentreId = $client->currentCentreId();
+        if ($clientCentreId !== null) {
+            $scope->assertCanAccessCentre($user, $clientCentreId);
+        } elseif (! $user->isGlobalRole()) {
+            abort(403);
+        }
+
+        return $clientCentreId;
+    }
+}

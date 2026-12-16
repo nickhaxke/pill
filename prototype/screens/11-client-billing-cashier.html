@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Client Billing Folio &amp; Cashier Counter (Kuandika Bill &amp; Malipo)</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary": "#ffffff",
+            "surface-container-highest": "#e0e3e5",
+            "background": "#f7f9fb",
+            "surface-container-lowest": "#ffffff",
+            "error-container": "#ffdad6",
+            "inverse-primary": "#b5c7ea",
+            "on-primary-fixed-variant": "#364764",
+            "surface-dim": "#d8dadc",
+            "on-secondary-container": "#006f66",
+            "secondary-fixed": "#89f5e7",
+            "surface-bright": "#f7f9fb",
+            "tertiary-fixed": "#ffddb8",
+            "inverse-surface": "#2d3133",
+            "tertiary-fixed-dim": "#ffb95f",
+            "outline": "#75777e",
+            "on-error": "#ffffff",
+            "primary-container": "#0b1f3a",
+            "secondary-container": "#86f2e4",
+            "on-secondary": "#ffffff",
+            "surface-variant": "#e0e3e5",
+            "on-tertiary-container": "#bc7700",
+            "on-secondary-fixed-variant": "#005049",
+            "inverse-on-surface": "#eff1f3",
+            "on-secondary-fixed": "#00201d",
+            "primary-fixed-dim": "#b5c7ea",
+            "primary": "#000615",
+            "on-tertiary-fixed": "#2a1700",
+            "secondary-fixed-dim": "#6bd8cb",
+            "surface-container-low": "#f2f4f6",
+            "on-surface": "#191c1e",
+            "on-background": "#191c1e",
+            "surface-container": "#eceef0",
+            "error": "#ba1a1a",
+            "secondary": "#006a61",
+            "tertiary-container": "#2f1a00",
+            "on-primary-fixed": "#071c36",
+            "tertiary": "#0c0400",
+            "primary-fixed": "#d6e3ff",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#7587a7",
+            "surface": "#f7f9fb",
+            "surface-tint": "#4d5f7d",
+            "on-tertiary-fixed-variant": "#653e00",
+            "surface-container-high": "#e6e8ea",
+            "on-tertiary": "#ffffff",
+            "on-surface-variant": "#44474d",
+            "outline-variant": "#c4c6ce"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-clinical-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-secondary-container selection:text-on-secondary-fixed">
+<div class="flex h-screen overflow-hidden">
+<!-- SideNavBar (Shared Component) -->
+<aside class="hidden md:flex flex-col justify-between h-screen w-64 py-4 px-3 bg-primary-container dark:bg-primary border-r border-outline-variant dark:border-outline shrink-0">
+<div class="flex flex-col gap-6">
+<!-- Header / Brand -->
+<div class="flex items-center gap-3 px-3 py-2">
+<div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shrink-0">
+<span class="material-symbols-outlined" data-icon="local_hospital" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+</div>
+<div class="flex flex-col">
+<span class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight tracking-tight">SHMS HMIS</span>
+<span class="text-xs text-on-primary-container font-body">Sober House Care</span>
+</div>
+</div>
+<!-- Primary Navigation -->
+<nav aria-label="Primary Sidebar Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="group">group</span>
+<span>Clients</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="medical_services">medical_services</span>
+<span>Clinical</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="fact_check">fact_check</span>
+<span>Roll Call</span>
+</a>
+<!-- Active Tab: Billing -->
+<a aria-current="page" class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-headline bg-primary/40 text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="payments" style="font-variation-settings: 'FILL' 1;">payments</span>
+<span>Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="flex flex-col gap-1 pt-4 border-t border-on-primary-fixed-variant/40">
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="settings">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-lg text-sm font-headline text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="logout">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Shell -->
+<div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+<!-- TopNavBar (Shared Component) -->
+<header class="flex justify-between items-center w-full px-6 h-16 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline shrink-0">
+<!-- Left: Brand (mobile) + Global Client Search -->
+<div class="flex items-center gap-4 flex-1 max-w-xl">
+<span class="md:hidden text-xl font-bold font-headline text-primary-container dark:text-inverse-primary">SHMS</span>
+<div class="relative w-full max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]" data-icon="search">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-150" placeholder="Search client ID, name, or invoice (e.g. SH-KIG-2026-014)..." type="text"/>
+</div>
+</div>
+<!-- Right: Centre Context, SW | EN Toggle, Notifications, Role Badge & Avatar -->
+<div class="flex items-center gap-3">
+<!-- Centre Context -->
+<div class="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs font-medium text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary" data-icon="apartment">apartment</span>
+<span>Centre Context: Kigamboni Men</span>
+</div>
+<!-- SW | EN Toggle -->
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-bold font-headline text-secondary transition-colors duration-150" id="langToggle" type="button">
+            SW | EN
+          </button>
+<!-- Notifications -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<!-- Role Badge -->
+<div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container text-xs font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="badge">badge</span>
+<span>Cashier / Billing</span>
+</div>
+<!-- Staff Avatar -->
+<img alt="Staff User Avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="Professional portrait of a smiling Tanzanian hospital billing officer in a crisp navy blazer and medical ID lanyard, set against a clean bright clinical office background with soft natural daylight, modern light-mode HMIS aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBeSH7yr2vHLyvQE7CurTh4nQjwHpR-1UjrInQ1HxlsmITY-Gq4EYcLTOLvwXAY3uEhHzf9_MLm8Vz30fPQbazXlIje83E6wOjUdonVaIe2wCrYqBcfkTA9GBKzuMaTS7f0xALe4CcWsH3C2FAC19erLFFe4xNsqz5i8XoMwxTIcrAIDEAJdoOAOkNRPeObHcO7Jy8diDeCglmC2RApgyDSXbx76LEE2dF-6uLQg1qWcMWIrABU35RM7kCPL3rvPg"/>
+</div>
+</header>
+<!-- Scrollable Workspace -->
+<main class="flex-1 overflow-y-auto bg-surface">
+<!-- Sticky Hospital EMR Patient Banner -->
+<section class="sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-6 py-3">
+<div class="max-w-[1440px] mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+<!-- Left: Patient Identity & Clinical/Financial Meta -->
+<div class="flex items-start sm:items-center gap-4">
+<img alt="Juma M." class="w-12 h-12 rounded-xl object-cover border border-outline-variant shrink-0" data-alt="Clean clinical identification headshot of a young East African male resident in a neat collared polo shirt against a neutral light-gray studio backdrop, soft even lighting, calm and dignified hospital EMR patient portrait." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDq9P5zNLSWyGkjZOoNJtZF3VwiA_vVGs53BmzYQxBh4GBOzenJv6fZnoVM8vOpr3LosuOxQPzpJzJpKffD2VSJ5_6q0jXZGZyJdoXj2Omx0Rpe9-_2iVcn-Ff4sat7Hf82BhgO1BSDsMvLaLGLWQwMpyV13mxUHDYERGXL7nWHYTC6tEsmGPYyKRA32F2e42yca4pOBZzkjeYNwdZx8UIaVtrRgq4xyAIQPLs-V-M1Taxi9IJAICLiI7eXCwE7VA"/>
+<div class="flex flex-col gap-1">
+<div class="flex flex-wrap items-center gap-2">
+<h1 class="text-base font-bold font-headline text-primary-container">Juma M.</h1>
+<span class="font-clinical-mono text-xs font-semibold px-2 py-0.5 rounded bg-surface-container text-on-surface border border-outline-variant">SH-KIG-2026-014</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded bg-primary-fixed text-on-primary-fixed">Alias: Juma K.</span>
+<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container">Financial Clearance: Balance Due</span>
+</div>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
+<span class="font-medium text-on-surface">Kigamboni Men • Bed 3B</span>
+<span class="text-outline-variant">|</span>
+<span>Payer Mode: <strong class="text-on-surface">Partial Sponsor (60% Family / 40% Foundation)</strong></span>
+<span class="text-outline-variant">|</span>
+<span>Day 42 in Program</span>
+<span class="text-outline-variant">|</span>
+<span class="text-error font-semibold">Allergies: Penicillin</span>
+</div>
+</div>
+</div>
+<!-- Right: Quick EMR Billing Actions -->
+<div class="flex items-center gap-2 shrink-0">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary text-on-secondary text-xs font-semibold hover:bg-on-secondary-fixed-variant transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="add">add</span>
+<span>+ Write Bill</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface text-xs font-semibold transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="picture_as_pdf">picture_as_pdf</span>
+<span>Parent Report PDF</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Page Title Sub-bar -->
+<div class="max-w-[1440px] mx-auto px-6 pt-5 pb-2 flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="text-lg font-bold font-headline text-primary-container">Kuandika Bill &amp; Malipo — Client Billing Folio &amp; Cashier Counter</h2>
+<p class="text-xs text-on-surface-variant">Manage residential package charges, auto-posted clinical labs, sponsor splits, and official receipt issuance.</p>
+</div>
+<div class="flex items-center gap-2 text-xs text-on-surface-variant font-clinical-mono">
+<span>Folio Status:</span>
+<span class="px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-semibold">OPEN • PARTIAL</span>
+</div>
+</div>
+<!-- Main 2-Column Workspace (65% Left / 35% Right) -->
+<div class="max-w-[1440px] mx-auto px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- Left 65% (8 of 12 cols on lg, ~66%) -->
+<div class="lg:col-span-8 flex flex-col gap-4">
+<!-- Client Billing Folio & Line Items Card -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<!-- Card Header -->
+<div class="px-5 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[22px]" data-icon="receipt_long">receipt_long</span>
+<div>
+<h3 class="text-sm font-bold font-headline text-primary-container">Client Billing Folio &amp; Line Items (<span class="font-clinical-mono">INV-2026-0412</span>)</h3>
+<p class="text-xs text-on-surface-variant">Cycle: Month 2 Residential Care • Currency: TZS</p>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary text-on-secondary text-xs font-semibold hover:bg-on-secondary-fixed-variant transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="add_circle">add_circle</span>
+<span>+ Add Charge from Tariff</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface text-xs font-semibold transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="request_quote">request_quote</span>
+<span>Request Discount / Credit Note</span>
+</button>
+</div>
+</div>
+<!-- Folio Line Items Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+<th class="py-2.5 px-5">Service / Charge Description</th>
+<th class="py-2.5 px-3">Source</th>
+<th class="py-2.5 px-3 text-right">Amount (TZS)</th>
+<th class="py-2.5 px-5 text-right">Status</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-sm">
+<!-- Item 1 -->
+<tr class="hover:bg-surface-container-low/60 transition-colors duration-150">
+<td class="py-3.5 px-5 font-medium text-on-surface">
+<div class="font-clinical-mono text-xs sm:text-sm">Consultation &amp; Assessment Fee (OPD)</div>
+</td>
+<td class="py-3.5 px-3 text-xs text-on-surface-variant">Tariff #OPD-01</td>
+<td class="py-3.5 px-3 text-right font-clinical-mono font-semibold text-on-surface">TZS 50,000</td>
+<td class="py-3.5 px-5 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-semibold font-clinical-mono">Paid</span>
+</td>
+</tr>
+<!-- Item 2 -->
+<tr class="hover:bg-surface-container-low/60 transition-colors duration-150">
+<td class="py-3.5 px-5 font-medium text-on-surface">
+<div class="font-clinical-mono text-xs sm:text-sm">Intake Kit Fee</div>
+</td>
+<td class="py-3.5 px-3 text-xs text-on-surface-variant">Tariff #KIT-02</td>
+<td class="py-3.5 px-3 text-right font-clinical-mono font-semibold text-on-surface">TZS 100,000</td>
+<td class="py-3.5 px-5 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-semibold font-clinical-mono">Paid</span>
+</td>
+</tr>
+<!-- Item 3 -->
+<tr class="hover:bg-surface-container-low/60 transition-colors duration-150">
+<td class="py-3.5 px-5 font-medium text-on-surface">
+<div class="font-clinical-mono text-xs sm:text-sm">Monthly Residential Package (Month 2 - Standard Men)</div>
+</td>
+<td class="py-3.5 px-3 text-xs text-on-surface-variant">Auto-Cycle</td>
+<td class="py-3.5 px-3 text-right font-clinical-mono font-semibold text-on-surface">TZS 500,000</td>
+<td class="py-3.5 px-5 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-xs font-semibold font-clinical-mono">Partial</span>
+</td>
+</tr>
+<!-- Item 4 -->
+<tr class="hover:bg-surface-container-low/60 transition-colors duration-150">
+<td class="py-3.5 px-5 font-medium text-on-surface">
+<div class="font-clinical-mono text-xs sm:text-sm">Partner Hospital Lab Screening (Hep-B &amp; Tox)</div>
+<div class="text-[11px] text-secondary font-medium mt-0.5">Auto-posted by Dr. Mwamba</div>
+</td>
+<td class="py-3.5 px-3 text-xs text-on-surface-variant">Clinical EMR</td>
+<td class="py-3.5 px-3 text-right font-clinical-mono font-semibold text-on-surface">TZS 85,000</td>
+<td class="py-3.5 px-5 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-xs font-semibold font-clinical-mono">Unpaid</span>
+</td>
+</tr>
+<!-- Item 5 -->
+<tr class="hover:bg-surface-container-low/60 transition-colors duration-150">
+<td class="py-3.5 px-5 font-medium text-on-surface">
+<div class="font-clinical-mono text-xs sm:text-sm">Broken Window Pane Damage Fee</div>
+</td>
+<td class="py-3.5 px-3 text-xs text-on-surface-variant">House Incident</td>
+<td class="py-3.5 px-3 text-right font-clinical-mono font-semibold text-on-surface">TZS 35,000</td>
+<td class="py-3.5 px-5 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-xs font-semibold font-clinical-mono">Unpaid</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Bottom Split Bar -->
+<div class="bg-primary-container text-on-primary px-5 py-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-outline-variant">
+<div class="flex flex-col">
+<span class="text-[11px] text-on-primary-container uppercase tracking-wider">Family Share</span>
+<span class="font-clinical-mono text-sm font-bold text-on-primary">TZS 470,000</span>
+</div>
+<div class="flex flex-col">
+<span class="text-[11px] text-on-primary-container uppercase tracking-wider">Sponsor Share</span>
+<span class="font-clinical-mono text-sm font-bold text-on-primary">TZS 300,000</span>
+</div>
+<div class="flex flex-col">
+<span class="text-[11px] text-on-primary-container uppercase tracking-wider">Paid to Date</span>
+<span class="font-clinical-mono text-sm font-bold text-secondary-fixed">TZS 420,000</span>
+</div>
+<div class="flex flex-col">
+<span class="text-[11px] text-on-primary-container uppercase tracking-wider">Balance Due</span>
+<span class="font-clinical-mono text-sm font-bold text-tertiary-fixed">TZS 350,000</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Right 35% (4 of 12 cols on lg, ~34%) -->
+<div class="lg:col-span-4 flex flex-col gap-4">
+<!-- Collect Payment & Issue Receipt Card -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 flex flex-col gap-4">
+<div class="flex items-center justify-between border-b border-outline-variant pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]" data-icon="point_of_sale">point_of_sale</span>
+<h3 class="text-sm font-bold font-headline text-primary-container">Collect Payment &amp; Issue Receipt</h3>
+</div>
+<span class="font-clinical-mono text-[11px] text-on-surface-variant">TZS</span>
+</div>
+<form class="flex flex-col gap-3.5" id="paymentForm">
+<!-- Amount Input -->
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1" for="payAmount">Amount Received (TZS)</label>
+<input class="w-full px-3 py-2 text-sm font-clinical-mono font-bold bg-surface-container-low border border-outline-variant rounded-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" id="payAmount" type="text" value="TZS 350,000"/>
+</div>
+<!-- Payment Method Selector -->
+<div>
+<span class="block text-xs font-semibold text-on-surface mb-1.5">Payment Method</span>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5" id="methodSelector">
+<button class="method-btn px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-medium text-on-surface hover:bg-surface-container-low transition-colors duration-150" data-method="Cash" type="button">Cash</button>
+<button class="method-btn px-2.5 py-1.5 rounded-lg border-2 border-secondary bg-secondary-container text-xs font-bold text-on-secondary-fixed transition-colors duration-150" data-method="M-Pesa" type="button">M-Pesa</button>
+<button class="method-btn px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-medium text-on-surface hover:bg-surface-container-low transition-colors duration-150" data-method="Mixx by Yas" type="button">Mixx by Yas</button>
+<button class="method-btn px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-medium text-on-surface hover:bg-surface-container-low transition-colors duration-150" data-method="Airtel Money" type="button">Airtel Money</button>
+<button class="method-btn px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-medium text-on-surface hover:bg-surface-container-low transition-colors duration-150" data-method="Bank" type="button">Bank</button>
+</div>
+</div>
+<!-- Transaction Ref Input -->
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1" for="txRef">Transaction Reference</label>
+<input class="w-full px-3 py-2 text-sm font-clinical-mono bg-surface-container-low border border-outline-variant rounded-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" id="txRef" type="text" value="MPESA-9K28L71"/>
+</div>
+<!-- Payer Name -->
+<div>
+<label class="block text-xs font-semibold text-on-surface mb-1" for="payerName">Payer Name</label>
+<input class="w-full px-3 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" id="payerName" type="text" value="Mama Juma"/>
+</div>
+<!-- Record Payment Button -->
+<button class="w-full mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-secondary text-on-secondary text-xs font-bold hover:bg-on-secondary-fixed-variant transition-colors duration-150" type="submit">
+<span class="material-symbols-outlined text-[18px]" data-icon="print">print</span>
+<span>Record Payment &amp; Print Official Receipt</span>
+</button>
+</form>
+<!-- Feedback Banner (hidden until submitted) -->
+<div class="hidden px-3 py-2 rounded-lg bg-secondary-container text-on-secondary-container text-xs font-semibold flex items-center gap-2" id="receiptFeedback">
+<span class="material-symbols-outlined text-[16px]" data-icon="check_circle">check_circle</span>
+<span>Official receipt queued for printing.</span>
+</div>
+</div>
+<!-- Recent Receipts List -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col gap-2.5">
+<div class="flex items-center justify-between">
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Recent Receipts</h4>
+<span class="text-[11px] text-secondary font-semibold">Verified</span>
+</div>
+<div class="divide-y divide-outline-variant text-xs">
+<div class="py-2 flex items-center justify-between">
+<div>
+<div class="font-clinical-mono font-bold text-on-surface">REC-2026-0081</div>
+<div class="text-on-surface-variant">M-Pesa • Mama Juma</div>
+</div>
+<div class="text-right">
+<div class="font-clinical-mono font-semibold text-secondary">TZS 270,000</div>
+<button class="text-[11px] text-on-surface-variant underline hover:text-on-surface" type="button">Reprint</button>
+</div>
+</div>
+<div class="py-2 flex items-center justify-between">
+<div>
+<div class="font-clinical-mono font-bold text-on-surface">REC-2026-0049</div>
+<div class="text-on-surface-variant">Cash • Intake Desk</div>
+</div>
+<div class="text-right">
+<div class="font-clinical-mono font-semibold text-secondary">TZS 150,000</div>
+<button class="text-[11px] text-on-surface-variant underline hover:text-on-surface" type="button">Reprint</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Check Discharge Financial Clearance Card -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex items-center justify-between gap-3">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-error text-[20px] mt-0.5" data-icon="verified_user">verified_user</span>
+<div>
+<h4 class="text-xs font-bold font-headline text-primary-container">Check Discharge Financial Clearance</h4>
+<p class="text-[11px] text-on-surface-variant mt-0.5">Balance of <span class="font-clinical-mono font-semibold text-error">TZS 350,000</span> must be settled or waived before discharge sign-off.</p>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors duration-150" type="button">
+                Verify
+              </button>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Payment method selector interaction
+    const methodButtons = document.querySelectorAll('.method-btn');
+    methodButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        methodButtons.forEach(b => {
+          b.classList.remove('border-2', 'border-secondary', 'bg-secondary-container', 'font-bold', 'text-on-secondary-fixed');
+          b.classList.add('border', 'border-outline-variant', 'bg-surface-container-lowest', 'font-medium', 'text-on-surface');
+        });
+        btn.classList.remove('border', 'border-outline-variant', 'bg-surface-container-lowest', 'font-medium', 'text-on-surface');
+        btn.classList.add('border-2', 'border-secondary', 'bg-secondary-container', 'font-bold', 'text-on-secondary-fixed');
+      });
+    });
+
+    // Receipt submission micro-interaction
+    const paymentForm = document.getElementById('paymentForm');
+    const receiptFeedback = document.getElementById('receiptFeedback');
+    paymentForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      receiptFeedback.classList.remove('hidden');
+      setTimeout(() => {
+        receiptFeedback.classList.add('hidden');
+      }, 4000);
+    });
+  </script>
+</body></html>

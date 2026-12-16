@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — 1-Click Parent Progress Report Preview &amp; Dispatch Center</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-fixed-variant": "#005049",
+            "on-secondary-container": "#006f66",
+            "secondary-container": "#86f2e4",
+            "secondary-fixed": "#89f5e7",
+            "surface-container-high": "#e6e8ea",
+            "on-surface-variant": "#44474d",
+            "on-tertiary-fixed": "#2a1700",
+            "inverse-primary": "#b5c7ea",
+            "surface-variant": "#e0e3e5",
+            "tertiary": "#0c0400",
+            "primary": "#000615",
+            "on-primary": "#ffffff",
+            "inverse-on-surface": "#eff1f3",
+            "on-secondary": "#ffffff",
+            "outline-variant": "#c4c6ce",
+            "on-surface": "#191c1e",
+            "on-secondary-fixed": "#00201d",
+            "surface-container-lowest": "#ffffff",
+            "surface-container": "#eceef0",
+            "surface-bright": "#f7f9fb",
+            "surface-container-low": "#f2f4f6",
+            "on-primary-fixed-variant": "#364764",
+            "secondary-fixed-dim": "#6bd8cb",
+            "on-primary-fixed": "#071c36",
+            "on-tertiary": "#ffffff",
+            "on-error": "#ffffff",
+            "outline": "#75777e",
+            "on-tertiary-fixed-variant": "#653e00",
+            "surface-container-highest": "#e0e3e5",
+            "secondary": "#006a61",
+            "on-tertiary-container": "#bc7700",
+            "surface-tint": "#4d5f7d",
+            "tertiary-fixed-dim": "#ffb95f",
+            "error": "#ba1a1a",
+            "tertiary-fixed": "#ffddb8",
+            "background": "#f7f9fb",
+            "on-primary-container": "#7587a7",
+            "surface-dim": "#d8dadc",
+            "primary-container": "#0b1f3a",
+            "tertiary-container": "#2f1a00",
+            "primary-fixed": "#d6e3ff",
+            "error-container": "#ffdad6",
+            "primary-fixed-dim": "#b5c7ea",
+            "on-error-container": "#93000a",
+            "inverse-surface": "#2d3133",
+            "on-background": "#191c1e",
+            "surface": "#f7f9fb"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": ["Plus Jakarta Sans"],
+            "display": ["Plus Jakarta Sans"],
+            "body": ["Plus Jakarta Sans"],
+            "label": ["Plus Jakarta Sans"],
+            "mono": ["JetBrains Mono", "monospace"]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      .print-only-full { width: 100% !important; max-width: 100% !important; box-shadow: none !important; border: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background antialiased min-h-screen flex overflow-x-hidden">
+<!-- SideNavBar (Desktop Sidebar) -->
+<aside class="no-print bg-primary-container dark:bg-primary font-headline text-on-primary dark:text-on-primary docked full-height left-0 w-64 border-r border-outline-variant dark:border-outline flex flex-col justify-between h-screen py-4 px-3 fixed top-0 z-30 shrink-0">
+<div>
+<!-- Sidebar Header -->
+<div class="flex items-center gap-3 px-3 py-3 mb-6 border-b border-on-primary-fixed-variant/40">
+<div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+<img alt="SHMS Institutional Logo" class="w-7 h-7 object-contain rounded" data-alt="A clean, minimalist institutional medical emblem for SHMS Sober House Management System featuring a deep midnight navy and medical teal shield with a subtle cross and leaf motif, rendered in flat vector style on a crisp clinical background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBG4s8MZpJrTWuNpxW5SEWfKHOsWeFsQ400bQ0sFvuIHkRUwbuhUSahrROGnO-hhhlkzvj_iayRGO1d04aNfZUtatz8tKsUyIybCd_RHS4zdF8L98Y0_579Mdp8K6fZu0Lmz7rNsNbi6be4NqyRmJvyXH-JryUavA33bi_XLlUFGj3QBBkFi8Wbp4uWzdCBIMkFCGl_-35rszAJpPCise155XUFDZjkZX_p4hyUTAMIDVBlhwEpPxX3QdgW0UPqOQ"/>
+</div>
+<div class="min-w-0">
+<div class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight tracking-tight">SHMS HMIS</div>
+<div class="text-xs text-primary-fixed-dim truncate">Sober House Care</div>
+</div>
+</div>
+<!-- Primary Navigation Tabs -->
+<nav class="space-y-1">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span class="text-sm font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span class="text-sm font-medium">Clients</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">medical_services</span>
+<span class="text-sm font-medium">Clinical</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">fact_check</span>
+<span class="text-sm font-medium">Roll Call</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">payments</span>
+<span class="text-sm font-medium">Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">description</span>
+<span class="text-sm">Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation Tabs -->
+<div class="pt-4 border-t border-on-primary-fixed-variant/40 space-y-1">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span class="text-sm font-medium">Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span class="text-sm font-medium">Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="flex-1 flex flex-col min-w-0 ml-64">
+<!-- TopNavBar (Desktop Global Chrome) -->
+<header class="no-print bg-surface-container-lowest dark:bg-inverse-surface font-headline text-on-surface dark:text-inverse-on-surface docked full-width top-0 border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 h-16 sticky z-20">
+<!-- Left: Brand + Search Bar -->
+<div class="flex items-center gap-6">
+<span class="text-xl font-bold font-headline text-primary-container dark:text-inverse-primary tracking-tight">SHMS</span>
+<div class="relative w-72">
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+<input class="w-full pl-9 pr-3 py-1.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-150" placeholder="Search Client ID, Name, or Report..." type="text"/>
+</div>
+</div>
+<!-- Right: Centre Context, SW | EN, Notifications, Staff Profile -->
+<div class="flex items-center gap-3">
+<!-- Centre Context Switcher -->
+<button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-secondary text-[18px]">location_on</span>
+<span>Kigamboni Men</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">expand_more</span>
+</button>
+<!-- Bilingual SW | EN Toggle -->
+<div class="flex items-center rounded-lg border border-outline-variant bg-surface-container-low p-0.5 text-xs font-semibold">
+<button class="px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface transition-colors" id="topLangSw" type="button">SW</button>
+<span class="text-outline-variant">|</span>
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary" id="topLangEn" type="button">EN</button>
+</div>
+<!-- Notifications & Badge -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<!-- Staff Role Badge & Avatar -->
+<div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
+<span class="px-2 py-0.5 rounded bg-secondary-container text-on-secondary-fixed-variant text-xs font-semibold">Head Sup</span>
+<img alt="Staff User Avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="Professional portrait of a compassionate East African clinical supervisor in smart-casual hospital attire, soft natural lighting, crisp clinical light background, modern HMIS aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBOptWr7Kmq4KteD7u_kHCJSz5-uWnROuvPsCVMZKpLdRvREbWbvaNcVc7WFy7-qv7TpRFCrIBT3DCCsrieYBhv2NKLrgIg9MsNaMsPzCh6Vmg6R1c-NoHQJRBunbIHwDEC7hwmfMRsx-8FmdSIJTg9oY_0U9QBOiZwLDfHKObEhZhcnkNMmEJOD1XA5ljeMde8FdEDhJ5mAbJwF5wL1QX7XqDeJdKk-Qxk10QdcNt1o9fE3opEcf3haorJk3Yd8Q"/>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-6 max-w-[1440px] w-full mx-auto">
+<!-- Page Header -->
+<div class="no-print flex flex-wrap items-center justify-between gap-4 mb-6">
+<div>
+<div class="flex items-center gap-2 text-xs font-semibold text-secondary mb-1">
+<span>Parent Reports</span>
+<span>/</span>
+<span class="font-mono">SH-KIG-2026-014</span>
+</div>
+<h1 class="text-2xl font-extrabold text-primary-container tracking-tight">1-Click Parent Progress Report Preview &amp; Dispatch Center</h1>
+<p class="text-sm text-on-surface-variant mt-0.5">Ripoti ya Mzazi &amp; Kutuma Taarifa</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant text-xs font-semibold">
+<span class="material-symbols-outlined text-[16px]">verified_user</span>
+            Parent-Safe Filter Active
+          </span>
+</div>
+</div>
+<!-- 2-Column Split (60% / 40%) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- LEFT 60% (7 cols): Authentic Crisp A4 White Printable Document Preview -->
+<section class="lg:col-span-7 print-only-full">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg shadow-md overflow-hidden">
+<!-- Official Institutional Header (Deep Midnight Navy) -->
+<div class="bg-primary-container text-on-primary px-8 py-6 flex flex-wrap items-center justify-between gap-4">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-secondary text-[28px]">local_hospital</span>
+</div>
+<div>
+<div class="text-xs font-semibold tracking-wider text-secondary-fixed uppercase">Sober House Management System (SHMS)</div>
+<h2 class="text-lg font-extrabold tracking-tight text-on-primary">OFFICIAL RESIDENT PROGRESS REPORT</h2>
+<p class="text-xs text-primary-fixed-dim">SHMS Unified Resident Progress Report</p>
+</div>
+</div>
+<div class="text-right font-mono text-xs">
+<div class="text-primary-fixed-dim">Ref: <span class="text-on-primary font-semibold">SHMS-RPT-2026-1208</span></div>
+<div class="text-primary-fixed-dim mt-0.5">Date: <span class="text-on-primary font-semibold">Dec 08, 2026</span></div>
+</div>
+</div>
+<!-- A4 Document Body -->
+<div class="p-8 space-y-6">
+<!-- Client Summary Block -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-4">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div class="text-sm font-bold text-primary-container">
+                    Juma M. • <span class="font-mono text-secondary">SH-KIG-2026-014</span> • Kigamboni Men
+                  </div>
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant text-xs font-semibold">
+                    Active Residential
+                  </span>
+</div>
+<div class="text-xs text-on-surface-variant mt-1.5 font-medium">
+                  Admitted: <span class="font-mono text-on-surface">Oct 21, 2026</span> • <span class="font-mono font-semibold text-primary-container">Day 47 of 180</span>
+</div>
+<div class="text-xs text-on-surface-variant mt-2 pt-2 border-t border-outline-variant/60">
+<span class="font-semibold text-on-surface">Lead Supervisors &amp; Care Team:</span> Hassan J., Dr. Mwamba, Dr. Neema K.
+                </div>
+</div>
+<!-- Key Recovery Metrics Strip (3-Column Metric Bar) -->
+<div class="grid grid-cols-3 gap-3">
+<div class="border border-outline-variant rounded-lg p-3.5 bg-surface-container-lowest">
+<div class="text-[11px] font-semibold text-on-surface-variant">Roll Call Attendance</div>
+<div class="text-xl font-extrabold font-mono text-secondary mt-1">96%</div>
+</div>
+<div class="border border-outline-variant rounded-lg p-3.5 bg-surface-container-lowest">
+<div class="text-[11px] font-semibold text-on-surface-variant">12-Step &amp; Life Skills Attended</div>
+<div class="text-xl font-extrabold font-mono text-primary-container mt-1">38 Sessions</div>
+</div>
+<div class="border border-outline-variant rounded-lg p-3.5 bg-surface-container-lowest">
+<div class="text-[11px] font-semibold text-on-surface-variant">Progress Score</div>
+<div class="text-xl font-extrabold font-mono text-secondary mt-1">4.2/5</div>
+</div>
+</div>
+<!-- Behavior & Milestones Summary -->
+<div>
+<h3 class="text-xs font-bold uppercase tracking-wider text-primary-container mb-2 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[16px]">flag</span>
+                  Behavior &amp; Milestones Summary
+                </h3>
+<div class="text-sm text-on-surface leading-relaxed bg-surface-container-low/60 border border-outline-variant/70 rounded-lg p-4 space-y-1.5">
+<p>• Consistently punctual for morning roll call, house chores, and peer-led recovery circles.</p>
+<p>• Completed Step 3 reflection workbook and actively participates in Kigamboni Men vocational carpentry workshops.</p>
+<p>• Demonstrates respectful conduct toward staff and peers with zero disciplinary incidents this period.</p>
+</div>
+</div>
+<!-- General Medical & Nursing Status -->
+<div>
+<h3 class="text-xs font-bold uppercase tracking-wider text-primary-container mb-2 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[16px]">monitor_heart</span>
+                  General Medical &amp; Nursing Status
+                </h3>
+<div class="flex flex-wrap items-center justify-between gap-2 border border-outline-variant rounded-lg px-4 py-3 bg-surface-container-lowest">
+<div class="text-sm font-semibold text-on-surface">
+                    Stable • Vitals Normal • Screening Completed
+                  </div>
+<span class="inline-flex items-center gap-1 text-xs font-semibold text-on-secondary-container">
+<span class="material-symbols-outlined text-[16px]">check_circle</span>
+                    Cleared by Nursing
+                  </span>
+</div>
+</div>
+<!-- Psychologist Parent-Safe Progress Summary -->
+<div class="border-l-4 border-secondary bg-secondary-container/25 border border-secondary/30 rounded-r-lg p-4">
+<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+<h3 class="text-sm font-bold text-primary-container">Psychologist Parent-Safe Progress Summary</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-secondary/40 text-[11px] font-semibold text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+                    Confidential clinical details omitted automatically
+                  </span>
+</div>
+<p class="text-sm text-on-surface leading-relaxed">
+                  Juma continues to show steady emotional regulation and strong engagement in individual and group counseling. He is developing healthy coping strategies for stress management and rebuilding positive family communication goals. Continued family encouragement during scheduled visits is recommended.
+                </p>
+</div>
+<!-- Optional Included Fee Account Summary Box -->
+<div class="border border-outline-variant rounded-lg p-4 bg-surface-container-low" id="feeSummaryBox">
+<div class="flex items-center justify-between mb-2">
+<h3 class="text-xs font-bold uppercase tracking-wider text-primary-container">Included Fee Account Summary</h3>
+<span class="text-[11px] font-mono text-on-surface-variant">Billing Cycle: Nov–Dec 2026</span>
+</div>
+<div class="grid grid-cols-3 gap-3 text-center font-mono">
+<div class="bg-surface-container-lowest border border-outline-variant rounded p-2.5">
+<div class="text-[11px] font-sans text-on-surface-variant">Billed</div>
+<div class="text-sm font-bold text-on-surface mt-0.5">TZS 770,000</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded p-2.5">
+<div class="text-[11px] font-sans text-on-surface-variant">Paid</div>
+<div class="text-sm font-bold text-secondary mt-0.5">TZS 420,000</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded p-2.5">
+<div class="text-[11px] font-sans text-on-surface-variant">Balance</div>
+<div class="text-sm font-bold text-on-tertiary-container mt-0.5">TZS 350,000</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- RIGHT 40% (5 cols): Dispatch Control Panel -->
+<aside class="no-print lg:col-span-5 space-y-5">
+<!-- Card 1: Report Configuration -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5">
+<h2 class="text-sm font-bold text-primary-container mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">tune</span>
+              Report Configuration
+            </h2>
+<div class="space-y-4">
+<!-- Toggle: Include Fee Statement Summary -->
+<div class="flex items-center justify-between gap-4">
+<div>
+<div class="text-sm font-semibold text-on-surface">Include Fee Statement Summary</div>
+<div class="text-xs text-on-surface-variant">Appends TZS billing &amp; balance box to A4 PDF</div>
+</div>
+<button aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-secondary transition-colors duration-200 focus:outline-none" id="feeToggleBtn" role="switch" type="button">
+<span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-secondary shadow transition duration-200 translate-x-5" id="feeToggleKnob"></span>
+</button>
+</div>
+<!-- Language Selector -->
+<div class="pt-3 border-t border-outline-variant/60 flex items-center justify-between gap-4">
+<div>
+<div class="text-sm font-semibold text-on-surface">Language: Swahili / English</div>
+<div class="text-xs text-on-surface-variant">Output language for guardian PDF &amp; WhatsApp</div>
+</div>
+<select class="text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg px-3 py-1.5 text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary">
+<option selected="" value="en">English (EN)</option>
+<option value="sw">Kiswahili (SW)</option>
+<option value="bi">Bilingual (SW / EN)</option>
+</select>
+</div>
+</div>
+</div>
+<!-- Card 2: Authorized Guardian Recipient Whitelist -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5">
+<h2 class="text-sm font-bold text-primary-container mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">verified_user</span>
+              Authorized Guardian Recipient Whitelist
+            </h2>
+<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div>
+<div class="text-sm font-bold text-on-surface">Mama Juma (Mother)</div>
+<div class="text-xs font-mono text-on-surface-variant mt-0.5">+255 715 XXX XXX</div>
+</div>
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-fixed-variant text-xs font-bold">
+                [Verified Authorized ✓]
+              </span>
+</div>
+</div>
+<!-- Card 3: Three Stacked Dispatch Action Buttons -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 space-y-3">
+<h2 class="text-sm font-bold text-primary-container mb-1">Dispatch Actions</h2>
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-lg bg-primary-container text-on-primary text-sm font-semibold hover:bg-primary transition-colors duration-150" onclick="window.print()" type="button">
+<span class="material-symbols-outlined text-[18px]">print</span>
+              Download / Print Official PDF
+            </button>
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-lg bg-secondary text-on-secondary text-sm font-semibold hover:bg-on-secondary-container transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">mail</span>
+              Send Official Email PDF
+            </button>
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-lg bg-on-secondary-container text-on-secondary text-sm font-semibold hover:bg-on-secondary-fixed-variant transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">share</span>
+              1-Click WhatsApp Summary Share
+            </button>
+</div>
+<!-- Card 4: Report Dispatch Audit Log -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5">
+<h2 class="text-sm font-bold text-primary-container mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">history</span>
+              Report Dispatch Audit Log
+            </h2>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant text-[11px] font-bold uppercase text-on-surface-variant">
+<th class="py-2 pr-2">Date</th>
+<th class="py-2 px-2">Channel</th>
+<th class="py-2 px-2">Sent By</th>
+<th class="py-2 pl-2">Approval</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 text-xs">
+<tr>
+<td class="py-2.5 pr-2 font-mono text-on-surface">Dec 01</td>
+<td class="py-2.5 px-2 font-semibold text-on-secondary-container">WhatsApp</td>
+<td class="py-2.5 px-2 text-on-surface-variant">Head Sup</td>
+<td class="py-2.5 pl-2 text-on-surface">Manager</td>
+</tr>
+<tr>
+<td class="py-2.5 pr-2 font-mono text-on-surface">Nov 15</td>
+<td class="py-2.5 px-2 font-semibold text-secondary">Email PDF</td>
+<td class="py-2.5 px-2 text-on-surface-variant">Head Sup</td>
+<td class="py-2.5 pl-2 text-on-surface">Manager</td>
+</tr>
+<tr>
+<td class="py-2.5 pr-2 font-mono text-on-surface">Nov 01</td>
+<td class="py-2.5 px-2 font-semibold text-primary-container">Print PDF</td>
+<td class="py-2.5 px-2 text-on-surface-variant">Case Mgr</td>
+<td class="py-2.5 pl-2 text-on-surface">Manager</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</aside>
+</div>
+</main>
+</div>
+<script>
+    const feeToggleBtn = document.getElementById('feeToggleBtn');
+    const feeToggleKnob = document.getElementById('feeToggleKnob');
+    const feeSummaryBox = document.getElementById('feeSummaryBox');
+    let feeIncluded = true;
+
+    feeToggleBtn.addEventListener('click', () => {
+      feeIncluded = !feeIncluded;
+      feeToggleBtn.setAttribute('aria-checked', String(feeIncluded));
+      if (feeIncluded) {
+        feeToggleBtn.classList.remove('bg-outline-variant');
+        feeToggleBtn.classList.add('bg-secondary');
+        feeToggleKnob.classList.add('translate-x-5');
+        feeToggleKnob.classList.remove('translate-x-0');
+        feeSummaryBox.classList.remove('hidden');
+      } else {
+        feeToggleBtn.classList.remove('bg-secondary');
+        feeToggleBtn.classList.add('bg-outline-variant');
+        feeToggleKnob.classList.remove('translate-x-5');
+        feeToggleKnob.classList.add('translate-x-0');
+        feeSummaryBox.classList.add('hidden');
+      }
+    });
+  </script>
+</body></html>

@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHMS — Interactive Prototype Showcase (16 Screens)</title>
+  <style>
+    :root {
+      --navy-950: #071426;
+      --navy-900: #0B1F3A;
+      --navy-800: #132D52;
+      --teal-600: #0D9488;
+      --teal-500: #14B8A6;
+      --emerald-600: #059669;
+      --amber-500: #F59E0B;
+      --canvas: #F1F5F9;
+      --surface: #FFFFFF;
+      --border: #CBD5E1;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--canvas);
+      color: var(--text-main);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      height: 100vh;
+      overflow: hidden;
+    }
+    /* Sidebar */
+    .sidebar {
+      background: var(--navy-900);
+      color: #E2E8F0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+    .brand {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      background: var(--navy-950);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--teal-600);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.2;
+    }
+    .brand p {
+      margin: 3px 0 0;
+      font-size: 11.5px;
+      color: #94A3B8;
+    }
+    .search-wrap {
+      padding: 12px 14px 8px;
+    }
+    .search-input {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.07);
+      color: #fff;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .search-input::placeholder { color: #94A3B8; }
+    .search-input:focus { border-color: var(--teal-500); background: rgba(255,255,255,0.11); }
+
+    .screen-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 10px 18px;
+    }
+    .group-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748B;
+      padding: 12px 8px 6px;
+    }
+    .screen-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: #CBD5E1;
+      border-radius: 8px;
+      padding: 9px 10px;
+      margin-bottom: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      transition: all 0.14s ease;
+    }
+    .screen-btn:hover {
+      background: rgba(255,255,255,0.07);
+      color: #fff;
+    }
+    .screen-btn.active {
+      background: rgba(13, 148, 136, 0.22);
+      border-color: rgba(20, 184, 166, 0.55);
+      color: #fff;
+    }
+    .num-pill {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.1);
+      color: #E2E8F0;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .screen-btn.active .num-pill {
+      background: var(--teal-600);
+      color: #fff;
+    }
+    .screen-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .screen-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 3px;
+    }
+    .screen-tags {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.08);
+      color: #94A3B8;
+    }
+    .tag.mobile {
+      background: rgba(245, 158, 11, 0.18);
+      color: #FCD34D;
+    }
+    .tag.desktop {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7DD3FC;
+    }
+
+    /* Main Workspace */
+    .main {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .active-heading {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--navy-900);
+    }
+    .active-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 2px 0 0;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .segmented {
+      display: inline-flex;
+      background: #E2E8F0;
+      padding: 3px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #fff;
+      color: var(--navy-900);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--navy-900);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { background: #F8FAFC; border-color: #94A3B8; }
+    .btn-primary {
+      background: var(--teal-600);
+      border-color: var(--teal-600);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #0F766E; border-color: #0F766E; }
+
+    .stage {
+      flex: 1;
+      overflow: auto;
+      padding: 18px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      background: #E2E8F0;
+    }
+    .desktop-frame {
+      width: 100%;
+      max-width: 1440px;
+      height: calc(100vh - 102px);
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid #CBD5E1;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+    }
+    .mobile-frame {
+      width: 412px;
+      height: calc(100vh - 102px);
+      max-height: 860px;
+      background: #0F172A;
+      border-radius: 34px;
+      padding: 12px;
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28);
+      display: flex;
+      flex-direction: column;
+    }
+    .mobile-screen {
+      flex: 1;
+      background: #fff;
+      border-radius: 24px;
+      overflow: hidden;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #fff;
+      display: block;
+    }
+    .png-wrap {
+      width: 100%;
+      max-width: 1440px;
+      display: flex;
+      justify-content: center;
+    }
+    .png-wrap.is-mobile img {
+      max-width: 410px;
+      border-radius: 24px;
+      border: 8px solid #0F172A;
+    }
+    .png-wrap img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid #CBD5E1;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      background: #fff;
+    }
+    @media (max-width: 960px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; }
+      .desktop-frame, .mobile-frame { height: 70vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-row">
+          <div class="brand-mark">+</div>
+          <div>
+            <h1>SHMS Prototype</h1>
+            <p>16 Screens • Hospital HMIS + Sober House</p>
+          </div>
+        </div>
+      </div>
+      <div class="search-wrap">
+        <input id="searchInput" class="search-input" type="search" placeholder="Search screen or role (e.g. nurse, bill, marejesho)..." />
+      </div>
+      <nav id="screenList" class="screen-list"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div>
+            <h2 id="activeTitle" class="active-heading">Loading...</h2>
+            <p id="activeSub" class="active-sub"></p>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="segmented" role="group" aria-label="View mode">
+            <button id="modeHtmlBtn" class="seg-btn active" type="button">Live HTML</button>
+            <button id="modePngBtn" class="seg-btn" type="button">Screenshot PNG</button>
+          </div>
+          <button id="prevBtn" class="btn" type="button">&larr; Prev</button>
+          <button id="nextBtn" class="btn" type="button">Next &rarr;</button>
+          <a id="openTabLink" class="btn btn-primary" href="#" target="_blank" rel="noopener">Open Full Screen &#8599;</a>
+        </div>
+      </header>
+
+      <section id="stage" class="stage"></section>
+    </main>
+  </div>
+
+  <script>
+    const SCREENS = [
+      { id: "01", group: "A. Entry & HQ Oversight", slug: "01-sign-in", title: "Sign In & Bilingual Entry", device: "DESKTOP", roles: "All Staff • SW/EN" },
+      { id: "02", group: "A. Entry & HQ Oversight", slug: "02-hq-dashboard", title: "HQ Multi-Centre Command Dashboard", device: "DESKTOP", roles: "Top Director, Manager, Asst Manager" },
+      { id: "03", group: "B. Hospital Reception & EMR", slug: "03-reception-opd", title: "Reception & OPD Consultation Queue", device: "DESKTOP", roles: "Reception, Head Sup, Manager" },
+      { id: "04", group: "B. Hospital Reception & EMR", slug: "04-admission-wizard", title: "Residential Admission Wizard (Mapokezi)", device: "DESKTOP", roles: "Head Sup, Manager" },
+      { id: "05", group: "B. Hospital Reception & EMR", slug: "05-client-master-emr", title: "Unified Client Master File (Faili Moja)", device: "DESKTOP", roles: "Care Team & Management" },
+      { id: "06", group: "C. Frontline Daily Operations", slug: "06-mobile-supervisor-roll-call", title: "Mobile Supervisor Home (Kazi za Leo) & Roll Call", device: "MOBILE", roles: "Head Sup, Asst Sup" },
+      { id: "07", group: "C. Frontline Daily Operations", slug: "07-daily-sessions-behavior", title: "Daily Lessons, 12-Step & Behavior Log", device: "DESKTOP", roles: "Supervisors, Psychologist" },
+      { id: "08", group: "D. Clinical & Psychosocial Suite", slug: "08-doctor-consultation-rx", title: "Doctor Consultation, Labs & Digital Rx", device: "DESKTOP", roles: "Doctor (1 or Multi-Centre)" },
+      { id: "09", group: "D. Clinical & Psychosocial Suite", slug: "09-mobile-nurse-mar", title: "Mobile Nurse Triage, Vitals & MAR Queue", device: "MOBILE", roles: "Nurse (1 or Multi-Centre)" },
+      { id: "10", group: "D. Clinical & Psychosocial Suite", slug: "10-psychologist-workspace", title: "Psychologist Counseling Workspace", device: "DESKTOP", roles: "Psychologist (1 or Multi-Centre)" },
+      { id: "11", group: "E. Client Billing & Cashier", slug: "11-client-billing-cashier", title: "Client Billing Folio & Cashier Counter", device: "DESKTOP", roles: "Cashier, Manager, Head Sup*, Director" },
+      { id: "12", group: "E. Client Billing & Cashier", slug: "12-tariff-master-shift-close", title: "Service Tariff Master & Cashier Shift Close", device: "DESKTOP", roles: "Manager, Top Director" },
+      { id: "13", group: "F. Kitchen, Maintenance & Marejesho", slug: "13-mobile-kitchen-pantry", title: "Mobile Kitchen Daily Meals & Pantry Store", device: "MOBILE", roles: "Cook (Mpishi), Head Sup" },
+      { id: "14", group: "F. Kitchen, Maintenance & Marejesho", slug: "14-mobile-maintenance-proof", title: "Mobile Facility Maintenance & Photo Proof", device: "MOBILE", roles: "All Staff / Supervisors" },
+      { id: "15", group: "F. Kitchen, Maintenance & Marejesho", slug: "15-requisition-marejesho", title: "Expense Requisition, Approval & Marejesho", device: "DESKTOP", roles: "Supervisors, HQ Management" },
+      { id: "16", group: "G. Parent Report & Dispatch", slug: "16-parent-report-dispatch", title: "1-Click Parent Report & Dispatch Center", device: "DESKTOP", roles: "Head Sup, Manager, Top Director" }
+    ];
+
+    let activeIndex = 0;
+    let viewMode = "html"; // "html" | "png"
+    let filterText = "";
+
+    const listEl = document.getElementById("screenList");
+    const stageEl = document.getElementById("stage");
+    const activeTitleEl = document.getElementById("activeTitle");
+    const activeSubEl = document.getElementById("activeSub");
+    const openTabLink = document.getElementById("openTabLink");
+    const modeHtmlBtn = document.getElementById("modeHtmlBtn");
+    const modePngBtn = document.getElementById("modePngBtn");
+    const searchInput = document.getElementById("searchInput");
+
+    function renderSidebar() {
+      const q = filterText.trim().toLowerCase();
+      const filtered = SCREENS.filter(s =>
+        !q ||
+        s.title.toLowerCase().includes(q) ||
+        s.roles.toLowerCase().includes(q) ||
+        s.group.toLowerCase().includes(q) ||
+        s.id.includes(q)
+      );
+
+      listEl.innerHTML = "";
+      let lastGroup = "";
+      filtered.forEach(s => {
+        if (s.group !== lastGroup) {
+          lastGroup = s.group;
+          const gl = document.createElement("div");
+          gl.className = "group-label";
+          gl.textContent = s.group;
+          listEl.appendChild(gl);
+        }
+        const idx = SCREENS.findIndex(x => x.id === s.id);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "screen-btn" + (idx === activeIndex ? " active" : "");
+        btn.innerHTML = `
+          <span class="num-pill">${s.id}</span>
+          <span class="screen-meta">
+            <div class="screen-title">${s.title}</div>
+            <div class="screen-tags">
+              <span class="tag ${s.device.toLowerCase()}">${s.device}</span>
+              <span class="tag">${s.roles}</span>
+            </div>
+          </span>
+        `;
+        btn.onclick = () => {
+          activeIndex = idx;
+          render();
+        };
+        listEl.appendChild(btn);
+      });
+    }
+
+    function renderStage() {
+      const s = SCREENS[activeIndex];
+      const htmlPath = `screens/${s.slug}.html`;
+      const pngPath = `screens/${s.slug}.png`;
+
+      activeTitleEl.textContent = `${s.id} — ${s.title}`;
+      activeSubEl.textContent = `${s.group} • ${s.device} View • Roles: ${s.roles}`;
+      openTabLink.href = viewMode === "html" ? htmlPath : pngPath;
+
+      modeHtmlBtn.classList.toggle("active", viewMode === "html");
+      modePngBtn.classList.toggle("active", viewMode === "png");
+
+      if (viewMode === "html") {
+        if (s.device === "MOBILE") {
+          stageEl.innerHTML = `<div class="mobile-frame"><div class="mobile-screen"><iframe src="${htmlPath}" title="${s.title}"></iframe></div></div>`;
+        } else {
+          stageEl.innerHTML = `<div class="desktop-frame"><iframe src="${htmlPath}" title="${s.title}"></iframe></div>`;
+        }
+      } else {
+        stageEl.innerHTML = `<div class="png-wrap ${s.device === "MOBILE" ? "is-mobile" : ""}"><img src="${pngPath}" alt="${s.title}" /></div>`;
+      }
+    }
+
+    function render() {
+      renderSidebar();
+      renderStage();
+      window.location.hash = SCREENS[activeIndex].id;
+    }
+
+    modeHtmlBtn.onclick = () => { viewMode = "html"; renderStage(); };
+    modePngBtn.onclick = () => { viewMode = "png"; renderStage(); };
+    document.getElementById("prevBtn").onclick = () => {
+      activeIndex = (activeIndex - 1 + SCREENS.length) % SCREENS.length;
+      render();
+    };
+    document.getElementById("nextBtn").onclick = () => {
+      activeIndex = (activeIndex + 1) % SCREENS.length;
+      render();
+    };
+    searchInput.addEventListener("input", e => {
+      filterText = e.target.value;
+      renderSidebar();
+    });
+    document.addEventListener("keydown", e => {
+      if (document.activeElement === searchInput) return;
+      if (e.key === "ArrowRight") document.getElementById("nextBtn").click();
+      if (e.key === "ArrowLeft") document.getElementById("prevBtn").click();
+    });
+
+    // Support deep link #05
+    const initialHash = window.location.hash.replace("#", "");
+    const hashIdx = SCREENS.findIndex(s => s.id === initialHash);
+    if (hashIdx >= 0) activeIndex = hashIdx;
+
+    render();
+  </script>
+</body>
+</html>

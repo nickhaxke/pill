@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — Daily Lessons, 12-Step Circles &amp; Behavior Incident Log</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-container": "#006f66",
+            "tertiary-container": "#2f1a00",
+            "on-primary-container": "#7587a7",
+            "on-error": "#ffffff",
+            "primary-fixed-dim": "#b5c7ea",
+            "on-tertiary-fixed": "#2a1700",
+            "on-error-container": "#93000a",
+            "primary": "#000615",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-container": "#bc7700",
+            "surface-container-low": "#f2f4f6",
+            "surface-container-lowest": "#ffffff",
+            "primary-fixed": "#d6e3ff",
+            "surface-tint": "#4d5f7d",
+            "surface-container-high": "#e6e8ea",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-background": "#191c1e",
+            "secondary": "#006a61",
+            "on-secondary": "#ffffff",
+            "surface": "#f7f9fb",
+            "on-surface-variant": "#44474d",
+            "surface-container": "#eceef0",
+            "inverse-primary": "#b5c7ea",
+            "surface-bright": "#f7f9fb",
+            "surface-dim": "#d8dadc",
+            "error-container": "#ffdad6",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "on-secondary-fixed": "#00201d",
+            "surface-variant": "#e0e3e5",
+            "on-surface": "#191c1e",
+            "tertiary-fixed": "#ffddb8",
+            "on-tertiary-fixed-variant": "#653e00",
+            "on-primary-fixed-variant": "#364764",
+            "background": "#f7f9fb",
+            "tertiary": "#0c0400",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#071c36",
+            "surface-container-highest": "#e0e3e5",
+            "error": "#ba1a1a",
+            "primary-container": "#0b1f3a",
+            "on-secondary-fixed-variant": "#005049",
+            "outline": "#75777e",
+            "secondary-container": "#86f2e4",
+            "secondary-fixed": "#89f5e7",
+            "outline-variant": "#c4c6ce",
+            "secondary-fixed-dim": "#6bd8cb"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ],
+            "mono": [
+              "JetBrains Mono"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+<div class="flex min-h-screen w-full overflow-x-hidden">
+<!-- Left Navy Sidebar (SideNavBar) -->
+<aside class="hidden md:flex flex-col justify-between h-screen w-64 py-4 px-3 bg-primary-container dark:bg-primary docked full-height left-0 sticky top-0 shrink-0 z-30">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-3 py-2">
+<div class="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shrink-0">
+<span class="material-symbols-outlined text-xl" data-icon="local_hospital">local_hospital</span>
+</div>
+<div class="flex flex-col">
+<span class="text-lg font-bold font-headline text-on-primary dark:text-on-primary leading-tight tracking-tight">SHMS HMIS</span>
+<span class="text-xs text-on-primary-container font-medium">Sober House Care</span>
+</div>
+</div>
+<!-- Primary Navigation -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="group">group</span>
+<span>Clients</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="medical_services">medical_services</span>
+<span>Clinical</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="fact_check" style="font-variation-settings: 'FILL' 1;">fact_check</span>
+<span>Roll Call</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="payments">payments</span>
+<span>Billing</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="flex flex-col gap-1 pt-4 border-t border-on-primary-fixed-variant/40">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="settings">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm font-medium text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary dark:hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="logout">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Shell Column -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 flex justify-between items-center w-full px-6 h-16 bg-surface-container-lowest dark:bg-inverse-surface shadow-sm">
+<!-- Left: Brand + Search -->
+<div class="flex items-center gap-6">
+<span class="text-xl font-bold font-headline text-primary-container dark:text-inverse-primary tracking-tight md:hidden">SHMS</span>
+<div class="relative w-72 lg:w-96">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]" data-icon="search">search</span>
+<input class="w-full pl-10 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant/60 rounded-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-150" placeholder="Search resident name, ID (SH-KIG-2026-...) or bed" type="text"/>
+</div>
+</div>
+<!-- Right: Centre Context, SW|EN Toggle, Notifications, Role Badge, Avatar -->
+<div class="flex items-center gap-3">
+<!-- Centre Context -->
+<div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 text-xs font-semibold text-primary-container">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>Kigamboni Men Centre</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant" data-icon="expand_more">expand_more</span>
+</div>
+<!-- SW | EN Toggle -->
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-xs font-bold text-secondary border border-outline-variant/60 transition-colors duration-150" id="langToggle" type="button">
+            SW | EN
+          </button>
+<!-- Trailing Icon Actions -->
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[22px]" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<div class="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary-container/50 text-on-secondary-container text-xs font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="badge">badge</span>
+<span>Msimamizi Mkuu</span>
+</div>
+<!-- Staff Avatar -->
+<img alt="Staff User Avatar" class="w-9 h-9 rounded-full object-cover border border-outline-variant" data-alt="Portrait of a calm East African clinical supervisor in a clean navy medical polo shirt inside a bright, modern hospital administrative office. High-key natural daylight, crisp clinical light-mode aesthetic with deep navy and medical teal accents, shallow depth of field, photorealistic editorial style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAKmuY64IKusw4kJwb78e1icH0tFvk18AEKRWrh5RrgWW46qeoWKefYHclT8Z6-5BvfinxLrppzFxzoJpnMpnx3j2LGxDdGBMzLRzB6qrwNlrOxFhaz-ifBV_v8YilJgaR7x6d-fMP_N0e6IivvDsf2a9UCpRgfM9S8OgxSGRv-HL7MzTciQOKQIy7mFORqf3dfhfJMULnoryMKxkRueZSlVzPpAUH0XY8VCQq5wvpzzwzjyuSkcsktLFho1adoRQ"/>
+</div>
+</header>
+<!-- Page Subheader / Context Strip -->
+<div class="px-6 py-4 bg-surface border-b border-outline-variant/60 flex flex-wrap items-center justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 text-xs font-medium text-on-surface-variant mb-1">
+<span>Daily Ops &amp; Compliance</span>
+<span>/</span>
+<span class="text-secondary font-semibold">Daily Lessons, 12-Step Circles &amp; Behavior Incident Log</span>
+</div>
+<h1 class="text-xl font-bold font-headline text-primary-container tracking-tight">Daily Lessons, 12-Step Circles &amp; Behavior Incident Log</h1>
+</div>
+<div class="flex items-center gap-3 text-xs">
+<div class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/60 flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-secondary" data-icon="groups">groups</span>
+<span class="text-on-surface-variant">Active Residents:</span>
+<span class="font-mono font-semibold text-on-surface">28 / 30</span>
+</div>
+<div class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/60 flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-on-tertiary-container" data-icon="warning">warning</span>
+<span class="text-on-surface-variant">Open Alerts:</span>
+<span class="font-mono font-semibold text-error">2</span>
+</div>
+</div>
+</div>
+<!-- Main Content Split: 65% Left Workspace / 35% Right Panel -->
+<main class="flex-1 p-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+<!-- Left 65% (8 cols on 12-col grid) — 'Create / Log Daily Session' Workspace -->
+<section class="xl:col-span-8 bg-surface-container-lowest rounded-xl border border-outline-variant/70 shadow-sm flex flex-col">
+<!-- Workspace Header -->
+<div class="px-6 py-4 border-b border-outline-variant/60 flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[22px]" data-icon="event_note">event_note</span>
+<h2 class="text-base font-bold font-headline text-primary-container">Create / Log Daily Session</h2>
+</div>
+<span class="text-xs font-mono px-2.5 py-1 rounded-md bg-secondary-container/40 text-on-secondary-container font-medium">SESSION-KIG-2026-0514</span>
+</div>
+<!-- Session Metadata Form -->
+<div class="p-6 border-b border-outline-variant/60 bg-surface-container-low/40">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Session Type -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-1.5">Session Type</label>
+<select class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary">
+<option selected="">12-Step Recovery Circle</option>
+<option>Morning Reflection &amp; Mindfulness</option>
+<option>Life Skills &amp; Vocational Workshop</option>
+<option>Family &amp; Reintegration Prep</option>
+</select>
+</div>
+<!-- Facilitator / Supervisor -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-1.5">Facilitator / Supervisor</label>
+<select class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary">
+<option selected="">Hassan J. (Msimamizi Mkuu)</option>
+<option>Dr. Amina S. (Clinical Lead)</option>
+<option>Neema K. (Peer Counselor)</option>
+</select>
+</div>
+<!-- Topic -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-1.5">Topic</label>
+<input class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" type="text" value="Relapse Triggers &amp; Peer Accountability"/>
+</div>
+<!-- Date & Time -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-1.5">Date &amp; Time</label>
+<div class="flex items-center gap-2">
+<input class="w-1/2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm font-mono text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" type="date" value="2026-05-14"/>
+<input class="w-1/2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm font-mono text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" type="text" value="10:00 - 11:30"/>
+</div>
+</div>
+</div>
+</div>
+<!-- Multi-Client Attendance Grid -->
+<div class="p-6">
+<div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+<div>
+<h3 class="text-sm font-bold text-primary-container">Multi-Client Attendance Grid</h3>
+<p class="text-xs text-on-surface-variant">1-tap Present/Absent status and clinical participation tags</p>
+</div>
+<div class="flex items-center gap-2 text-xs">
+<span class="px-2.5 py-1 rounded-full bg-secondary-container/60 text-on-secondary-container font-semibold" id="presentCount">4 Present</span>
+<span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-semibold" id="absentCount">1 Absent</span>
+</div>
+</div>
+<div class="overflow-x-auto rounded-lg border border-outline-variant/70">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant/70 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+<th class="py-3 px-4">Resident</th>
+<th class="py-3 px-4">Client ID</th>
+<th class="py-3 px-4 text-center">Attendance</th>
+<th class="py-3 px-4">Participation</th>
+<th class="py-3 px-4 text-right">Incident</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/50 text-sm" id="attendanceBody">
+<!-- Row 1 -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3 px-4 font-semibold text-on-surface">Juma M.</td>
+<td class="py-3 px-4 font-mono text-xs text-on-surface-variant">SH-KIG-2026-014</td>
+<td class="py-3 px-4 text-center">
+<button class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container" data-present="true" onclick="toggleAttendance(this)" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="check_circle">check_circle</span>
+<span>Present</span>
+</button>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5">
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary text-on-secondary" onclick="selectTag(this)" type="button">Active</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Quiet</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Resistant</button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" onclick="selectClientForIncident('Juma M. (SH-KIG-2026-014)')" type="button">Log</button>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="bg-error-container/15 hover:bg-error-container/25 transition-colors">
+<td class="py-3 px-4 font-semibold text-on-surface">Ali K.</td>
+<td class="py-3 px-4 font-mono text-xs text-on-surface-variant">SH-KIG-2026-022</td>
+<td class="py-3 px-4 text-center">
+<button class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container" data-present="false" onclick="toggleAttendance(this)" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="cancel">cancel</span>
+<span>Absent</span>
+</button>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5">
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Active</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Quiet</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-error text-on-error" onclick="selectTag(this)" type="button">Resistant</button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<button class="text-xs font-semibold text-error hover:underline" onclick="selectClientForIncident('Ali K. (SH-KIG-2026-022)')" type="button">Selected</button>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3 px-4 font-semibold text-on-surface">Hassan R.</td>
+<td class="py-3 px-4 font-mono text-xs text-on-surface-variant">SH-KIG-2026-019</td>
+<td class="py-3 px-4 text-center">
+<button class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container" data-present="true" onclick="toggleAttendance(this)" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="check_circle">check_circle</span>
+<span>Present</span>
+</button>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5">
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Active</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-container text-on-primary" onclick="selectTag(this)" type="button">Quiet</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Resistant</button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" onclick="selectClientForIncident('Hassan R. (SH-KIG-2026-019)')" type="button">Log</button>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3 px-4 font-semibold text-on-surface">Baraka J.</td>
+<td class="py-3 px-4 font-mono text-xs text-on-surface-variant">SH-KIG-2026-027</td>
+<td class="py-3 px-4 text-center">
+<button class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container" data-present="true" onclick="toggleAttendance(this)" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="check_circle">check_circle</span>
+<span>Present</span>
+</button>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5">
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary text-on-secondary" onclick="selectTag(this)" type="button">Active</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Quiet</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Resistant</button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" onclick="selectClientForIncident('Baraka J. (SH-KIG-2026-027)')" type="button">Log</button>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3 px-4 font-semibold text-on-surface">Kelvin M.</td>
+<td class="py-3 px-4 font-mono text-xs text-on-surface-variant">SH-KIG-2026-031</td>
+<td class="py-3 px-4 text-center">
+<button class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container" data-present="true" onclick="toggleAttendance(this)" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="check_circle">check_circle</span>
+<span>Present</span>
+</button>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5">
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary text-on-secondary" onclick="selectTag(this)" type="button">Active</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Quiet</button>
+<button class="tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high" onclick="selectTag(this)" type="button">Resistant</button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<button class="text-xs font-semibold text-secondary hover:underline" onclick="selectClientForIncident('Kelvin M. (SH-KIG-2026-031)')" type="button">Log</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Primary CTA at bottom of left workspace -->
+<div class="px-6 py-4 border-t border-outline-variant/60 bg-surface-container-low/30 flex items-center justify-between rounded-b-xl">
+<span class="text-xs text-on-surface-variant">Auto-syncs with individual EMR &amp; Parent Progress Reports</span>
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-secondary hover:bg-on-secondary-container text-on-secondary text-sm font-bold shadow-sm transition-colors duration-150" onclick="showToast('Session saved to 5 Client Master Files.')" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="save">save</span>
+<span>Save Session to Client Master Files</span>
+</button>
+</div>
+</section>
+<!-- Right 35% (4 cols on 12-col grid) — '+ Log Behavior / Incident Alert' Panel -->
+<aside class="xl:col-span-4 bg-surface-container-lowest rounded-xl border border-outline-variant/70 shadow-sm flex flex-col">
+<!-- Panel Header -->
+<div class="px-5 py-4 border-b border-outline-variant/60 flex items-center justify-between bg-primary-container text-on-primary rounded-t-xl">
+<h2 class="text-sm font-bold font-headline tracking-tight">+ Log Behavior / Incident Alert</h2>
+<span class="material-symbols-outlined text-secondary-fixed text-[20px]" data-icon="notification_important">notification_important</span>
+</div>
+<div class="p-5 flex flex-col gap-5">
+<!-- Selected Client -->
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant/60 flex items-center justify-between">
+<div>
+<span class="block text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Selected Client</span>
+<span class="text-sm font-bold text-primary-container font-mono" id="selectedClientLabel">Ali K. (SH-KIG-2026-022)</span>
+</div>
+<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-error-container text-on-error-container">Absent</span>
+</div>
+<!-- Category Pills -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-2">Category</label>
+<div class="flex flex-wrap gap-2" id="categoryGroup">
+<button class="cat-pill px-3 py-1.5 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" onclick="selectCategory(this)" type="button">Positive Milestone</button>
+<button class="cat-pill px-3 py-1.5 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" onclick="selectCategory(this)" type="button">Mood/Craving</button>
+<button class="cat-pill px-3 py-1.5 rounded-full text-xs font-semibold bg-primary-container text-on-primary transition-colors" onclick="selectCategory(this)" type="button">Rule Violation</button>
+<button class="cat-pill px-3 py-1.5 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" onclick="selectCategory(this)" type="button">Contraband Alert</button>
+<button class="cat-pill px-3 py-1.5 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" onclick="selectCategory(this)" type="button">Medical Emergency</button>
+</div>
+</div>
+<!-- Severity Selector -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-2">Severity</label>
+<div class="grid grid-cols-4 gap-2" id="severityGroup">
+<button class="sev-btn py-2 rounded-lg text-xs font-semibold border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low" onclick="selectSeverity(this, 'info')" type="button">Info</button>
+<button class="sev-btn py-2 rounded-lg text-xs font-semibold border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low" onclick="selectSeverity(this, 'low')" type="button">Low</button>
+<button class="sev-btn py-2 rounded-lg text-xs font-semibold border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low" onclick="selectSeverity(this, 'medium')" type="button">Medium</button>
+<button class="sev-btn py-2 rounded-lg text-xs font-bold border border-error bg-error text-on-error shadow-sm" onclick="selectSeverity(this, 'critical')" type="button">Critical</button>
+</div>
+</div>
+<!-- Short Description -->
+<div>
+<label class="block text-xs font-semibold text-on-surface-variant mb-1.5">Short Description</label>
+<textarea class="w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-3 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary" placeholder="Document observed behavior, triggers, or immediate action taken..." rows="3">Resident missed 10:00 AM 12-Step Circle without prior clearance. Located in dormitory wing; counselor conducting immediate 1-on-1 check-in.</textarea>
+</div>
+<!-- Notify HQ Management Immediately Toggle -->
+<div class="flex items-center justify-between p-3 rounded-lg bg-error-container/30 border border-error/30">
+<div class="flex flex-col">
+<span class="text-xs font-bold text-on-error-container">Notify HQ Management Immediately</span>
+<span class="text-[11px] text-on-surface-variant">Dispatches SMS &amp; HMIS alert to Clinical Director</span>
+</div>
+<button aria-pressed="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-error transition-colors duration-200 ease-in-out focus:outline-none" id="hqToggle" onclick="toggleHQ(this)" type="button">
+<span class="translate-x-5 pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-error shadow ring-0 transition duration-200 ease-in-out"></span>
+</button>
+</div>
+<!-- Camera Photo Attach Box -->
+<div class="border-2 border-dashed border-outline-variant rounded-lg p-4 text-center hover:border-secondary hover:bg-surface-container-low/50 transition-colors cursor-pointer">
+<span class="material-symbols-outlined text-on-surface-variant text-2xl mb-1" data-icon="photo_camera">photo_camera</span>
+<p class="text-xs font-semibold text-on-surface">Attach Camera Photo / Evidence</p>
+<p class="text-[11px] text-on-surface-variant mt-0.5">Tap to capture or upload JPG/PNG (Max 5MB)</p>
+</div>
+<!-- Primary CTA -->
+<button class="w-full py-2.5 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition-colors duration-150" onclick="showToast('Behavior / Incident Alert submitted and HQ notified.')" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="send">send</span>
+<span>Submit Behavior Log</span>
+</button>
+</div>
+</aside>
+</main>
+</div>
+</div>
+<!-- Toast Notification -->
+<div class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-lg bg-primary-container text-on-primary text-sm font-semibold shadow-lg" id="toast">
+<span class="material-symbols-outlined text-secondary-fixed text-[20px]" data-icon="check_circle">check_circle</span>
+<span id="toastMessage">Saved successfully</span>
+</div>
+<script>
+    function toggleAttendance(btn) {
+      const isPresent = btn.getAttribute('data-present') === 'true';
+      if (isPresent) {
+        btn.setAttribute('data-present', 'false');
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container';
+        btn.innerHTML = '<span class="material-symbols-outlined text-[15px]" data-icon="cancel">cancel</span><span>Absent</span>';
+      } else {
+        btn.setAttribute('data-present', 'true');
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container';
+        btn.innerHTML = '<span class="material-symbols-outlined text-[15px]" data-icon="check_circle">check_circle</span><span>Present</span>';
+      }
+      updateCounts();
+    }
+
+    function updateCounts() {
+      const btns = document.querySelectorAll('#attendanceBody button[data-present]');
+      let present = 0;
+      let absent = 0;
+      btns.forEach(b => {
+        if (b.getAttribute('data-present') === 'true') present++;
+        else absent++;
+      });
+      document.getElementById('presentCount').textContent = present + ' Present';
+      document.getElementById('absentCount').textContent = absent + ' Absent';
+    }
+
+    function selectTag(btn) {
+      const group = btn.parentElement;
+      group.querySelectorAll('.tag-pill').forEach(p => {
+        p.className = 'tag-pill px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high';
+      });
+      const label = btn.textContent.trim();
+      if (label === 'Active') {
+        btn.className = 'tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary text-on-secondary';
+      } else if (label === 'Quiet') {
+        btn.className = 'tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-container text-on-primary';
+      } else {
+        btn.className = 'tag-pill px-2.5 py-1 rounded-full text-xs font-semibold bg-error text-on-error';
+      }
+    }
+
+    function selectClientForIncident(clientText) {
+      document.getElementById('selectedClientLabel').textContent = clientText;
+    }
+
+    function selectCategory(btn) {
+      document.querySelectorAll('#categoryGroup .cat-pill').forEach(p => {
+        p.className = 'cat-pill px-3 py-1.5 rounded-full text-xs font-medium bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors';
+      });
+      btn.className = 'cat-pill px-3 py-1.5 rounded-full text-xs font-semibold bg-primary-container text-on-primary transition-colors';
+    }
+
+    function selectSeverity(btn, level) {
+      document.querySelectorAll('#severityGroup .sev-btn').forEach(b => {
+        b.className = 'sev-btn py-2 rounded-lg text-xs font-semibold border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low';
+      });
+      if (level === 'critical') {
+        btn.className = 'sev-btn py-2 rounded-lg text-xs font-bold border border-error bg-error text-on-error shadow-sm';
+      } else if (level === 'medium') {
+        btn.className = 'sev-btn py-2 rounded-lg text-xs font-bold border border-on-tertiary-container bg-tertiary-fixed text-on-tertiary-fixed-variant shadow-sm';
+      } else {
+        btn.className = 'sev-btn py-2 rounded-lg text-xs font-bold border border-secondary bg-secondary text-on-secondary shadow-sm';
+      }
+    }
+
+    function toggleHQ(btn) {
+      const pressed = btn.getAttribute('aria-pressed') === 'true';
+      const knob = btn.querySelector('span');
+      if (pressed) {
+        btn.setAttribute('aria-pressed', 'false');
+        btn.classList.remove('bg-error');
+        btn.classList.add('bg-outline-variant');
+        knob.classList.remove('translate-x-5');
+        knob.classList.add('translate-x-0');
+      } else {
+        btn.setAttribute('aria-pressed', 'true');
+        btn.classList.remove('bg-outline-variant');
+        btn.classList.add('bg-error');
+        knob.classList.remove('translate-x-0');
+        knob.classList.add('translate-x-5');
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3000);
+    }
+  </script>
+</body></html>

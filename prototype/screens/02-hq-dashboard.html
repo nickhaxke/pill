@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SHMS — HQ Multi-Centre Command Dashboard</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-tint": "#4d5f7d",
+            "on-secondary-fixed": "#00201d",
+            "error": "#ba1a1a",
+            "surface": "#f7f9fb",
+            "on-secondary-fixed-variant": "#005049",
+            "on-primary-fixed": "#071c36",
+            "surface-container-low": "#f2f4f6",
+            "on-tertiary-fixed": "#2a1700",
+            "background": "#f7f9fb",
+            "tertiary": "#0c0400",
+            "on-background": "#191c1e",
+            "primary-fixed-dim": "#b5c7ea",
+            "tertiary-fixed-dim": "#ffb95f",
+            "inverse-primary": "#b5c7ea",
+            "surface-container-high": "#e6e8ea",
+            "on-tertiary": "#ffffff",
+            "on-secondary-container": "#006f66",
+            "tertiary-fixed": "#ffddb8",
+            "secondary-container": "#86f2e4",
+            "on-primary-fixed-variant": "#364764",
+            "outline": "#75777e",
+            "on-error-container": "#93000a",
+            "primary": "#000615",
+            "on-primary-container": "#7587a7",
+            "primary-fixed": "#d6e3ff",
+            "surface-container": "#eceef0",
+            "inverse-surface": "#2d3133",
+            "on-secondary": "#ffffff",
+            "surface-variant": "#e0e3e5",
+            "secondary": "#006a61",
+            "on-tertiary-container": "#bc7700",
+            "surface-container-highest": "#e0e3e5",
+            "inverse-on-surface": "#eff1f3",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface-dim": "#d8dadc",
+            "surface-container-lowest": "#ffffff",
+            "error-container": "#ffdad6",
+            "outline-variant": "#c4c6ce",
+            "on-surface-variant": "#44474d",
+            "on-surface": "#191c1e",
+            "tertiary-container": "#2f1a00",
+            "primary-container": "#0b1f3a",
+            "surface-bright": "#f7f9fb",
+            "secondary-fixed-dim": "#6bd8cb",
+            "secondary-fixed": "#89f5e7",
+            "on-tertiary-fixed-variant": "#653e00"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": [
+              "Plus Jakarta Sans"
+            ],
+            "display": [
+              "Plus Jakarta Sans"
+            ],
+            "body": [
+              "Plus Jakarta Sans"
+            ],
+            "label": [
+              "Plus Jakarta Sans"
+            ],
+            "mono": [
+              "JetBrains Mono"
+            ]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono-tabular {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased overflow-hidden flex h-screen w-screen">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="bg-primary-container dark:bg-primary text-on-primary flex flex-col justify-between h-screen w-64 py-4 px-3 border-r border-outline-variant dark:border-outline shrink-0">
+<div class="flex flex-col gap-5 overflow-y-auto">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-3 py-1">
+<div class="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shrink-0">
+<span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+</div>
+<div class="flex flex-col">
+<span class="text-lg font-bold font-headline text-on-primary tracking-tight leading-tight">SHMS HMIS</span>
+<span class="text-xs text-on-primary-container font-medium">Sober House Care</span>
+</div>
+</div>
+<!-- Navigation Items -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 py-2.5 rounded-r-lg text-sm text-secondary-fixed dark:text-secondary-fixed font-bold border-l-4 border-secondary dark:border-secondary-fixed pl-3 bg-primary/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span>HQ Command</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">concierge</span>
+<span>Reception &amp; OPD</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">person_add</span>
+<span>Admissions</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">folder_shared</span>
+<span>Client Master Files</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">fact_check</span>
+<span>Daily Ops &amp; Compliance</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">medical_services</span>
+<span>Clinical Care</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">payments</span>
+<span>Client Billing &amp; Cashier</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">restaurant</span>
+<span>Kitchen &amp; Pantry</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">build</span>
+<span>Maintenance &amp; Marejesho</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">description</span>
+<span>Parent Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Navigation -->
+<div class="flex flex-col gap-1 pt-3 border-t border-on-primary-container/20">
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 py-2 rounded-lg text-sm text-on-primary-container dark:text-primary-fixed-dim pl-4 hover:bg-primary dark:hover:bg-primary-container hover:text-on-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Shell -->
+<div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+<!-- Top Header Bar (TopNavBar) -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 h-16 shrink-0">
+<!-- Left: Centre Context Switcher & Global Client Search -->
+<div class="flex items-center gap-4">
+<div class="relative">
+<select aria-label="Centre Context Switcher" class="appearance-none bg-surface-container-low border border-outline-variant text-on-surface text-sm font-semibold rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-secondary cursor-pointer" id="centre-selector">
+<option value="all">All Centres (4 Active)</option>
+<option value="kigamboni-vip">Kigamboni VIP</option>
+<option value="kigamboni-men">Kigamboni Men</option>
+<option value="kigamboni-women">Kigamboni Women</option>
+<option value="mwanza">Mwanza Lake Zone</option>
+</select>
+<span class="material-symbols-outlined text-on-surface-variant text-base absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<div class="relative w-80 hidden md:block">
+<span class="material-symbols-outlined text-on-surface-variant text-lg absolute left-3 top-1/2 -translate-y-1/2">search</span>
+<input class="w-full bg-surface-container-low border border-outline-variant rounded-lg pl-9 pr-4 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:bg-surface-container-lowest transition-colors" placeholder="Global Client Search (Name, ID, Alias)..." type="text"/>
+</div>
+</div>
+<!-- Right: SW | EN Toggle, Alert Bell Badge (3), Top Director User Pill -->
+<div class="flex items-center gap-4">
+<!-- Language Toggle -->
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-low hover:bg-surface-container text-xs font-bold text-on-surface transition-colors" id="lang-toggle" type="button">
+<span class="text-on-surface-variant" id="lang-sw">SW</span>
+<span class="text-outline-variant">|</span>
+<span class="text-secondary" id="lang-en">EN</span>
+</button>
+<!-- Alert Bell Badge (3) -->
+<button aria-label="Critical Alerts" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-xl">notifications</span>
+<span class="absolute top-1 right-1 bg-error text-on-error text-[10px] font-bold font-mono-tabular w-4 h-4 rounded-full flex items-center justify-center">3</span>
+</button>
+<!-- Top Director User Pill -->
+<div class="flex items-center gap-2.5 pl-3 border-l border-outline-variant">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-xs font-bold">TD</div>
+<div class="flex flex-col">
+<span class="text-xs font-bold text-on-surface leading-tight">Top Director</span>
+<span class="text-[11px] text-secondary font-semibold leading-tight">HQ Executive</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Scrollable Workspace -->
+<main class="flex-1 overflow-y-auto p-6 space-y-6 bg-surface">
+<!-- Page Title & Live Timestamp -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+<div>
+<h1 class="text-xl font-bold font-headline text-on-surface tracking-tight">HQ Multi-Centre Command Dashboard</h1>
+<p class="text-xs text-on-surface-variant mt-0.5">Real-time operational, clinical, and financial oversight across 4 active residential centres.</p>
+</div>
+<div class="flex items-center gap-2 text-xs text-on-surface-variant bg-surface-container-lowest border border-outline-variant px-3 py-1.5 rounded-lg">
+<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+<span>Live Sync:</span>
+<span class="font-mono-tabular font-semibold text-on-surface">Today, 14:32 EAT</span>
+</div>
+</div>
+<!-- 1. Row of 4 KPI Cards -->
+<section aria-label="Key Performance Indicators" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+<!-- KPI 1: Active Residents -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Active Residents</span>
+<span class="material-symbols-outlined text-secondary text-xl">bed</span>
+</div>
+<div class="mt-3 flex items-baseline gap-2">
+<span class="text-2xl font-bold font-mono-tabular text-on-surface">174 / 200</span>
+<span class="text-xs font-semibold font-mono-tabular text-secondary bg-secondary-container px-2 py-0.5 rounded-full">87%</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-2">Beds occupied across 4 centres</p>
+</div>
+<!-- KPI 2: Today Collections -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Today Collections</span>
+<span class="material-symbols-outlined text-secondary text-xl">account_balance_wallet</span>
+</div>
+<div class="mt-3">
+<span class="text-2xl font-bold font-mono-tabular text-on-surface">TZS 4,850,000</span>
+</div>
+<p class="text-xs text-secondary font-medium mt-2 flex items-center gap-1">
+<span class="material-symbols-outlined text-sm">trending_up</span>
+<span>+12.4% vs daily target</span>
+</p>
+</div>
+<!-- KPI 3: Client Arrears -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Client Arrears</span>
+<span class="material-symbols-outlined text-on-tertiary-container text-xl">receipt_long</span>
+</div>
+<div class="mt-3">
+<span class="text-2xl font-bold font-mono-tabular text-on-surface">TZS 12,400,000</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-2">19 accounts with pending balances</p>
+</div>
+<!-- KPI 4: Unretired Petty Cash (Highlighted in Amber/Crimson) -->
+<div class="bg-error-container/40 border border-error rounded-xl p-4 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold text-on-error-container uppercase tracking-wider">Unretired Petty Cash</span>
+<span class="material-symbols-outlined text-error text-xl" style="font-variation-settings: 'FILL' 1;">warning</span>
+</div>
+<div class="mt-3">
+<span class="text-2xl font-bold font-mono-tabular text-error">TZS 620,000</span>
+</div>
+<div class="mt-2 flex items-center gap-1.5">
+<span class="text-xs font-bold font-mono-tabular bg-error text-on-error px-2 py-0.5 rounded-full">2 Overdue &gt;72h</span>
+<span class="text-xs text-on-error-container font-medium">Action required</span>
+</div>
+</div>
+</section>
+<!-- 2. Centerpiece Table: Today Daily Compliance Matrix -->
+<section aria-label="Today Daily Compliance Matrix" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-5 py-4 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+<div>
+<h2 class="text-base font-bold font-headline text-on-surface">Today Daily Compliance Matrix</h2>
+<p class="text-xs text-on-surface-variant">Real-time operational checklist status across all 4 active centres</p>
+</div>
+<div class="flex items-center gap-3 text-xs">
+<span class="inline-flex items-center gap-1.5 font-medium text-on-secondary-fixed-variant">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+              Completed
+            </span>
+<span class="inline-flex items-center gap-1.5 font-medium text-on-error-container">
+<span class="w-2.5 h-2.5 rounded-full bg-error"></span>
+              Pending / Overdue
+            </span>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+<th class="py-3 px-5">Centre Name</th>
+<th class="py-3 px-4 text-center">AM Roll Call</th>
+<th class="py-3 px-4 text-center">PM Roll Call</th>
+<th class="py-3 px-4 text-center">12-Step Sessions</th>
+<th class="py-3 px-4 text-center">Meals Logged</th>
+<th class="py-3 px-4 text-center">Nurse MAR Rounds</th>
+<th class="py-3 px-4 text-center">Shift Handover</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-sm">
+<!-- Kigamboni VIP -->
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-5 font-semibold text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>Kigamboni VIP</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+</tr>
+<!-- Kigamboni Men -->
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-5 font-semibold text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>Kigamboni Men</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+</tr>
+<!-- Kigamboni Women -->
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-5 font-semibold text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>Kigamboni Women</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+</tr>
+<!-- Mwanza Lake Zone -->
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-5 font-semibold text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+<span>Mwanza Lake Zone</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-fixed-variant">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Done</span>
+</span>
+</td>
+<td class="py-3.5 px-4 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-sm">pending</span>
+<span>Pending</span>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- 3. Bottom Split Cards (2 Columns) -->
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<!-- Left: Critical Alerts Feed -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-col">
+<div class="px-5 py-4 border-b border-outline-variant flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-error text-xl" style="font-variation-settings: 'FILL' 1;">crisis_alert</span>
+<h2 class="text-base font-bold font-headline text-on-surface">Critical Alerts Feed</h2>
+</div>
+<span class="text-xs font-bold font-mono-tabular bg-error-container text-on-error-container px-2.5 py-0.5 rounded-full">3 Active</span>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Alert 1: Missing Client Alert in Mwanza -->
+<div class="p-4 flex items-start gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="w-9 h-9 rounded-lg bg-error-container text-error flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-lg">person_off</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="text-sm font-bold text-on-surface">Missing Client Alert — Mwanza Lake Zone</span>
+<span class="text-[11px] font-mono-tabular text-error font-semibold shrink-0">18m ago</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Client <span class="font-mono-tabular font-semibold text-on-surface">SH-MWZ-2026-008</span> unaccounted for during morning roll call. Perimeter search initiated.</p>
+</div>
+</div>
+<!-- Alert 2: Broken Main Gate Urgent Ticket in Kigamboni Men -->
+<div class="p-4 flex items-start gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="w-9 h-9 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed-variant flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-lg">door_front</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="text-sm font-bold text-on-surface">Broken Main Gate Urgent Ticket — Kigamboni Men</span>
+<span class="text-[11px] font-mono-tabular text-on-tertiary-container font-semibold shrink-0">1h 12m ago</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Ticket <span class="font-mono-tabular font-semibold text-on-surface">#MNT-409</span>: Main security gate hinge damaged. Temporary guard posted; welder dispatched.</p>
+</div>
+</div>
+<!-- Alert 3: Overdue Cash Retirement >72h -->
+<div class="p-4 flex items-start gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="w-9 h-9 rounded-lg bg-error-container text-error flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-lg">schedule</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="text-sm font-bold text-on-surface">Overdue Cash Retirement &gt;72h</span>
+<span class="text-[11px] font-mono-tabular text-error font-semibold shrink-0">76h elapsed</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Imprest <span class="font-mono-tabular font-semibold text-on-surface">IMP-2026-041</span> (<span class="font-mono-tabular font-semibold">TZS 380,000</span>) issued to Kigamboni Women Kitchen remains unretired.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Right: Pending Financial Approvals -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-col">
+<div class="px-5 py-4 border-b border-outline-variant flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-xl">approval</span>
+<h2 class="text-base font-bold font-headline text-on-surface">Pending Financial Approvals</h2>
+</div>
+<span class="text-xs font-bold font-mono-tabular bg-tertiary-fixed text-on-tertiary-fixed-variant px-2.5 py-0.5 rounded-full">3 Awaiting</span>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Approval Item 1 -->
+<div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-sm font-bold text-on-surface">Kigamboni Men — Gate Repair Imprest</span>
+<span class="text-[11px] font-mono-tabular bg-surface-container text-on-surface-variant px-2 py-0.5 rounded">REQ-882</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Amount: <span class="font-mono-tabular font-bold text-on-surface">TZS 240,000</span> • Requested by Centre Manager</p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="inspect-btn px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-semibold text-on-surface transition-colors" type="button">Inspect</button>
+<button class="approve-btn px-3 py-1.5 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-xs font-semibold text-on-secondary transition-colors" type="button">Approve</button>
+</div>
+</div>
+<!-- Approval Item 2 -->
+<div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-sm font-bold text-on-surface">Mwanza Lake Zone — Weekly Pharmacy Restock</span>
+<span class="text-[11px] font-mono-tabular bg-surface-container text-on-surface-variant px-2 py-0.5 rounded">REQ-885</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Amount: <span class="font-mono-tabular font-bold text-on-surface">TZS 1,150,000</span> • Requested by Lead Nurse</p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="inspect-btn px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-semibold text-on-surface transition-colors" type="button">Inspect</button>
+<button class="approve-btn px-3 py-1.5 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-xs font-semibold text-on-secondary transition-colors" type="button">Approve</button>
+</div>
+</div>
+<!-- Approval Item 3 -->
+<div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/50 transition-colors">
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-sm font-bold text-on-surface">Kigamboni VIP — Client Fee Waiver (50%)</span>
+<span class="text-[11px] font-mono-tabular bg-surface-container text-on-surface-variant px-2 py-0.5 rounded">REQ-889</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">Amount: <span class="font-mono-tabular font-bold text-on-surface">TZS 450,000</span> • Client <span class="font-mono-tabular">SH-KIG-2026-014</span></p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="inspect-btn px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-xs font-semibold text-on-surface transition-colors" type="button">Inspect</button>
+<button class="approve-btn px-3 py-1.5 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-xs font-semibold text-on-secondary transition-colors" type="button">Approve</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+<script>
+    // Interactive SW | EN language toggle
+    const langToggle = document.getElementById('lang-toggle');
+    const langSw = document.getElementById('lang-sw');
+    const langEn = document.getElementById('lang-en');
+    let currentLang = 'EN';
+
+    langToggle.addEventListener('click', () => {
+      if (currentLang === 'EN') {
+        currentLang = 'SW';
+        langSw.classList.remove('text-on-surface-variant');
+        langSw.classList.add('text-secondary');
+        langEn.classList.remove('text-secondary');
+        langEn.classList.add('text-on-surface-variant');
+      } else {
+        currentLang = 'EN';
+        langEn.classList.remove('text-on-surface-variant');
+        langEn.classList.add('text-secondary');
+        langSw.classList.remove('text-secondary');
+        langSw.classList.add('text-on-surface-variant');
+      }
+    });
+
+    // Interactive Approve buttons
+    document.querySelectorAll('.approve-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.textContent = 'Approved';
+        btn.classList.remove('bg-secondary', 'hover:bg-on-secondary-fixed-variant', 'text-on-secondary');
+        btn.classList.add('bg-secondary-container', 'text-on-secondary-fixed-variant', 'cursor-default');
+        btn.disabled = true;
+      });
+    });
+  </script>
+</body></html>
