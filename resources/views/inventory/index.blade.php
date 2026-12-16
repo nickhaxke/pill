@@ -12,6 +12,12 @@
         'housekeeping_supplies' => $sw ? 'Usafi & Mabweni' : 'Housekeeping',
         'maintenance_spares' => $sw ? 'Ufundi & Spea' : 'Maintenance Spares',
     ];
+    $catTones = [
+        'kitchen_food' => 'amber',
+        'pharmacy_medical' => 'emerald',
+        'housekeeping_supplies' => 'slate',
+        'maintenance_spares' => 'violet',
+    ];
     $scopedExpiring = $expiringBatches->filter(function ($eb) use ($allowedCategories, $category) {
         $itemCat = $eb->item?->store_category;
         if (! $itemCat || ! in_array($itemCat, $allowedCategories, true)) {
@@ -20,22 +26,38 @@
         return $category === 'all' || $itemCat === $category;
     });
     $lowCount = $items->filter(fn ($i) => $i->current_stock <= $i->reorder_level)->count();
+    $sortAsc = $dir === 'asc';
+    $sortUrl = fn ($column) => route('inventory.index', array_merge(request()->except('page', 'sort', 'dir'), [
+        'category' => $category,
+        'low_stock' => $lowStockOnly ? '1' : '',
+        'q' => $search,
+        'sort' => $column,
+        'dir' => ($sort === $column && $sortAsc) ? 'desc' : 'asc',
+    ]));
+    $isSorted = fn ($column) => $sort === $column;
 @endphp
 
 <div class="space-y-4">
-    {{-- Compact Toolbar --}}
+    {{-- Page header: counts + low-stock + expiring badges --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
             <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_inventory') }}</h1>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">{{ $items->count() }}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
+                {{ $items->total() }} {{ $sw ? 'bidhaa' : 'items' }}
+            </span>
             @if($lowCount > 0)
                 <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-mono text-xs font-bold">
-                    {{ $lowCount }} {{ $sw ? 'zinapungua' : 'low' }}
+                    &#9888; {{ $lowCount }} {{ $sw ? 'chanzo la kuagiza' : 'LOW' }}
+                </span>
+            @endif
+            @if($expiringCount > 0)
+                <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-mono text-xs font-bold">
+                    &#9888; {{ $expiringCount }} {{ $sw ? 'ya kuishwa mwaka' : 'expiring soon' }}
                 </span>
             @endif
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
             @if(auth()->user()->roleEnum()->canManageBilling() && $items->where('current_stock', '>', 0)->isNotEmpty())
                 <button type="button" onclick="openShmsDrawer('transferStockDrawer')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold cursor-pointer">
                     {{ $sw ? 'Hamisha Stoo' : 'Transfer Stock' }}
@@ -47,27 +69,72 @@
         </div>
     </div>
 
-    {{-- Category Tabs + Live Search --}}
-    <div class="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex flex-wrap items-center gap-1">
-            @if(count($allowedCategories) > 1)
-                <a href="{{ route('inventory.index', ['category' => 'all']) }}" class="px-3 py-1.5 rounded-lg font-semibold transition {{ $category === 'all' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-                    {{ $catLabels['all'] }}
-                </a>
-            @endif
-            @foreach($allowedCategories as $cat)
-                <a href="{{ route('inventory.index', ['category' => $cat]) }}" class="px-3 py-1.5 rounded-lg font-semibold transition {{ $category === $cat ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-                    {{ $catLabels[$cat] ?? ucfirst(str_replace('_', ' ', $cat)) }}
-                </a>
-            @endforeach
-        </div>
-        <input type="text" id="inv-item-filter" placeholder="{{ $sw ? 'Tafuta bidhaa au SKU...' : 'Filter item or SKU...' }}"
-               class="rounded-lg border border-slate-200 bg-slate-50 focus:bg-white px-2.5 py-1.5 w-48 text-xs">
-    </div>
+    {{-- Unified toolbar: search + category chips + low-stock filter + per-page --}}
+    <form method="GET" action="{{ route('inventory.index') }}" class="bg-white border border-slate-200 rounded-xl p-3 shadow-xs mb-2">
+        <input type="hidden" name="category" value="{{ $category }}">
+        <input type="hidden" name="sort" value="{{ $sort }}">
+        <input type="hidden" name="dir" value="{{ $dir }}">
+        @if($lowStockOnly) <input type="hidden" name="low_stock" value="1"> @endif
 
-    {{-- Scoped Expiry Alert Banner (Only for Relevant Store Category) --}}
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+            {{-- Search --}}
+            <div class="sm:col-span-5 relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input type="search" name="q" value="{{ $search }}" placeholder="{{ $sw ? 'Tafuta bidhaa au SKU...' : 'Filter item or SKU...' }}"
+                       class="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 bg-slate-50 text-[12px] focus:ring-2 focus:ring-[#0D9488] outline-none">
+            </div>
+
+            {{-- Category chips (horizontal scroll mobile) --}}
+            <div class="sm:col-span-4">
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">{{ __('shms.stage') }}</label>
+                <div class="flex gap-1 overflow-x-auto pb-1">
+                    @if(count($allowedCategories) > 1)
+                        <a href="{{ route('inventory.index', array_merge(request()->except('page'), ['category' => 'all'])) }}"
+                           class="px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $category === 'all' ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }} shrink-0">
+                            {{ $catLabels['all'] }}
+                        </a>
+                    @endif
+                    @foreach($allowedCategories as $cat)
+                        <a href="{{ route('inventory.index', array_merge(request()->except('page'), ['category' => $cat])) }}"
+                           class="px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $category === $cat ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }} shrink-0">
+                            {{ $catLabels[$cat] ?? ucfirst(str_replace('_', ' ', $cat)) }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- Low-stock only + per page --}}
+            <div class="sm:col-span-3 self-end sm:flex sm:items-end sm:justify-end gap-2">
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                    <input type="checkbox" name="low_stock" value="1" @checked($lowStockOnly)
+                           class="rounded text-[#0D9488] focus:ring-2 focus:ring-[#0D9488]">
+                    <span>{{ $sw ? 'Bidhaa zisizo fanana tu' : 'Low stock only' }}</span>
+                </label>
+
+                <select name="__per_page" onchange="this.form.submit()" class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                    @foreach([25 => 25, 50 => 50, 100 => 100] as $size => $lbl)
+                        <option value="{{ $size }}" @selected($items->perPage() == $size)>{{ $lbl }} {{ __('shms.page_size') }}</option>
+                    @endforeach
+                </select>
+                <input type="hidden" name="page" value="1">
+
+                @if($search !== '' || $category !== 'all' || $lowStockOnly)
+                    <a href="{{ route('inventory.index', ['sort' => $sort, 'dir' => $dir]) }}"
+                       class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-500 hover:text-slate-800 shrink-0">
+                        {{ $sw ? 'Futa' : 'Clear' }}
+                    </a>
+                @endif
+
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer shrink-0">
+                    {{ $sw ? 'Chuja' : 'Filter' }}
+                </button>
+            </div>
+        </div>
+    </form>
+
+    {{-- Expiry alert banner (scoped to relevant store category) --}}
     @if($scopedExpiring->isNotEmpty())
-        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5 space-y-2 text-xs">
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5 space-y-2 text-xs mb-2">
             <div class="font-bold text-rose-900 flex items-center gap-2">
                 <span>&#9888;</span>
                 <span>{{ $sw ? 'Tahadhari ya Muda wa Kuisha (Expiry Monitor)' : 'Expiry Monitor & Dispensing Lock' }} ({{ $scopedExpiring->count() }})</span>
@@ -78,7 +145,7 @@
                     <div class="p-2.5 rounded-lg bg-white border {{ $expired ? 'border-rose-300' : 'border-amber-200' }} flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <div class="font-bold text-slate-900 truncate">{{ $eb->item?->item_name }}</div>
-                            <div class="font-mono text-[11px] text-slate-500">{{ $eb->batch_no }} &bull; Exp {{ $eb->expiry_date?->format('Y-m-d') }} &bull; {{ number_format($eb->qty_remaining, 1) }}</div>
+                            <div class="font-mono text-[11px] text-slate-500">{{ $eb->batch_no }} &bull; Exp {{ $eb->expiry_date?->format('d M Y') }} &bull; {{ number_format($eb->qty_remaining, 1) }}</div>
                         </div>
                         @if($expired && $eb->item)
                             <form method="POST" action="{{ route('inventory.movements.store', $eb->item) }}" class="shrink-0">
@@ -95,24 +162,25 @@
         </div>
     @endif
 
-    {{-- Clean Stock Register Table --}}
+    {{-- Stock Register Table (sticky header, pagination, semantic badges) --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-900">{{ $sw ? 'Orodha ya Stoo' : 'Live Stock Register' }}</span>
-            <span class="font-mono text-[11px] text-slate-500">{{ $items->count() }} {{ $sw ? 'bidhaa' : 'items' }}</span>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left">
-                <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
+        <div class="overflow-x-auto relative">
+            <table class="w-full text-[11px] text-left">
+                <thead class="sticky top-0 z-20 bg-slate-50 border-b border-slate-200">
                     <tr>
-                        <th class="py-2.5 px-3">{{ $sw ? 'Bidhaa & SKU' : 'Item & SKU' }}</th>
-                        <th class="py-2.5 px-3">{{ $sw ? 'Kituo & Stoo' : 'Centre & Store' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Kiasi Kilichopo' : 'Stock' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Thamani (TZS)' : 'Value (TZS)' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Hatua' : 'Actions' }}</th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100" onclick="location.href='{{ $sortUrl('item_name') }}'">
+                            {{ $sw ? 'Bidhaa & SKU' : 'Item & SKU' }} {{ $isSorted('item_name') ? ($sortAsc ? '↑' : '↓') : '' }}
+                        </th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">{{ $sw ? 'Kituo & Stoo' : 'Centre & Store' }}</th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right cursor-pointer hover:bg-slate-100" onclick="location.href='{{ $sortUrl('current_stock') }}'">
+                            {{ $sw ? 'Kiasi Kilichopo' : 'Stock' }} {{ $isSorted('current_stock') ? ($sortAsc ? '↑' : '↓') : '' }}
+                        </th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right">{{ $sw ? 'Kiwango Chini' : 'Min' }}</th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right">{{ $sw ? 'Thamani (TZS)' : 'Value (TZS)' }}</th>
+                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right"></th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-50/50">
                     @forelse($items as $item)
                         @php
                             $isLow = $item->current_stock <= $item->reorder_level;
@@ -127,69 +195,88 @@
                                 'maintenance_spares' => 'maintenance',
                                 default => 'operations',
                             };
+                            $catTone = $catTones[$item->store_category] ?? 'slate';
                         @endphp
                         <tr data-search="{{ strtolower($item->sku . ' ' . $item->item_name . ' ' . ($item->centre?->code ?? '')) }}"
-                            class="inv-item-row hover:bg-slate-50/70 {{ $isLow ? 'bg-amber-50/30' : '' }}">
-                            <td class="py-2.5 px-3">
+                            class="inv-item-row group hover:bg-slate-50/60 {{ $isLow ? 'bg-amber-50/30' : '' }} border-b border-slate-50/50">
+                            <td class="py-3 px-4">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="font-bold text-slate-900">{{ $item->item_name }}</span>
+                                    <div class="font-bold text-slate-900 truncate max-w-[150px]">{{ $item->item_name }}</div>
                                     @if($isLow)
-                                        <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">{{ $sw ? 'Chini' : 'Low' }}</span>
+                                        <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase shrink-0">LOW</span>
                                     @endif
-                                </div>
-                                <div class="font-mono text-[11px] text-slate-400">
-                                    {{ $item->sku }}
-                                    @if($item->batches->where('qty_remaining', '>', 0)->isNotEmpty())
-                                        &bull; {{ $item->batches->where('qty_remaining', '>', 0)->count() }} {{ $sw ? 'batch' : 'batches' }}
-                                    @endif
+                                    <div class="font-mono text-[10px] text-slate-400 truncate max-w-[140px]">
+                                        {{ $item->sku }}
+                                        @if($item->batches->where('qty_remaining', '>', 0)->isNotEmpty())
+                                            &bull; {{ $item->batches->where('qty_remaining', '>', 0)->count() }} {{ $sw ? 'batch' : 'batches' }}
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
-                            <td class="py-2.5 px-3">
-                                <div class="font-semibold text-slate-700">{{ $item->centre?->code ?? 'HQ' }}</div>
-                                <div class="text-[11px] text-slate-500">{{ $catLabels[$item->store_category] ?? str_replace('_', ' ', $item->store_category) }}</div>
+
+                            <td class="py-3 px-4">
+                                <div class="font-semibold text-slate-700 truncate max-w-[120px]">{{ $item->centre?->code ?? 'HQ' }}</div>
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-{{ $catTone }}-50 text-{{ $catTone }}-700 text-[10px] font-bold border border-{{ $catTone }}-200">
+                                    {{ $catLabels[$item->store_category] ?? str_replace('_', ' ', $item->store_category) }}
+                                </span>
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+
+                            <td class="py-3 px-4 text-right font-mono whitespace-nowrap">
                                 <div class="font-bold {{ $isLow ? 'text-amber-700' : 'text-[#0F766E]' }}">
                                     {{ number_format($item->current_stock, 1) }} {{ $item->unit }}
                                 </div>
                                 <div class="text-[10px] text-slate-400">{{ $sw ? 'Chini:' : 'Min:' }} {{ number_format($item->reorder_level, 1) }}</div>
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
+
+                            <td class="py-3 px-4 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
                                 {{ number_format($item->current_stock * $item->unit_avg_cost) }}
                             </td>
-                            <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
-                                <button type="button"
-                                        onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', 'purchase_in')"
-                                        class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
-                                    + {{ $sw ? 'Ingiza' : 'In' }}
-                                </button>
-                                <button type="button"
-                                        onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ $defaultOut }}')"
-                                        class="px-2 py-1 rounded bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">
-                                    - {{ $sw ? 'Toa' : 'Issue' }}
-                                </button>
-                                <button type="button"
-                                        onclick="openStockTakeDrawer('{{ route('inventory.stock-take.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ number_format($item->current_stock, 1) }} {{ $item->unit }}')"
-                                        class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                                    {{ $sw ? 'Kagua' : 'Audit' }}
-                                </button>
-                                @if($isLow)
-                                    <a href="{{ route('requisitions.index', ['centre_id' => $item->centre_id, 'category' => $reqCat, 'title' => 'Restock: ' . $item->item_name, 'item_name' => $item->item_name]) }}"
-                                       class="inline-block px-2 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                        {{ $sw ? 'Agiza' : 'Restock' }}
-                                    </a>
-                                @endif
+
+                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button"
+                                            onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ $defaultOut }}')"
+                                            class="px-2.5 py-1 rounded bg-[#0D9488]/10 border border-[#0D9488]/30 text-[#0D9488] font-semibold hover:bg-[#0D9488] hover:text-white transition shrink-0">
+                                        - {{ $sw ? 'Toa' : 'Issue' }}
+                                    </button>
+                                    <button type="button"
+                                            onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', 'purchase_in')"
+                                            class="px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition shrink-0">
+                                        + {{ $sw ? 'Ingiza' : 'In' }}
+                                    </button>
+                                    @if($isLow)
+                                        <a href="{{ route('requisitions.index', ['centre_id' => $item->centre_id, 'category' => $reqCat, 'title' => 'Restock: ' . $item->item_name, 'item_name' => $item->item_name]) }}"
+                                           class="inline-flex items-center px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-100 transition shrink-0">
+                                            {{ $sw ? 'Agiza' : 'Restock' }}
+                                        </a>
+                                    @endif
+                                    <button type="button"
+                                            onclick="openStockTakeDrawer('{{ route('inventory.stock-take.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ number_format($item->current_stock, 1) }} {{ $item->unit }}')"
+                                            class="ml-1 p-1 rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition shrink-0" title="{{ $sw ? 'Kagua' : 'Audit' }}" aria-label="{{ $sw ? 'Kagua' : 'Audit' }}">
+                                        <svg class="w-3.5 h-3.5 text-current" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-8 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna bidhaa zilizosajiliwa kwenye stoo hii.' : 'No stock items registered in this store yet.' }}</td></tr>
-                    @endforelse
+                        <tr><td colspan="6" class="py-12 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna bidhaa zilizosajiliwa kwenye stoo hii.' : 'No stock items registered in this store yet.' }}</td></tr>
+                    @endforelse>
                 </tbody>
             </table>
         </div>
+
+        {{-- Pagination (top) --}}
+        @if($items->hasPages())
+            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                <span class="text-[11px] text-slate-500">
+                    {{ $sw ? 'Kuonyesha' : 'Showing' }} {{ $items->first() }}-{{ $items->last() }} {{ $sw ? 'ya' : 'of' }} {{ $items->total() }}
+                </span>
+                {{ $items->links() }}
+            </div>
+        @endif
     </div>
 
-    {{-- Recent Movements & Stock-Takes --}}
+    {{-- Recent Movements & Stock-Takes (unchanged sections) --}}
     <div class="grid lg:grid-cols-2 gap-4">
         <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
             <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
@@ -210,7 +297,7 @@
                             </tr>
                         @empty
                             <tr><td colspan="2" class="py-6 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
-                        @endforelse
+                        @endforelse>
                     </tbody>
                 </table>
             </div>
@@ -235,7 +322,7 @@
                             </tr>
                         @empty
                             <tr><td colspan="2" class="py-6 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
-                        @endforelse
+                        @endforelse>
                     </tbody>
                 </table>
             </div>
@@ -243,7 +330,7 @@
     </div>
 </div>
 
-{{-- Drawer 1: New Inventory Item --}}
+{{-- Drawers (New Item, Stock Movement, Stock-Take, Transfer) --}}
 <div id="newItemDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
     <div onclick="closeShmsDrawer('newItemDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -307,7 +394,6 @@
     </div>
 </div>
 
-{{-- Drawer 2: Reusable Stock Movement (In / Out) --}}
 <div id="stockMovementDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
     <div onclick="closeShmsDrawer('stockMovementDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -364,7 +450,6 @@
     </div>
 </div>
 
-{{-- Drawer 3: Reusable Physical Stock-Take --}}
 <div id="stockTakeDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
     <div onclick="closeShmsDrawer('stockTakeDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -394,7 +479,6 @@
     </div>
 </div>
 
-{{-- Drawer 4: Inter-Centre Transfer --}}
 @if(auth()->user()->roleEnum()->canManageBilling() && $items->where('current_stock', '>', 0)->isNotEmpty())
     <div id="transferStockDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
         <div onclick="closeShmsDrawer('transferStockDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>

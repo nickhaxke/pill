@@ -94,6 +94,14 @@ class InventoryAndKitchenController extends Controller
         $scopedCentreIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
         $category = $request->input('category', 'all');
+        $lowStockOnly = $request->boolean('low_stock');
+        $search = trim((string) $request->input('q', ''));
+        $sort = in_array($request->input('sort'), ['item_name', 'sku', 'current_stock'], true)
+            ? $request->input('sort')
+            : 'item_name';
+        $dir = in_array(strtolower($request->input('dir', 'asc')), ['asc', 'desc'], true)
+            ? strtolower($request->input('dir', 'asc'))
+            : 'asc';
 
         $role = $user->roleEnum();
         abort_unless($role->canAccessInventory(), 403);
@@ -110,9 +118,20 @@ class InventoryAndKitchenController extends Controller
             })
             ->whereIn('store_category', $allowedCategories)
             ->when($category !== 'all' && in_array($category, $allowedCategories, true), fn ($q) => $q->where('store_category', $category))
-            ->orderBy('store_category')
-            ->orderBy('item_name')
-            ->get();
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sq) use ($search) {
+                    $sq->where('item_name', 'like', "%{$search}%")
+                        ->orWhere('sku', 'like', "%{$search}%");
+                });
+            })
+            ->when($lowStockOnly, fn ($q) => $q->whereColumn('current_stock', '<=', 'reorder_level'))
+            ->when($sort === 'current_stock', fn ($q) => $q->orderBy('current_stock', $dir))
+            ->when($sort === 'sku', fn ($q) => $q->orderBy('sku', $dir))
+            ->when($sort === 'item_name', fn ($q) => $q->orderBy('item_name', $dir))
+            ->paginate(25)
+            ->withQueryString();
+
+        $lowCount = $items->filter(fn ($i) => $i->current_stock <= $i->reorder_level)->count();
 
         $expiringBatches = InventoryBatch::query()
             ->with('item.centre')
@@ -122,6 +141,14 @@ class InventoryAndKitchenController extends Controller
             ->whereDate('expiry_date', '<=', now()->addDays(60)->toDateString())
             ->orderBy('expiry_date')
             ->get();
+        $expiringCount = $expiringBatches->filter(function ($eb) use ($allowedCategories, $category) {
+            $itemCat = $eb->item?->store_category;
+            if (! $itemCat || ! in_array($itemCat, $allowedCategories, true)) {
+                return false;
+            }
+
+            return $category === 'all' || $itemCat === $category;
+        })->count();
 
         $recentMovements = InventoryMovement::query()
             ->with(['item', 'centre', 'recorder'])
@@ -153,8 +180,14 @@ class InventoryAndKitchenController extends Controller
             'items',
             'allowedCategories',
             'category',
+            'lowStockOnly',
+            'search',
+            'sort',
+            'dir',
+            'lowCount',
             'accessibleCentres',
             'expiringBatches',
+            'expiringCount',
             'recentMovements',
             'transfers',
             'stockTakes',
