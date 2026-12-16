@@ -28,6 +28,7 @@ class BillingController extends Controller
         abort_unless($user->roleEnum()->canManageBilling(), 403);
 
         $scopedCentreIds = $scope->activeScopeCentreIds($user);
+        $today = today();
 
         $clients = Client::query()
             ->with([
@@ -41,11 +42,31 @@ class BillingController extends Controller
                     ->orWhereHas('opdConsultations', fn ($o) => $o->whereIn('centre_id', $scopedCentreIds));
             })
             ->orderBy('full_name')
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
-        $clientSummaries = $clients->map(function (Client $c) {
+        $clientSummaries = $clients->getCollection()->map(function (Client $c) use ($today) {
             $adm = $c->activeAdmission ?? $c->latestAdmission;
-            $unpaid = (float) $c->invoices->sum(fn (ClientInvoice $inv) => $inv->balanceDue());
+            $invoices = $c->invoices->whereNotIn('status', ['voided', 'waived']);
+            $unpaidInvoices = $invoices->filter(fn ($inv) => $inv->balanceDue() > 0);
+            $unpaid = (float) $unpaidInvoices->sum(fn (ClientInvoice $inv) => $inv->balanceDue());
+            $overdue = (float) $unpaidInvoices->filter(fn ($inv) => $inv->due_date && $inv->due_date->isPast())->sum(fn (ClientInvoice $inv) => $inv->balanceDue());
+            $aging = ['current' => 0.0, '31_60' => 0.0, '60_plus' => 0.0];
+            foreach ($unpaidInvoices as $inv) {
+                if (! $inv->due_date) {
+                    $aging['current'] += $inv->balanceDue();
+
+                    continue;
+                }
+                $days = (int) $today->diffInDays($inv->due_date);
+                if ($days <= 30) {
+                    $aging['current'] += $inv->balanceDue();
+                } elseif ($days <= 60) {
+                    $aging['31_60'] += $inv->balanceDue();
+                } else {
+                    $aging['60_plus'] += $inv->balanceDue();
+                }
+            }
             $pocket = (float) ($c->pocketTransactions->first()?->balance_after ?? 0);
 
             return [
@@ -53,6 +74,8 @@ class BillingController extends Controller
                 'centre_name' => $adm?->centre?->name ?? 'OPD',
                 'centre_code' => $adm?->centre?->code ?? 'OPD',
                 'unpaid_balance' => $unpaid,
+                'overdue_balance' => $overdue,
+                'aging' => $aging,
                 'pocket_balance' => $pocket,
             ];
         })->sortByDesc('unpaid_balance')->values();

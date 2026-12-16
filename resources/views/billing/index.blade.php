@@ -6,6 +6,7 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $canApprove = auth()->user()->roleEnum()->canApproveBillingAdjustments();
+    $today = today();
 @endphp
 
 <div class="space-y-4">
@@ -18,16 +19,33 @@
             </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-            <form method="POST" action="{{ route('billing.generate-monthly') }}" class="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1">
-                @csrf
-                <input type="month" name="billing_period" value="{{ now()->format('Y-m') }}" required class="text-xs font-mono border-0 focus:ring-0 py-0.5 px-1">
-                <button type="submit" class="px-2.5 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
+        <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+            {{-- Generate Monthly with confirm (P0 data-integrity) --}}
+            <div class="inline-flex items-center gap-1.5">
+                <button type="button" class="px-2.5 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer" onclick="openGenerateMonthlyConfirm()">
                     {{ $sw ? 'Toa Bili za Mwezi' : 'Run Monthly' }}
                 </button>
-            </form>
+            </div>
         </div>
     </div>
+
+    {{-- Generate Monthly confirm dialog --}}
+    <x-confirm-dialog id="generateMonthlyConfirm"
+                      title="{{ $sw ? 'Toa Bili za Mwezi' : 'Generate Monthly Bills' }}"
+                      message="{{ $sw ? 'Hivi ni kuunda bili za wateja wote kwa mwezi huu. Huenda kuunda bili nyingi. Thibitisha.' : 'This will create monthly bills for all clients and may generate many invoices. Confirm.' }}"
+                      confirmLabel="{{ $sw ? 'Toa Bili' : 'Generate' }}"
+                      cancelLabel="{{ __('shms.cancel') }}">
+
+        <div class="mb-3">
+            <label class="block text-[11px] font-semibold text-slate-700 mb-1">{{ $sw ? 'Mwezi wa Bili' : 'Billing Month' }}</label>
+            <input type="month" name="billing_period" value="{{ now()->format('Y-m') }}"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-[12px] font-mono focus:ring-2 focus:ring-[#0D9488] outline-none">
+        </div>
+
+        <div class="text-[11px] text-slate-500">
+            {{ $sw ? 'Huu itakuanda bili za "Monthly Residential Care" kwa kila mteja anaokubali. Bili zisizolipwa zisizopimwa haitaendeshwa.' : 'This creates "Monthly Residential Care" invoices for every active client. Unpaid drafts are skipped.' }}
+        </div>
+    </x-confirm-dialog>
 
     @if(session('receipt_payment_id'))
         <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs">
@@ -49,19 +67,26 @@
                 </div>
                 <input type="text" id="billing-client-filter" placeholder="{{ $sw ? 'Tafuta mteja...' : 'Filter name or code...' }}"
                        class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
-                <div class="flex gap-1 text-[11px]">
-                    <button type="button" onclick="setBillingBalanceFilter('all', this)" class="bill-bal-btn flex-1 py-1 rounded bg-[#0F172A] text-white font-semibold cursor-pointer">{{ $sw ? 'Wote' : 'All' }}</button>
-                    <button type="button" onclick="setBillingBalanceFilter('due', this)" class="bill-bal-btn flex-1 py-1 rounded bg-white border border-slate-200 text-slate-600 font-semibold cursor-pointer">{{ $sw ? 'Madeni' : 'Arrears' }}</button>
-                    <button type="button" onclick="setBillingBalanceFilter('cleared', this)" class="bill-bal-btn flex-1 py-1 rounded bg-white border border-slate-200 text-slate-600 font-semibold cursor-pointer">{{ $sw ? 'Wamelipa' : 'Cleared' }}</button>
+
+                {{-- Small segment control (P1: filter tabs too big before) --}}
+                <div class="flex gap-0.5 text-[10px]">
+                    <button type="button" onclick="setBillingBalanceFilter('all', this)" class="bill-bal-btn flex-1 py-1.5 rounded-md bg-[#0F172A] text-white font-semibold cursor-pointer shrink-0">{{ $sw ? 'Wote' : 'All' }}</button>
+                    <button type="button" onclick="setBillingBalanceFilter('due', this)" class="bill-bal-btn flex-1 py-1.5 rounded-md border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer shrink-0">{{ $sw ? 'Madeni' : 'Arrears' }}</button>
+                    <button type="button" onclick="setBillingBalanceFilter('overdue', this)" class="bill-bal-btn flex-1 py-1.5 rounded-md border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer shrink-0">{{ $sw ? 'Zamani' : 'Overdue' }}</button>
+                    <button type="button" onclick="setBillingBalanceFilter('cleared', this)" class="bill-bal-btn flex-1 py-1.5 rounded-md border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer shrink-0">{{ $sw ? 'Wamelipa' : 'Cleared' }}</button>
                 </div>
             </div>
 
             <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
                 <table class="w-full text-xs text-left" id="billing-queue-table">
-                    <thead class="text-[10px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
+                    <thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
                         <tr>
-                            <th class="py-2 px-3">{{ $sw ? 'Mteja' : 'Client' }}</th>
-                            <th class="py-2 px-3 text-right">{{ $sw ? 'Deni' : 'Balance' }}</th>
+                            <th class="py-2 px-3 font-semibold text-slate-500 uppercase tracking-wider">{{ $sw ? 'Mteja' : 'Client' }}</th>
+                            <th class="py-2 px-3 text-right font-semibold text-slate-500 uppercase tracking-wider">{{ $sw ? 'Salio' : 'Balance' }}</th>
+                            <th class="py-2 px-3 text-right font-semibold text-slate-500 uppercase tracking-wider w-24">{{ $sw ? 'Zamani' : 'Overdue' }}</th>
+                            <th class="py-2 px-3 text-center font-semibold text-slate-500 uppercase tracking-wider w-20">{{ $sw ? '0-30' : '0-30' }}</th>
+                            <th class="py-2 px-3 text-center font-semibold text-slate-500 uppercase tracking-wider w-20">{{ $sw ? '31-60' : '31-60' }}</th>
+                            <th class="py-2 px-3 text-center font-semibold text-slate-500 uppercase tracking-wider w-20">{{ $sw ? '60+' : '60+' }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -69,9 +94,13 @@
                             @php
                                 $c = $row['client'];
                                 $isSelected = $selectedClient && $selectedClient->id === $c->id;
+                                $isOverdue = $row['overdue_balance'] > 0;
+                                $balClass = $row['unpaid_balance'] > 0 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold';
+                                $balLabel = $row['unpaid_balance'] <= 0 ? __('shms.clear') : __('shms.balance_due');
                             @endphp
                             <tr data-search="{{ strtolower($c->client_code . ' ' . $c->full_name . ' ' . $row['centre_name']) }}"
                                 data-bal="{{ $row['unpaid_balance'] > 0 ? 'due' : 'cleared' }}"
+                                data-overdue="{{ $isOverdue ? '1' : '0' }}"
                                 class="billing-queue-row cursor-pointer transition {{ $isSelected ? 'bg-teal-50/70' : 'hover:bg-slate-50' }}"
                                 onclick="window.location='{{ route('billing.index', ['client_id' => $c->id]) }}'">
                                 <td class="py-2.5 px-3">
@@ -83,16 +112,33 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap {{ $row['unpaid_balance'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}">
+                                <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap {{ $balClass }}">
                                     {{ number_format($row['unpaid_balance']) }}
+                                    <span class="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $row['unpaid_balance'] <= 0 ? 'border-emerald-200 text-emerald-700 bg-emerald-50' : ($isOverdue ? 'border-rose-200 text-rose-700 bg-rose-50' : 'border-amber-200 text-amber-700 bg-amber-50') }}">
+                                        {{ $isOverdue ? __('shms.overdue') : $balLabel }}
+                                    </span>
                                 </td>
+                                <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap {{ $isOverdue ? 'text-rose-700' : 'text-slate-500' }}">
+                                    {{ number_format($row['overdue_balance']) }}
+                                </td>
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-600 whitespace-nowrap">{{ number_format($row['aging']['current']) }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-600 whitespace-nowrap">{{ number_format($row['aging']['31_60']) }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-600 whitespace-nowrap">{{ number_format($row['aging']['60_plus']) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="2" class="py-6 px-3 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
-                        @endforelse
+                            <tr><td colspan="7" class="py-6 px-3 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
+                        @endforelse>
                     </tbody>
                 </table>
             </div>
+
+            {{-- Pagination (top) --}}
+            @if($clients->hasPages())
+                <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-[11px]">
+                    <span class="text-slate-500">{{ $sw ? 'Kuonyesha' : 'Showing' }} {{ $clients->first() }}-{{ $clients->last() }} {{ $sw ? 'ya' : 'of' }} {{ $clients->total() }}</span>
+                    {{ $clients->links() }}
+                </div>
+            @endif
         </div>
 
         {{-- Right Column: Selected Client Folio --}}
@@ -109,6 +155,10 @@
                     $totalPaid = (float) $selectedClient->invoices->where('status', '!=', 'voided')->sum('amount_paid');
                     $outstanding = $selectedClient->outstandingBalance();
                     $pocketBalance = $selectedClient->pocketMoneyBalance();
+                    $cautionAmount = $adm?->caution_money_amount ?? 0;
+                    $cautionStatus = $adm?->caution_money_status ?? 'held';
+                    $cautionTones = ['held' => 'border-amber-200 text-amber-700 bg-amber-50', 'refunded' => 'border-emerald-200 text-emerald-700 bg-emerald-50', 'forfeited' => 'border-rose-200 text-rose-700 bg-rose-50'];
+                    $cautionLabel = $sw ? ('Amana (' . ucfirst(str_replace('_', ' ', $cautionStatus)) . ')') : ('Caution (' . ucfirst(str_replace('_', ' ', $cautionStatus)) . ')');
                 @endphp
 
                 {{-- 4-Card Financial Strip + Action Buttons --}}
@@ -118,9 +168,9 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <a href="{{ route('clients.show', $selectedClient) }}" class="text-base font-bold text-slate-900 hover:text-[#0D9488]">{{ $selectedClient->full_name }}</a>
                                 <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">{{ $selectedClient->client_code }}</span>
-                                @if($adm && $adm->caution_money_amount > 0)
-                                    <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-mono font-semibold">
-                                        {{ $sw ? 'Amana' : 'Caution' }}: {{ number_format((float) $adm->caution_money_amount) }} ({{ strtoupper($adm->caution_money_status) }})
+                                @if($adm && $cautionAmount > 0)
+                                    <span class="px-2 py-0.5 rounded {{ $cautionTones[$cautionStatus] ?? 'border-slate-200 text-slate-600 bg-slate-50' }} text-[11px] font-mono font-semibold">
+                                        {{ $cautionLabel }}: TZS {{ number_format((float) $cautionAmount) }}
                                     </span>
                                 @endif
                             </div>
@@ -175,6 +225,16 @@
                     </div>
                     <div class="p-4 space-y-3">
                         @forelse($selectedClient->invoices as $inv)
+                            {{-- Group recurring line items (P1: no duplicate 6× lines) --}}
+                            @php
+                                $groupedItems = $inv->items->groupBy('description');
+                                $displayItems = [];
+                                foreach ($groupedItems as $desc => $items) {
+                                    $qty = $items->sum('quantity');
+                                    $total = $items->sum('line_total');
+                                    $displayItems[] = ['description' => $desc, 'quantity' => $qty, 'line_total' => $total];
+                                }
+                            @endphp
                             <div class="border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
                                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                                     <div>
@@ -182,9 +242,9 @@
                                         <span class="text-slate-500 ml-2">{{ ucfirst($inv->payer_type) }} &bull; {{ $inv->billing_period }}</span>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-3 font-mono">
-                                        <span>{{ $sw ? 'Jumla' : 'Net' }}: <strong>{{ number_format($inv->net_total) }}</strong></span>
-                                        <span class="text-emerald-700">{{ $sw ? 'Lipwa' : 'Paid' }}: <strong>{{ number_format($inv->amount_paid) }}</strong></span>
-                                        <span class="{{ $inv->balanceDue() > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ $sw ? 'Salio' : 'Bal' }}: <strong>{{ number_format($inv->balanceDue()) }}</strong></span>
+                                        <span>{{ $sw ? 'Jumla' : 'Net' }}: <strong class="text-slate-900">TZS {{ number_format($inv->net_total) }}</strong></span>
+                                        <span class="text-emerald-700">{{ $sw ? 'Lipwa' : 'Paid' }}: <strong>TZS {{ number_format($inv->amount_paid) }}</strong></span>
+                                        <span class="{{ $inv->balanceDue() > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ $sw ? 'Salio' : 'Bal' }}: <strong class="text-slate-900">TZS {{ number_format($inv->balanceDue()) }}</strong></span>
                                         @if($inv->balanceDue() > 0)
                                             <button type="button" onclick="openAdjustmentDrawer('{{ route('billing.adjustments.store', $inv) }}', '{{ $inv->invoice_no }}')"
                                                     class="font-sans px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
@@ -196,12 +256,19 @@
 
                                 <div class="overflow-x-auto">
                                     <table class="w-full text-xs text-left">
+                                        <thead class="bg-slate-50 border-b border-slate-100 uppercase text-[10px] text-slate-500 font-semibold">
+                                            <tr>
+                                                <th class="py-1.5 px-2">{{ $sw ? 'Maelezo' : 'Description' }}</th>
+                                                <th class="py-1.5 px-2 text-right">{{ $sw ? 'Idadi' : 'Qty' }}</th>
+                                                <th class="py-1.5 px-2 text-right">{{ $sw ? 'Thamani (TZS)' : 'Total (TZS)' }}</th>
+                                            </tr>
+                                        </thead>
                                         <tbody class="divide-y divide-slate-100">
-                                            @foreach($inv->items as $item)
+                                            @foreach($displayItems as $it)
                                                 <tr>
-                                                    <td class="py-1.5 px-2 font-medium text-slate-800">{{ $item->description }}</td>
-                                                    <td class="py-1.5 px-2 text-right font-mono text-slate-500">x{{ $item->quantity }}</td>
-                                                    <td class="py-1.5 px-2 text-right font-mono font-semibold">TZS {{ number_format($item->line_total) }}</td>
+                                                    <td class="py-1.5 px-2 font-medium text-slate-800">{{ $it['description'] }}</td>
+                                                    <td class="py-1.5 px-2 text-right font-mono text-slate-500">x{{ $it['quantity'] }}</td>
+                                                    <td class="py-1.5 px-2 text-right font-mono font-semibold">TZS {{ number_format($it['line_total']) }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -210,7 +277,7 @@
                             </div>
                         @empty
                             <p class="text-xs text-slate-400 text-center py-4">{{ $sw ? 'Hakuna ankara zilizotolewa bado.' : 'No invoices issued yet.' }}</p>
-                        @endforelse
+                        @endforelse>
                     </div>
                 </div>
 
@@ -223,45 +290,62 @@
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-50 border-b border-slate-100 uppercase text-[10px] text-slate-500 font-semibold sticky top-0 z-10">
+                                    <tr>
+                                        <th class="py-2 px-3">{{ $sw ? 'Tarehe' : 'Date' }}</th>
+                                        <th class="py-2 px-3">{{ $sw ? 'Maelezo' : 'Description' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi' : 'Amount' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Salio' : 'Balance' }}</th>
+                                    </tr>
+                                </thead>
                                 <tbody class="divide-y divide-slate-100">
                                     @forelse($selectedClient->pocketTransactions as $pt)
                                         <tr>
                                             <td class="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">{{ $pt->created_at?->format('d M') }}</td>
                                             <td class="px-3 py-2 font-medium text-slate-800">{{ $pt->description }}</td>
                                             <td class="px-3 py-2 text-right font-mono font-bold {{ $pt->txn_type === 'deposit' ? 'text-emerald-700' : 'text-amber-700' }}">
-                                                {{ $pt->txn_type === 'deposit' ? '+' : '-' }}{{ number_format((float) $pt->amount) }}
+                                                {{ $pt->txn_type === 'deposit' ? '+' : '-' }}TZS {{ number_format((float) $pt->amount) }}
                                             </td>
-                                            <td class="px-3 py-2 text-right font-mono text-slate-500">{{ number_format((float) $pt->balance_after) }}</td>
+                                            <td class="px-3 py-2 text-right font-mono text-slate-500">TZS {{ number_format((float) $pt->balance_after) }}</td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="4" class="px-4 py-5 text-center text-slate-400">{{ $sw ? 'Hakuna miamala ya akiba.' : 'No pocket money entries yet.' }}</td></tr>
-                                    @endforelse
+                                        <tr><td colspan="4" class="py-5 text-center text-slate-400">{{ $sw ? 'Hakuna miamala ya akiba.' : 'No pocket money entries yet.' }}</td></tr>
+                                    @endforelse>
                                 </tbody>
                             </table>
                         </div>
                     </div>
 
                     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-                        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-800">{{ $sw ? 'Risiti za Malipo' : 'Payment Receipts' }}</div>
+                        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-800 sticky top-0 z-10">{{ $sw ? 'Risiti za Malipo' : 'Payment Receipts' }}</div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-50 border-b border-slate-100 uppercase text-[10px] text-slate-500 font-semibold sticky top-0 z-20">
+                                    <tr>
+                                        <th class="py-2 px-3">{{ $sw ? 'Namba ya Risiti' : 'Receipt No' }}</th>
+                                        <th class="py-2 px-3">{{ $sw ? 'Mlipaji' : 'Payer' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi' : 'Amount' }}</th>
+                                        <th class="py-2 px-3 text-right"></th>
+                                    </tr>
+                                </thead>
                                 <tbody class="divide-y divide-slate-100">
                                     @forelse($selectedClient->payments as $pay)
                                         <tr>
                                             <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">{{ $pay->receipt_no }}</td>
                                             <td class="px-3 py-2 text-slate-600">{{ $pay->payer_name }} ({{ strtoupper($pay->payment_method) }})</td>
-                                            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">{{ number_format((float) $pay->amount) }}</td>
+                                            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">TZS {{ number_format((float) $pay->amount) }}</td>
                                             <td class="px-3 py-2 text-right"><a href="{{ route('billing.receipt', $pay) }}" class="text-[#0D9488] font-semibold hover:underline">{{ $sw ? 'Chapa' : 'Print' }}</a></td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="4" class="px-4 py-5 text-center text-slate-400">{{ $sw ? 'Hakuna risiti bado.' : 'No receipts yet.' }}</td></tr>
-                                    @endforelse
+                                        <tr><td colspan="4" class="py-5 text-center text-slate-400">{{ $sw ? 'Hakuna risiti bado.' : 'No receipts yet.' }}</td></tr>
+                                    @endforelse>
                                 </tbody>
                             </table>
                         </div>
                     </div>
                 </div>
 
+                {{-- DRAWERS (unchanged behavior, retained) --}}
                 {{-- DRAWER 1: RECEIVE PAYMENT --}}
                 <div id="receivePaymentDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
                     <div onclick="closeShmsDrawer('receivePaymentDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
@@ -496,17 +580,18 @@ function applyBillingQueueFilter() {
     document.querySelectorAll('.billing-queue-row').forEach(tr => {
         const hay = tr.dataset.search || '';
         const bal = tr.dataset.bal || 'cleared';
+        const overdue = tr.dataset.overdue === '1';
         const matchText = !q || hay.includes(q);
-        const matchBal = billingBalMode === 'all' || bal === billingBalMode;
+        const matchBal = billingBalMode === 'all' || (billingBalMode === 'due' && bal === 'due') || (billingBalMode === 'cleared' && bal === 'cleared') || (billingBalMode === 'overdue' && overdue);
         tr.classList.toggle('hidden', !(matchText && matchBal));
     });
 }
 function setBillingBalanceFilter(mode, btn) {
     billingBalMode = mode;
     document.querySelectorAll('.bill-bal-btn').forEach(b => {
-        b.className = 'bill-bal-btn flex-1 py-1 rounded bg-white border border-slate-200 text-slate-600 font-semibold cursor-pointer';
+        b.className = 'bill-bal-btn flex-1 py-1.5 rounded-md border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer shrink-0';
     });
-    btn.className = 'bill-bal-btn flex-1 py-1 rounded bg-[#0F172A] text-white font-semibold cursor-pointer';
+    btn.className = 'bill-bal-btn flex-1 py-1.5 rounded-md bg-[#0F172A] text-white font-semibold cursor-pointer shrink-0';
     applyBillingQueueFilter();
 }
 (function () {
@@ -530,5 +615,23 @@ function openAdjustmentDrawer(actionUrl, invoiceNo) {
     if (lbl) lbl.textContent = invoiceNo;
     openShmsDrawer('requestAdjustmentDrawer');
 }
+
+// Generate Monthly confirm
+function openGenerateMonthlyConfirm() {
+    document.getElementById('generateMonthlyConfirm')?.classList.remove('hidden');
+}
+document.getElementById('generateMonthlyConfirm')?.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-shms-action]');
+    if (!btn) return;
+    if (btn.dataset.shmsAction === 'confirm') {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ route('billing.generate-monthly') }}';
+        form.innerHTML = '<input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="billing_period" value="{{ now()->format('Y-m') }}">';
+        document.body.appendChild(form);
+        form.submit();
+    }
+    closeShmsConfirm('generateMonthlyConfirm');
+});
 </script>
 @endsection
