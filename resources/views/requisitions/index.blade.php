@@ -66,7 +66,15 @@
     {{-- Requisitions Pipeline Table --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left">
+            <table class="w-full min-w-[880px] text-xs text-left table-fixed">
+                <colgroup>
+                    <col class="w-[19%]">
+                    <col class="w-[27%]">
+                    <col class="w-[9%]">
+                    <col class="w-[11%]">
+                    <col class="w-[10%]">
+                    <col class="w-[24%]">
+                </colgroup>
                 <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-200">
                     <tr>
                         <th class="py-2.5 px-3">{{ $sw ? 'Namba & Kituo' : 'Req # & Centre' }}</th>
@@ -90,23 +98,21 @@
                             };
                         @endphp
                         <tr data-bucket="{{ $bucket }}" class="req-row hover:bg-slate-50/70 {{ $isOverdue ? 'bg-rose-50/30' : '' }}">
-                            <td class="py-2.5 px-3 whitespace-nowrap">
-                                <div class="font-mono font-bold text-slate-900">{{ $req->req_no }}</div>
-                                <div class="text-[11px] text-slate-500">{{ $req->centre?->name }} &bull; {{ str_replace('_', ' ', $req->category) }}</div>
+                            <td class="py-2.5 px-3 align-top">
+                                <div class="font-mono font-bold text-slate-900 truncate">{{ $req->req_no }}</div>
+                                <div class="text-[11px] text-slate-500 truncate" title="{{ $req->centre?->name }} &bull; {{ str_replace('_', ' ', $req->category) }}">{{ $req->centre?->name }} &bull; {{ str_replace('_', ' ', $req->category) }}</div>
                             </td>
-                            <td class="py-2.5 px-3">
-                                <div class="font-semibold text-slate-900">{{ $req->title }}</div>
-                                <div class="text-[11px] text-slate-500">
-                                    {{ $req->requester?->name }}
-                                    @if($req->items->isNotEmpty())
-                                        &bull; {{ $req->items->pluck('item_name')->implode(', ') }}
-                                    @endif
-                                </div>
+                            <td class="py-2.5 px-3 align-top">
+                                <div class="font-semibold text-slate-900 truncate" title="{{ $req->title }}">{{ $req->title }}</div>
+                                @php
+                                    $reqSub = trim(($req->requester?->name ?? '').($req->items->isNotEmpty() ? ' • '.$req->items->pluck('item_name')->implode(', ') : ''));
+                                @endphp
+                                <div class="text-[11px] text-slate-500 truncate" title="{{ $reqSub }}">{{ $reqSub }}</div>
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
+                            <td class="py-2.5 px-3 align-top text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
                                 {{ number_format($req->estimated_total) }}
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                            <td class="py-2.5 px-3 align-top text-right font-mono whitespace-nowrap">
                                 @if($req->approved_total)
                                     <div class="font-bold text-[#0F766E]">{{ number_format($req->approved_total) }}</div>
                                 @else
@@ -118,8 +124,8 @@
                                     </div>
                                 @endif
                             </td>
-                            <td class="py-2.5 px-3 whitespace-nowrap">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ match($req->status) {
+                            <td class="py-2.5 px-3 align-top">
+                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase leading-tight {{ match($req->status) {
                                     'closed' => 'bg-emerald-100 text-emerald-800',
                                     'retired_pending_verify' => 'bg-teal-100 text-[#0F766E]',
                                     'disbursed' => $isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800',
@@ -129,7 +135,8 @@
                                     {{ $isOverdue ? ($sw ? 'IMECHELEWA >72H' : 'OVERDUE >72H') : strtoupper(str_replace('_', ' ', $req->status)) }}
                                 </span>
                             </td>
-                            <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                            <td class="py-2.5 px-3 align-top text-right">
+                                <div class="flex flex-wrap items-center justify-end gap-1">
                                 @if($req->status === 'submitted' && $role->canEndorseRequisition())
                                     <form method="POST" action="{{ route('requisitions.endorse', $req) }}" class="inline">
                                         @csrf
@@ -168,6 +175,7 @@
                                 <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
                                     {{ $sw ? 'Tazama' : 'Details' }}
                                 </button>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -190,9 +198,9 @@
     <div id="viewReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
         <div onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-                <h2 class="text-sm font-bold text-slate-900">{{ $req->req_no }} &mdash; {{ $req->title }}</h2>
-                <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+                <h2 class="text-sm font-bold text-slate-900 truncate">{{ $req->req_no }} &mdash; {{ $req->title }}</h2>
+                <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="w-7 h-7 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 text-sm font-semibold cursor-pointer" aria-label="Close">&#10005;</button>
             </div>
             <div class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
                 <div class="space-y-1">
@@ -213,8 +221,8 @@
                 @endif
                 @if($ret)
                     <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1">
-                        <div class="font-bold text-emerald-900">{{ $sw ? 'Marejesho' : 'Retirement' }}: {{ number_format($ret->actual_spent) }} TZS</div>
-                        @if($ret->change_returned > 0)<div>{{ $sw ? 'Chenji iliyorejeshwa' : 'Change Returned' }}: {{ number_format($ret->change_returned) }} TZS</div>@endif
+                        <div class="font-bold text-emerald-900">{{ $sw ? 'Marejesho' : 'Retirement' }}: TZS {{ number_format($ret->actual_spent) }}</div>
+                        @if($ret->change_returned > 0)<div>{{ $sw ? 'Chenji iliyorejeshwa' : 'Change Returned' }}: TZS {{ number_format($ret->change_returned) }}</div>@endif
                         @if($ret->notes)<div class="text-emerald-800">{{ $ret->notes }}</div>@endif
                         <div class="flex flex-wrap gap-2 pt-1">
                             @foreach((array) $ret->receipt_photo_paths as $rp)

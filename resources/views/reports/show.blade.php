@@ -208,7 +208,7 @@
                                 </td>
                                 <td class="py-2 px-3 text-right">{{ number_format($inv->net_total) }}</td>
                                 <td class="py-2 px-3 text-right text-emerald-700">{{ number_format($inv->amount_paid) }}</td>
-                                <td class="py-2 px-3 text-right font-bold text-red-700">{{ number_format($inv->balanceDue()) }} TZS</td>
+                                <td class="py-2 px-3 text-right font-bold text-red-700">TZS {{ number_format($inv->balanceDue()) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="py-6 text-center text-slate-400 font-sans">No unpaid or matching invoices found.</td></tr>
@@ -242,7 +242,7 @@
                             <tr>
                                 <td class="py-2 px-3">{{ $adj->client?->full_name }} ({{ $adj->invoice?->invoice_no }})</td>
                                 <td class="py-2 px-3 uppercase font-bold">{{ $adj->adjustment_type }}</td>
-                                <td class="py-2 px-3 text-right font-mono">{{ number_format($adj->amount) }} TZS</td>
+                                <td class="py-2 px-3 text-right font-mono">TZS {{ number_format($adj->amount) }}</td>
                                 <td class="py-2 px-3">{{ $adj->reason }}</td>
                                 <td class="py-2 px-3 uppercase font-bold">{{ $adj->status }}</td>
                             </tr>
@@ -325,7 +325,7 @@
                                 <td class="py-2 px-3 font-sans">{{ $r->title }} ({{ $r->centre?->name }})</td>
                                 <td class="py-2 px-3 uppercase">{{ $r->status }}</td>
                                 <td class="py-2 px-3 text-right">{{ number_format($r->disbursement?->disbursed_amount ?? 0) }}</td>
-                                <td class="py-2 px-3 text-right font-bold">{{ number_format($r->disbursement?->retirement?->actual_spent ?? 0) }} TZS</td>
+                                <td class="py-2 px-3 text-right font-bold">TZS {{ number_format($r->disbursement?->retirement?->actual_spent ?? 0) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -339,11 +339,11 @@
                         </div>
                         <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
                             <div class="text-xs text-emerald-800 font-semibold uppercase">Total Collected Revenue</div>
-                            <div class="text-2xl font-extrabold font-mono text-emerald-800">{{ number_format($payload['revenue']) }} TZS</div>
+                            <div class="text-2xl font-extrabold font-mono text-emerald-800">TZS {{ number_format($payload['revenue']) }}</div>
                         </div>
                         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
                             <div class="text-xs text-amber-800 font-semibold uppercase">Approved Ops Expenses</div>
-                            <div class="text-2xl font-extrabold font-mono text-amber-900">{{ number_format($payload['expenses']) }} TZS</div>
+                            <div class="text-2xl font-extrabold font-mono text-amber-900">TZS {{ number_format($payload['expenses']) }}</div>
                         </div>
                     </div>
                     <table class="w-full text-left border border-slate-200">

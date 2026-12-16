@@ -62,7 +62,7 @@
                                 <div class="font-mono text-[11px] text-slate-500">{{ $adj->invoice?->invoice_no }} &bull; {{ $adj->invoice?->centre?->name }}</div>
                             </td>
                             <td class="py-2.5 px-3 uppercase font-semibold text-amber-800">{{ str_replace('_', ' ', $adj->adjustment_type) }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">{{ number_format($adj->amount) }} TZS</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">TZS {{ number_format($adj->amount) }}</td>
                             <td class="py-2.5 px-3 text-slate-600">
                                 <div>{{ $adj->reason }}</div>
                                 <div class="text-[11px] text-slate-400">{{ $adj->requester?->name }}</div>
@@ -174,7 +174,7 @@
                             <td class="py-2.5 px-3 font-semibold text-slate-800">{{ $t->name }}</td>
                             <td class="py-2.5 px-3 uppercase text-slate-500">{{ str_replace('_', ' ', $t->category) }}</td>
                             <td class="py-2.5 px-3 uppercase text-slate-600">{{ $t->tier_scope }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-[#0F766E]">{{ number_format($t->default_price) }} {{ $t->currency }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold text-[#0F766E]">{{ $t->currency }} {{ number_format($t->default_price) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -222,7 +222,7 @@
                     <div class="flex justify-between"><span>{{ $sw ? 'Simu/Benki' : 'Mobile/Bank' }}:</span><strong>{{ number_format($myOpenShift->mobile_collected + $myOpenShift->bank_collected) }}</strong></div>
                     <div class="flex justify-between text-[#0F766E] font-bold pt-1 border-t border-slate-200">
                         <span>{{ $sw ? 'Jumla Inayotarajiwa' : 'Expected Cash' }}:</span>
-                        <span>{{ number_format((float)$myOpenShift->opening_cash + (float)$myOpenShift->cash_collected) }} TZS</span>
+                        <span>TZS {{ number_format((float)$myOpenShift->opening_cash + (float)$myOpenShift->cash_collected) }}</span>
                     </div>
                 </div>
                 <div>

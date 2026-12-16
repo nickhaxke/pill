@@ -40,7 +40,7 @@
         {{-- Left Column: OPD + Resident Queues --}}
         <div class="lg:col-span-4 xl:col-span-3 space-y-3">
             {{-- OPD Queue --}}
-            <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <div class="relative bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
                     <span class="font-bold text-slate-900">{{ $sw ? 'Foleni ya OPD' : 'OPD Queue' }}</span>
                     <span class="font-mono text-[11px] font-bold text-amber-700">{{ $pendingOpdCount }} {{ $sw ? 'bado' : 'pending' }}</span>
@@ -64,10 +64,11 @@
                         <div class="p-4 text-center text-xs text-slate-400">{{ $sw ? 'Hakuna wateja wa OPD' : 'No pushed OPD visits' }}</div>
                     @endforelse
                 </div>
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/70 to-transparent rounded-b-xl"></div>
             </div>
 
             {{-- Active Residents Queue --}}
-            <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <div class="relative bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div class="p-2.5 bg-slate-50 border-b border-slate-200 space-y-1.5 text-xs">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-slate-900">{{ $sw ? 'Waliolazwa' : 'Active Residents' }}</span>
@@ -92,6 +93,7 @@
                         <div class="p-4 text-center text-xs text-slate-400">{{ $sw ? 'Hakuna waliolazwa' : 'No active residents' }}</div>
                     @endforelse
                 </div>
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/70 to-transparent rounded-b-xl"></div>
             </div>
         </div>
 
@@ -517,7 +519,7 @@
                         <select name="post_charge_tariff_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
                             <option value="">-- {{ $sw ? 'Hakuna Gharama' : 'No Extra Charge' }} --</option>
                             @foreach($chargeableTariffs as $t)
-                                <option value="{{ $t->id }}">{{ $t->name }} ({{ number_format($t->default_price) }} TZS)</option>
+                                <option value="{{ $t->id }}">{{ $t->name }} (TZS {{ number_format($t->default_price) }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -578,7 +580,7 @@
                         <select name="post_charge_tariff_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
                             <option value="">-- {{ $sw ? 'Hakuna Gharama' : 'No Extra Charge' }} --</option>
                             @foreach($chargeableTariffs as $t)
-                                <option value="{{ $t->id }}">{{ $t->name }} ({{ number_format($t->default_price) }} TZS)</option>
+                                <option value="{{ $t->id }}">{{ $t->name }} (TZS {{ number_format($t->default_price) }})</option>
                             @endforeach
                         </select>
                     </div>

@@ -26,9 +26,6 @@
                     {{ $sw ? 'Toa Bili za Mwezi' : 'Run Monthly' }}
                 </button>
             </form>
-            <a href="{{ route('billing.tariffs') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">
-                {{ __('shms.nav_tariffs') }}
-            </a>
         </div>
     </div>
 
@@ -80,7 +77,7 @@
                                 <td class="py-2.5 px-3">
                                     <div class="font-bold text-slate-900 {{ $isSelected ? 'text-[#0F766E]' : '' }}">{{ $c->full_name }}</div>
                                     <div class="font-mono text-[10px] text-slate-400">
-                                        {{ $c->client_code }} &bull; {{ $row['centre_name'] }}
+                                        {{ $c->client_code }} &bull; <span title="{{ $row['centre_name'] }}">{{ $row['centre_code'] }}</span>
                                         @if($row['pocket_balance'] > 0)
                                             &bull; <span class="text-[#0F766E]">PM {{ number_format($row['pocket_balance']) }}</span>
                                         @endif
@@ -204,7 +201,7 @@
                                                 <tr>
                                                     <td class="py-1.5 px-2 font-medium text-slate-800">{{ $item->description }}</td>
                                                     <td class="py-1.5 px-2 text-right font-mono text-slate-500">x{{ $item->quantity }}</td>
-                                                    <td class="py-1.5 px-2 text-right font-mono font-semibold">{{ number_format($item->line_total) }} TZS</td>
+                                                    <td class="py-1.5 px-2 text-right font-mono font-semibold">TZS {{ number_format($item->line_total) }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -280,7 +277,7 @@
                                 <select name="invoice_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
                                     <option value="">{{ $sw ? 'Punguza deni la zamani zaidi' : 'Auto-Allocate Oldest Unpaid' }}</option>
                                     @foreach($selectedClient->invoices->where('status', '!=', 'voided') as $inv)
-                                        <option value="{{ $inv->id }}">{{ $inv->invoice_no }} (Bal: {{ number_format($inv->balanceDue()) }} TZS)</option>
+                                        <option value="{{ $inv->id }}">{{ $inv->invoice_no }} (Bal: TZS {{ number_format($inv->balanceDue()) }})</option>
                                     @endforeach
                                 </select>
                             </div>

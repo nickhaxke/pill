@@ -15,17 +15,21 @@
             ['label' => __('shms.nav_handover'), 'url' => route('operations.handover'), 'active' => request()->routeIs('operations.handover*')],
         ];
     } elseif (request()->routeIs('clinical.*')) {
-        if ($role->canAccessDoctorWorkspace()) {
-            $subItems[] = ['label' => __('shms.nav_doctor'), 'url' => route('clinical.doctor'), 'active' => request()->routeIs('clinical.doctor*')];
-        }
-        if ($role->canAccessNurseWorkspace()) {
-            $subItems[] = ['label' => __('shms.nav_nurse'), 'url' => route('clinical.nurse'), 'active' => request()->routeIs('clinical.nurse*')];
-        }
-        if ($role->canAccessPsychologistWorkspace()) {
-            $psychLabel = ($role === \App\Enums\UserRole::Counsellor || $role === \App\Enums\UserRole::ProgramManager)
-                ? __('shms.nav_counsellor')
-                : __('shms.nav_psychologist');
-            $subItems[] = ['label' => $psychLabel, 'url' => route('clinical.psychologist'), 'active' => request()->routeIs('clinical.psychologist*')];
+        // Clinical-specialist roles already have each workspace in their sidebar; only consolidated
+        // roles (e.g. Top Director) need the sub-tab strip to switch between clinical workspaces.
+        if (! $role->isClinical()) {
+            if ($role->canAccessDoctorWorkspace()) {
+                $subItems[] = ['label' => __('shms.nav_doctor'), 'url' => route('clinical.doctor'), 'active' => request()->routeIs('clinical.doctor*')];
+            }
+            if ($role->canAccessNurseWorkspace()) {
+                $subItems[] = ['label' => __('shms.nav_nurse'), 'url' => route('clinical.nurse'), 'active' => request()->routeIs('clinical.nurse*')];
+            }
+            if ($role->canAccessPsychologistWorkspace()) {
+                $psychLabel = ($role === \App\Enums\UserRole::Counsellor || $role === \App\Enums\UserRole::ProgramManager)
+                    ? __('shms.nav_counsellor')
+                    : __('shms.nav_psychologist');
+                $subItems[] = ['label' => $psychLabel, 'url' => route('clinical.psychologist'), 'active' => request()->routeIs('clinical.psychologist*')];
+            }
         }
     } elseif ((request()->routeIs('billing.*') || (request()->routeIs('requisitions.*') && $role->canManageBilling())) && $role->canManageBilling()) {
         $subItems = [

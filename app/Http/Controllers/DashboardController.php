@@ -154,8 +154,14 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        $primaryFocusCentreId = $scope->activeFormCentreId($user);
-        $focusRow = $complianceRows->firstWhere('centre.id', $primaryFocusCentreId) ?? $complianceRows->first();
+        // Quick-action strip is meaningful for single-centre staff (or when a global user has
+        // explicitly picked a centre). For "All Centres" HQ views the compliance matrix covers all.
+        $selectedCentre = session('active_centre_id');
+        $focusRow = null;
+        if (! $user->isGlobalRole() || is_numeric($selectedCentre)) {
+            $primaryFocusCentreId = $scope->activeFormCentreId($user);
+            $focusRow = $complianceRows->firstWhere('centre.id', $primaryFocusCentreId) ?? $complianceRows->first();
+        }
 
         return view('dashboard.index', compact(
             'user',

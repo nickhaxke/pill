@@ -7,68 +7,19 @@
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl sm:text-2xl font-extrabold text-[#0B1F3A]">{{ __('shms.nav_maintenance') }}</h1>
-        <a href="{{ route('requisitions.index') }}" class="px-3.5 py-2 rounded-lg bg-[#0D9488] text-white text-xs font-semibold hover:bg-[#0F766E]">
-            {{ $sw ? 'Maombi ya Fedha & Marejesho' : 'Requisitions & Marejesho' }} &rarr;
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('requisitions.index') }}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
+                {{ $sw ? 'Maombi ya Fedha & Marejesho' : 'Requisitions & Marejesho' }} &rarr;
+            </a>
+            <button type="button" onclick="openShmsDrawer('newTicketDrawer')" class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
+                + {{ $sw ? 'Ripoti Uharibifu' : 'Report Damage' }}
+            </button>
+        </div>
     </div>
 
-    <div class="grid lg:grid-cols-3 gap-5">
-        {{-- Create Maintenance Ticket Form --}}
-        <form method="POST" action="{{ route('maintenance.tickets.store') }}" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
-            @csrf
-            <h2 class="font-bold text-[#0B1F3A] text-sm uppercase border-b border-slate-100 pb-2">
-                {{ $sw ? 'Ripoti Kitu Kilichoharibika (Tiketi Mpya)' : 'Log Facility Damage / Maintenance Ticket' }}
-            </h2>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('shms.centre') }} *</label>
-                <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-                    @foreach($accessibleCentres as $c)
-                        <option value="{{ $c->id }}">{{ $c->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kifaa / Mali ya Kituo (Hiari)' : 'Facility Asset (Optional)' }}</label>
-                <select name="asset_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-                    <option value="">{{ $sw ? '-- Mali Nyingine / Jengo --' : '-- General Building / Unlisted --' }}</option>
-                    @foreach($assets as $asset)
-                        <option value="{{ $asset->id }}">[{{ $asset->asset_code }}] {{ $asset->name }} ({{ $asset->centre?->name }})</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kichwa cha Tatizo *' : 'Issue Title *' }}</label>
-                <input type="text" name="title" required placeholder="{{ $sw ? 'Mf. Bawaba ya Geti Kuu Imevunjika' : 'e.g. Main Gate Hinge Broken' }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Maelezo Kamili *' : 'Detailed Description *' }}</label>
-                <textarea name="description" rows="2" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Uharaka *' : 'Urgency *' }}</label>
-                    <select name="urgency" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-                        <option value="low">Low</option>
-                        <option value="medium" selected>Medium</option>
-                        <option value="critical">CRITICAL (Security/Safety)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kadirio la Gharama (TZS)' : 'Est. Cost (Auto-Req)' }}</label>
-                    <input type="number" name="estimated_cost" min="0" step="1000" placeholder="85000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
-                </div>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Picha ya Kabla ya Matengenezo (Before Photo)' : 'Before-Repair Photo (Proof of Damage)' }}</label>
-                <input type="file" name="before_photo" accept=".jpg,.jpeg,.png" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold">
-            </div>
-            <button type="submit" class="w-full py-2.5 rounded-lg bg-[#0B1F3A] hover:bg-[#132D52] text-white text-sm font-semibold cursor-pointer">
-                {{ $sw ? 'Tuma Ripoti ya Uharibifu' : 'Submit Maintenance Ticket' }}
-            </button>
-        </form>
-
+    <div class="space-y-5">
         {{-- Maintenance Tickets List --}}
-        <div class="lg:col-span-2 space-y-4">
+        <div class="space-y-4">
             <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
                 <h2 class="font-bold text-[#0B1F3A] text-sm uppercase tracking-wide border-b border-slate-100 pb-2">
                     {{ $sw ? 'Tiketi za Matengenezo (Picha za Kabla & Baada)' : 'Maintenance Tickets & Evidence Trail' }}
@@ -165,6 +116,66 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+{{-- Slide-Over Drawer: Log Facility Damage / New Maintenance Ticket --}}
+<div id="newTicketDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    <div onclick="closeShmsDrawer('newTicketDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-[#0B1F3A]">{{ $sw ? 'Ripoti Kitu Kilichoharibika (Tiketi Mpya)' : 'Log Facility Damage / Maintenance Ticket' }}</h2>
+            <button type="button" onclick="closeShmsDrawer('newTicketDrawer')" class="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 text-sm font-semibold cursor-pointer" aria-label="Close">&#10005;</button>
+        </div>
+        <form method="POST" action="{{ route('maintenance.tickets.store') }}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+            @csrf
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('shms.centre') }} *</label>
+                <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                    @foreach($accessibleCentres as $c)
+                        <option value="{{ $c->id }}">{{ $c->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kifaa / Mali ya Kituo (Hiari)' : 'Facility Asset (Optional)' }}</label>
+                <select name="asset_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="">{{ $sw ? '-- Mali Nyingine / Jengo --' : '-- General Building / Unlisted --' }}</option>
+                    @foreach($assets as $asset)
+                        <option value="{{ $asset->id }}">[{{ $asset->asset_code }}] {{ $asset->name }} ({{ $asset->centre?->name }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kichwa cha Tatizo *' : 'Issue Title *' }}</label>
+                <input type="text" name="title" required placeholder="{{ $sw ? 'Mf. Bawaba ya Geti Kuu Imevunjika' : 'e.g. Main Gate Hinge Broken' }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Maelezo Kamili *' : 'Detailed Description *' }}</label>
+                <textarea name="description" rows="3" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Uharaka *' : 'Urgency *' }}</label>
+                    <select name="urgency" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="low">Low</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="critical">CRITICAL (Security/Safety)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Kadirio la Gharama (TZS)' : 'Est. Cost (Auto-Req)' }}</label>
+                    <input type="number" name="estimated_cost" min="0" step="1000" placeholder="85000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">{{ $sw ? 'Picha ya Kabla ya Matengenezo (Before Photo)' : 'Before-Repair Photo (Proof of Damage)' }}</label>
+                <input type="file" name="before_photo" accept=".jpg,.jpeg,.png" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold">
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-[#0B1F3A] hover:bg-[#132D52] text-white text-sm font-semibold cursor-pointer">
+                {{ $sw ? 'Tuma Ripoti ya Uharibifu' : 'Submit Maintenance Ticket' }}
+            </button>
+        </form>
     </div>
 </div>
 @endsection

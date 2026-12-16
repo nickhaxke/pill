@@ -75,41 +75,42 @@
                             </td>
                             <td class="px-4 py-2.5">
                                 @if($canEdit)
-                                    <form method="POST" action="{{ route('admin.users.centres', $s) }}" class="flex flex-wrap items-center gap-1.5">
+                                    <form id="staffCentresForm-{{ $s->id }}" method="POST" action="{{ route('admin.users.centres', $s) }}" class="flex flex-wrap items-center gap-1">
                                         @csrf
                                         @if($s->isGlobalRole())
-                                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{{ __('shms.all_centres') }}</span>
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium whitespace-nowrap">{{ __('shms.all_centres') }}</span>
                                         @else
                                             @foreach($centres as $c)
-                                                <label class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded cursor-pointer">
-                                                    <input type="checkbox" name="centre_ids[]" value="{{ $c->id }}" @checked($s->centres->contains('id', $c->id))>
-                                                    <span class="font-mono text-[11px]">{{ $c->code }}</span>
+                                                <label class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 px-1.5 py-1 rounded cursor-pointer hover:border-teal-300 whitespace-nowrap">
+                                                    <input type="checkbox" name="centre_ids[]" value="{{ $c->id }}" class="w-3.5 h-3.5 rounded border-slate-300 accent-[#0D9488]" @checked($s->centres->contains('id', $c->id))>
+                                                    <span class="font-mono text-[10.5px] leading-none">{{ $c->code }}</span>
                                                 </label>
                                             @endforeach
                                         @endif
 
                                         @if($s->id !== auth()->id())
                                             <input type="hidden" name="is_active" value="0">
-                                            <label class="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-emerald-800 font-semibold cursor-pointer">
-                                                <input type="checkbox" name="is_active" value="1" @checked($s->is_active)>
+                                            <label class="inline-flex items-center gap-1 px-1.5 py-1 rounded text-slate-700 font-medium cursor-pointer whitespace-nowrap">
+                                                <input type="checkbox" name="is_active" value="1" class="w-3.5 h-3.5 rounded border-slate-300 accent-[#0D9488]" @checked($s->is_active)>
                                                 <span>{{ $sw ? 'Hai' : 'Active' }}</span>
                                             </label>
                                         @endif
-
-                                        <button type="submit" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
-                                            {{ $sw ? 'Hifadhi' : 'Save' }}
-                                        </button>
                                     </form>
                                 @else
                                     {{ $s->isGlobalRole() ? __('shms.all_centres') : $s->centres->pluck('code')->implode(', ') }}
                                 @endif
                             </td>
                             @if($canEdit)
-                                <td class="px-4 py-2.5 text-right">
-                                    <button type="button" onclick="openShmsDrawer('editStaffDrawer-{{ $s->id }}')"
-                                            class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer">
-                                        {{ $sw ? 'Hariri' : 'Edit' }}
-                                    </button>
+                                <td class="px-4 py-2.5">
+                                    <div class="flex items-center justify-end gap-1">
+                                        <button type="submit" form="staffCentresForm-{{ $s->id }}" class="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer whitespace-nowrap">
+                                            {{ $sw ? 'Hifadhi' : 'Save' }}
+                                        </button>
+                                        <button type="button" onclick="openShmsDrawer('editStaffDrawer-{{ $s->id }}')"
+                                                class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer whitespace-nowrap">
+                                            {{ $sw ? 'Hariri' : 'Edit' }}
+                                        </button>
+                                    </div>
                                 </td>
                             @endif
                         </tr>
@@ -125,9 +126,9 @@
     <div id="addStaffDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
         <div onclick="closeShmsDrawer('addStaffDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
                 <h2 class="text-sm font-bold text-slate-900">{{ __('shms.add_staff') }}</h2>
-                <button type="button" onclick="closeShmsDrawer('addStaffDrawer')" class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer">&#10005;</button>
+                <button type="button" onclick="closeShmsDrawer('addStaffDrawer')" class="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 text-sm font-semibold cursor-pointer" aria-label="Close">&#10005;</button>
             </div>
             <form method="POST" action="{{ route('admin.users.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                 @csrf
@@ -188,9 +189,9 @@
         <div id="editStaffDrawer-{{ $s->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
             <div onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
             <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-                <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ $s->name }}</h2>
-                    <button type="button" onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer">&#10005;</button>
+                    <button type="button" onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 text-sm font-semibold cursor-pointer" aria-label="Close">&#10005;</button>
                 </div>
                 <form method="POST" action="{{ route('admin.users.update', $s) }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                     @csrf

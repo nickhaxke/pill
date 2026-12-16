@@ -44,7 +44,7 @@
 
             <div class="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
                 <div class="text-xs font-bold uppercase text-emerald-800">{{ $sw ? 'Kiasi Kilichopokelewa' : 'Amount Received' }}</div>
-                <div class="text-3xl font-extrabold font-mono text-[#0B1F3A] mt-1">{{ number_format($payment->amount) }} TZS</div>
+                <div class="text-3xl font-extrabold font-mono text-[#0B1F3A] mt-1">TZS {{ number_format($payment->amount) }}</div>
             </div>
 
             @if($payment->invoice)
@@ -62,16 +62,16 @@
                             @foreach($payment->invoice->items as $item)
                                 <tr>
                                     <td class="py-2 px-3">{{ $item->description }} (x{{ $item->quantity }})</td>
-                                    <td class="py-2 px-3 text-right font-mono">{{ number_format($item->line_total) }} TZS</td>
+                                    <td class="py-2 px-3 text-right font-mono">TZS {{ number_format($item->line_total) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                     </div>
                     <div class="flex flex-wrap justify-between gap-2 text-xs pt-2 font-mono font-bold">
-                        <span>Invoice Net Total: {{ number_format($payment->invoice->net_total) }} TZS</span>
+                        <span>Invoice Net Total: TZS {{ number_format($payment->invoice->net_total) }}</span>
                         <span class="{{ $payment->invoice->balanceDue() > 0 ? 'text-red-700' : 'text-emerald-700' }}">
-                            Remaining Balance: {{ number_format($payment->invoice->balanceDue()) }} TZS
+                            Remaining Balance: TZS {{ number_format($payment->invoice->balanceDue()) }}
                         </span>
                     </div>
                 </div>

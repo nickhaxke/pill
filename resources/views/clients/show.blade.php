@@ -527,7 +527,7 @@
                                 @foreach($inv->items as $it)
                                     <div class="flex justify-between text-[11px] text-slate-700">
                                         <span>{{ $it->description }} (x{{ $it->quantity }})</span>
-                                        <span class="font-mono font-semibold">{{ number_format((float) $it->line_total) }} TZS</span>
+                                        <span class="font-mono font-semibold">TZS {{ number_format((float) $it->line_total) }}</span>
                                     </div>
                                 @endforeach
                             </div>
@@ -548,7 +548,7 @@
                                             <td class="px-4 py-2 font-mono font-bold text-slate-900">{{ $pay->receipt_no }}</td>
                                             <td class="px-3 py-2 text-slate-500">{{ $pay->paid_at->format('d M Y') }} &bull; {{ strtoupper($pay->payment_method) }}</td>
                                             <td class="px-3 py-2 text-slate-700">{{ $pay->payer_name }}</td>
-                                            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">{{ number_format((float) $pay->amount) }} TZS</td>
+                                            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">TZS {{ number_format((float) $pay->amount) }}</td>
                                             <td class="px-4 py-2 text-right"><a href="{{ route('billing.receipt', $pay) }}" class="text-[#0D9488] font-semibold hover:underline">Receipt</a></td>
                                         </tr>
                                     @endforeach

@@ -98,7 +98,7 @@
                         @forelse($consultations as $visit)
                             @php $latestVital = $visit->nursingVitals->first(); @endphp
                             <tr class="hover:bg-slate-50/70">
-                                <td class="px-4 py-2.5 font-mono">
+                                <td class="px-4 py-2.5 font-mono whitespace-nowrap">
                                     <div class="font-bold text-slate-900">{{ $visit->visit_no }}</div>
                                     <div class="text-[11px] text-slate-400">{{ $visit->centre?->code }} &bull; {{ $visit->visit_date?->format('d M') }}</div>
                                 </td>
@@ -119,12 +119,12 @@
                                 </td>
                                 <td class="px-3 py-2.5">
                                     <div class="font-mono font-bold text-slate-800">{{ number_format((float) $visit->consultation_fee_amount) }}</div>
-                                    <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold uppercase {{ in_array($visit->billing_clearance_status, ['paid', 'waived'], true) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
+                                    <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap {{ in_array($visit->billing_clearance_status, ['paid', 'waived'], true) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
                                         {{ $visit->billing_clearance_status }}
                                     </span>
                                 </td>
                                 <td class="px-3 py-2.5">
-                                    <span class="inline-flex px-2 py-0.5 rounded text-[10.5px] font-semibold uppercase {{ $visit->doctor_reviewed_at ? 'bg-emerald-50 text-emerald-700' : ($visit->consultation_status === 'in_consultation' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700') }}">
+                                    <span class="inline-flex px-2 py-0.5 rounded text-[10.5px] font-semibold uppercase whitespace-nowrap {{ $visit->doctor_reviewed_at ? 'bg-emerald-50 text-emerald-700' : ($visit->consultation_status === 'in_consultation' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700') }}">
                                         {{ $visit->doctor_reviewed_at ? 'Cleared' : str_replace('_', ' ', $visit->consultation_status) }}
                                     </span>
                                 </td>

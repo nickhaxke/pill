@@ -312,7 +312,7 @@ class ReportHubController extends Controller
     private function buildCatalogue(UserRole $role, ?int $sampleClientId): array
     {
         $all = [
-            ['code' => 'RPT-01', 'cat' => '1. Client & Guardian', 'title' => 'Unified Client Master Progress Report (Faili la Mzazi)', 'allowed' => $role->canDispatchParentReports(), 'url' => $sampleClientId ? route('reports.parent', $sampleClientId) : route('clients.index')],
+            ['code' => 'RPT-01', 'cat' => '1. Client & Guardian', 'title' => 'Unified Client Master Progress Report', 'allowed' => $role->canDispatchParentReports(), 'url' => $sampleClientId ? route('reports.parent', $sampleClientId) : route('clients.index')],
             ['code' => 'RPT-02', 'cat' => '1. Client & Guardian', 'title' => 'Client Intake & Belongings Custody Sheet', 'allowed' => $role !== UserRole::Cook],
             ['code' => 'RPT-03', 'cat' => '1. Client & Guardian', 'title' => 'Graduation & Discharge Clearance Certificate', 'allowed' => $role !== UserRole::Cook],
             ['code' => 'RPT-04', 'cat' => '2. Daily Centre Operations', 'title' => 'Daily Centre Operations Digest (WhatsApp Replacement)', 'allowed' => $role !== UserRole::Cook],

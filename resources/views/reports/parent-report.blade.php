@@ -193,9 +193,9 @@
                         {{ $sw ? '5. Taarifa ya Ada na Malipo (Financial Statement Summary)' : '5. Client Financial Fee Summary' }}
                     </h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs font-mono">
-                        <div>Total Billed: <strong class="text-[#0B1F3A]">{{ number_format($fee['total_billed']) }} TZS</strong></div>
-                        <div>Total Paid: <strong class="text-emerald-700">{{ number_format($fee['total_paid']) }} TZS</strong></div>
-                        <div>Balance Due: <strong class="{{ $fee['balance_due'] > 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ number_format($fee['balance_due']) }} TZS</strong></div>
+                        <div>Total Billed: <strong class="text-[#0B1F3A]">TZS {{ number_format($fee['total_billed']) }}</strong></div>
+                        <div>Total Paid: <strong class="text-emerald-700">TZS {{ number_format($fee['total_paid']) }}</strong></div>
+                        <div>Balance Due: <strong class="{{ $fee['balance_due'] > 0 ? 'text-red-700' : 'text-emerald-700' }}">TZS {{ number_format($fee['balance_due']) }}</strong></div>
                     </div>
                 </div>
             @endif

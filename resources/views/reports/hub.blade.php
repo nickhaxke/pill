@@ -21,18 +21,18 @@
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ $sw ? 'Makusanyo ya Ada vs Deni' : 'Fee Collections vs Arrears' }}</div>
-            <div class="text-xl font-extrabold font-mono text-emerald-700 mt-1">{{ number_format($totalCollected) }} <span class="text-xs">TZS</span></div>
-            <div class="text-xs font-mono text-red-600 mt-0.5">Arrears: {{ number_format($arrearsBalance) }} TZS</div>
+            <div class="text-xl font-extrabold font-mono text-emerald-700 mt-1"><span class="text-xs">TZS</span> {{ number_format($totalCollected) }}</div>
+            <div class="text-xs font-mono text-red-600 mt-0.5">Arrears: TZS {{ number_format($arrearsBalance) }}</div>
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ $sw ? 'Thamani ya Stoo (4 Stores)' : 'Total Stock Valuation' }}</div>
-            <div class="text-xl font-extrabold font-mono text-[#0B1F3A] mt-1">{{ number_format($totalStockValue) }} <span class="text-xs">TZS</span></div>
+            <div class="text-xl font-extrabold font-mono text-[#0B1F3A] mt-1"><span class="text-xs">TZS</span> {{ number_format($totalStockValue) }}</div>
             <div class="text-xs text-amber-700 font-semibold mt-0.5">{{ $lowStockCount }} low stock alert(s)</div>
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ $sw ? 'Matumizi & Marejesho' : 'Disbursed vs Retired Cash' }}</div>
-            <div class="text-xl font-extrabold font-mono text-[#0B1F3A] mt-1">{{ number_format($totalDisbursed) }} <span class="text-xs">TZS</span></div>
-            <div class="text-xs font-mono text-[#0F766E] mt-0.5">Retired Verified: {{ number_format($totalRetiredSpent) }} TZS</div>
+            <div class="text-xl font-extrabold font-mono text-[#0B1F3A] mt-1"><span class="text-xs">TZS</span> {{ number_format($totalDisbursed) }}</div>
+            <div class="text-xs font-mono text-[#0F766E] mt-0.5">Retired Verified: TZS {{ number_format($totalRetiredSpent) }}</div>
         </div>
     </div>
 
@@ -56,7 +56,7 @@
 
     {{-- Grouped 20-Report Catalogue --}}
     @php $grouped = collect($catalogue)->groupBy('cat'); @endphp
-    <div class="grid md:grid-cols-2 gap-5">
+    <div class="grid md:grid-cols-2 gap-5 items-start">
         @foreach($grouped as $category => $items)
             <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
                 <h2 class="font-bold text-[#0B1F3A] text-sm uppercase tracking-wide border-b border-slate-100 pb-2">{{ $category }}</h2>
@@ -64,10 +64,10 @@
                     @foreach($items as $item)
                         @php $viewUrl = $item['url'] ?? route('reports.show', $item['code']); @endphp
                         <div class="p-3 rounded-lg border border-slate-200 hover:border-teal-300 bg-slate-50/60 flex items-center justify-between gap-3">
-                            <div>
+                            <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <span class="font-mono text-xs font-extrabold px-2 py-0.5 rounded bg-[#0B1F3A] text-white">{{ $item['code'] }}</span>
-                                    <span class="font-semibold text-xs sm:text-sm text-[#0B1F3A]">{{ $item['title'] }}</span>
+                                    <span class="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-[#0B1F3A] text-white whitespace-nowrap shrink-0">{{ $item['code'] }}</span>
+                                    <span class="font-semibold text-xs sm:text-sm text-[#0B1F3A] leading-snug">{{ $item['title'] }}</span>
                                 </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">

@@ -51,6 +51,7 @@ class BillingController extends Controller
             return [
                 'client' => $c,
                 'centre_name' => $adm?->centre?->name ?? 'OPD',
+                'centre_code' => $adm?->centre?->code ?? 'OPD',
                 'unpaid_balance' => $unpaid,
                 'pocket_balance' => $pocket,
             ];
@@ -64,9 +65,9 @@ class BillingController extends Controller
             if ($cCentre) {
                 $scope->assertCanAccessCentre($user, $cCentre);
             }
-        } elseif ($clients->isNotEmpty()) {
+        } elseif ($clientSummaries->isNotEmpty()) {
             $selectedClient = Client::with(['guardians', 'activeAdmission.centre', 'activeAdmission.billingAgreement', 'latestAdmission.centre', 'latestAdmission.billingAgreement', 'invoices.items', 'invoices.adjustments', 'payments', 'pocketTransactions.recorder'])
-                ->find($clients->first()->id);
+                ->find($clientSummaries->first()['client']->id);
         }
 
         $tariffs = ServiceTariff::with('centreOverrides')->where('is_active', true)->orderBy('category')->get();

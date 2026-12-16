@@ -30,6 +30,11 @@
         </script>
     @endif
     <style>
+        /* Slim, consistent scrollbars for inner scroll panels (queues, drawers, tables) */
+        .overflow-y-auto, .overflow-x-auto { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+        .overflow-y-auto::-webkit-scrollbar, .overflow-x-auto::-webkit-scrollbar { width: 6px; height: 6px; }
+        .overflow-y-auto::-webkit-scrollbar-thumb, .overflow-x-auto::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+        .overflow-y-auto::-webkit-scrollbar-track, .overflow-x-auto::-webkit-scrollbar-track { background: transparent; }
         @media print {
             aside, header, nav.mobile-nav, .no-print { display: none !important; }
             body, .app-shell, .app-main { height: auto !important; overflow: visible !important; padding: 0 !important; }

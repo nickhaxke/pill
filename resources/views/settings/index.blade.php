@@ -23,10 +23,10 @@
     @if($tab === 'lookups')
         <div class="grid lg:grid-cols-4 gap-5">
             {{-- Lookup Category Menu --}}
-            <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1 h-fit">
+            <div class="bg-white border border-slate-200 rounded-xl p-2 lg:p-3 flex lg:flex-col gap-1 lg:space-y-1 h-fit overflow-x-auto">
                 @foreach($groups as $key => $labels)
                     <a href="{{ route('settings.index', ['tab' => 'lookups', 'group' => $key]) }}"
-                       class="block px-3 py-2 rounded-lg text-xs font-semibold {{ $activeGroup === $key ? 'bg-[#0D9488] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
+                       class="shrink-0 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold {{ $activeGroup === $key ? 'bg-[#0D9488] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
                         {{ $sw ? $labels['sw'] : $labels['en'] }}
                     </a>
                 @endforeach
