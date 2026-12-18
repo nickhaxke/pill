@@ -4,85 +4,73 @@
 
 @section('content')
 @php
-    $sw = app()->getLocale() === 'sw';
     $role = auth()->user()->roleEnum();
+    $reqStatus = fn ($s) => __('shms.req_st_' . $s);
+    $catKey = fn ($c) => \Illuminate\Support\Facades\Lang::has('shms.req_cat_' . $c) ? __('shms.req_cat_' . $c) : ucfirst(str_replace('_', ' ', (string) $c));
+    $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
 @endphp
 
-<div class="space-y-4">
-    {{-- Compact Toolbar --}}
+<div class="space-y-4 pb-16 lg:pb-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
             <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_requisitions') }}</h1>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">
-                {{ $requisitions->count() }}
-            </span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">{{ $requisitions->count() }}</span>
         </div>
-
         <div class="flex flex-wrap items-center gap-2 text-xs">
             <button type="button" onclick="openShmsDrawer('newRequisitionDrawer')" @disabled($userHasOverdueLock)
-                    class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:bg-slate-300 text-white font-semibold cursor-pointer">
-                + {{ $sw ? 'Ombi Jipya la Fedha' : 'New Requisition' }}
+                    class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold cursor-pointer">
+                + {{ __('shms.req_new') }}
             </button>
-            <a href="{{ route('maintenance.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">
-                {{ __('shms.nav_maintenance') }}
-            </a>
+            <a href="{{ route('maintenance.index') }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">{{ __('shms.nav_maintenance') }}</a>
         </div>
     </div>
 
-    {{-- Overdue Notice (Concise) --}}
+    @if($errors->any())
+        <div role="alert" class="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-xs text-rose-800 space-y-0.5">
+            @foreach($errors->all() as $err)<div>{{ $err }}</div>@endforeach
+        </div>
+    @endif
+
+    {{-- Overdue notice with direct links --}}
     @if($userHasOverdueLock)
-        <div class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold flex items-center justify-between gap-2">
-            <span>
-                &#128274; {{ $sw ? 'Una marejesho yaliyochelewa (>72h). Kamilisha marejesho ili kuomba fedha nyingine.' : 'Overdue cash advance (>72h). Submit retirement receipts below before creating a new request.' }}
-            </span>
+        <div role="alert" class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold">
+            {{ __('shms.req_overdue_lock') }}
         </div>
     @elseif($overdueAdvances->count() > 0)
         <div class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-wrap items-center gap-2">
-            <span class="font-bold">&#9888; {{ $overdueAdvances->count() }} {{ $sw ? 'Marejesho (>72h):' : 'Overdue Retirements (>72h):' }}</span>
+            <span class="font-bold">{{ __('shms.req_overdue_count', ['count' => $overdueAdvances->count()]) }}</span>
             @foreach($overdueAdvances as $oa)
-                <span class="font-mono px-2 py-0.5 rounded bg-white border border-amber-200">
-                    {{ $oa->requisition?->req_no }} ({{ $oa->custodian?->name }})
-                </span>
+                @if($oa->requisition)
+                    <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $oa->requisition->id }}')" class="font-mono px-2 py-1 min-h-[28px] rounded bg-white border border-amber-300 hover:bg-amber-100 font-bold cursor-pointer">
+                        {{ $oa->requisition->req_no }} ({{ $oa->custodian?->name }})
+                    </button>
+                @endif
             @endforeach
         </div>
     @endif
 
-    {{-- Status Filter Tabs --}}
-    <div class="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center gap-1 text-xs">
-        <button type="button" onclick="filterReqStatus('all', this)" class="req-filter-btn px-3 py-1.5 rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer">
-            {{ $sw ? 'Yote' : 'All' }}
-        </button>
-        <button type="button" onclick="filterReqStatus('pending', this)" class="req-filter-btn px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
-            {{ $sw ? 'Yanayosubiri Idhini' : 'Pending Approval' }}
-        </button>
-        <button type="button" onclick="filterReqStatus('disbursed', this)" class="req-filter-btn px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
-            {{ $sw ? 'Yaliyotolewa (Marejesho)' : 'Disbursed (To Retire)' }}
-        </button>
-        <button type="button" onclick="filterReqStatus('retired', this)" class="req-filter-btn px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
-            {{ $sw ? 'Yaliyokamilika' : 'Retired / Closed' }}
-        </button>
+    {{-- Status filters --}}
+    <div class="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center gap-1 text-xs" role="tablist" aria-label="{{ __('shms.status') }}">
+        <button type="button" role="tab" aria-selected="true" onclick="filterReqStatus('all', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer">{{ __('shms.all') }}</button>
+        <button type="button" role="tab" aria-selected="false" onclick="filterReqStatus('pending', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">{{ __('shms.req_filter_pending') }}</button>
+        <button type="button" role="tab" aria-selected="false" onclick="filterReqStatus('disbursed', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">{{ __('shms.req_filter_disbursed') }}</button>
+        <button type="button" role="tab" aria-selected="false" onclick="filterReqStatus('retired', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">{{ __('shms.req_filter_closed') }}</button>
     </div>
 
-    {{-- Requisitions Pipeline Table --}}
-    <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+    {{-- Desktop table --}}
+    <div class="hidden md:block bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[880px] text-xs text-left table-fixed">
-                <colgroup>
-                    <col class="w-[19%]">
-                    <col class="w-[27%]">
-                    <col class="w-[9%]">
-                    <col class="w-[11%]">
-                    <col class="w-[10%]">
-                    <col class="w-[24%]">
-                </colgroup>
+            <table class="w-full min-w-[980px] text-xs text-left">
+                <caption class="sr-only">{{ __('shms.nav_requisitions') }}</caption>
                 <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-200">
                     <tr>
-                        <th class="py-2.5 px-3">{{ $sw ? 'Namba & Kituo' : 'Req # & Centre' }}</th>
-                        <th class="py-2.5 px-3">{{ $sw ? 'Maelezo & Muombaji' : 'Purpose & Requester' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Makadirio' : 'Estimated' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Idhinishwa / Matumizi' : 'Approved / Retired' }}</th>
-                        <th class="py-2.5 px-3">{{ $sw ? 'Hali' : 'Status' }}</th>
-                        <th class="py-2.5 px-3 text-right">{{ $sw ? 'Hatua' : 'Actions' }}</th>
+                        <th scope="col" class="py-2.5 px-3">{{ __('shms.req_col_no') }}</th>
+                        <th scope="col" class="py-2.5 px-3">{{ __('shms.req_col_purpose') }}</th>
+                        <th scope="col" class="py-2.5 px-3">{{ __('shms.req_col_centre') }}</th>
+                        <th scope="col" class="py-2.5 px-3 text-right">{{ __('shms.req_col_estimated') }}</th>
+                        <th scope="col" class="py-2.5 px-3 text-right">{{ __('shms.req_col_approved') }}</th>
+                        <th scope="col" class="py-2.5 px-3">{{ __('shms.status') }}</th>
+                        <th scope="col" class="py-2.5 px-3 text-right">{{ __('shms.actions') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -96,223 +84,289 @@
                                 'disbursed' => 'disbursed',
                                 default => 'retired',
                             };
+                            $statusTone = match($req->status) {
+                                'closed' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
+                                'retired_pending_verify' => 'border-teal-200 bg-teal-50 text-[#0F766E]',
+                                'disbursed' => $isOverdue ? 'border-rose-300 bg-rose-600 text-white' : 'border-amber-200 bg-amber-50 text-amber-800',
+                                'rejected' => 'border-rose-200 bg-rose-50 text-rose-700',
+                                default => 'border-sky-200 bg-sky-50 text-sky-800',
+                            };
                         @endphp
                         <tr data-bucket="{{ $bucket }}" class="req-row hover:bg-slate-50/70 {{ $isOverdue ? 'bg-rose-50/30' : '' }}">
                             <td class="py-2.5 px-3 align-top">
-                                <div class="font-mono font-bold text-slate-900 truncate">{{ $req->req_no }}</div>
-                                <div class="text-[11px] text-slate-500 truncate" title="{{ $req->centre?->name }} &bull; {{ str_replace('_', ' ', $req->category) }}">{{ $req->centre?->name }} &bull; {{ str_replace('_', ' ', $req->category) }}</div>
+                                <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="font-mono font-bold text-[#0B1F3A] hover:underline cursor-pointer">{{ $req->req_no }}</button>
+                            </td>
+                            <td class="py-2.5 px-3 align-top max-w-[260px]">
+                                <div class="font-semibold text-slate-900 line-clamp-2" title="{{ $req->title }}">{{ $req->title }}</div>
+                                <div class="text-[11px] text-slate-500 truncate" title="{{ $req->requester?->name }}">{{ $req->requester?->name }} @if($req->items->isNotEmpty()) &bull; {{ $req->items->pluck('item_name')->implode(', ') }} @endif</div>
                             </td>
                             <td class="py-2.5 px-3 align-top">
-                                <div class="font-semibold text-slate-900 truncate" title="{{ $req->title }}">{{ $req->title }}</div>
-                                @php
-                                    $reqSub = trim(($req->requester?->name ?? '').($req->items->isNotEmpty() ? ' • '.$req->items->pluck('item_name')->implode(', ') : ''));
-                                @endphp
-                                <div class="text-[11px] text-slate-500 truncate" title="{{ $reqSub }}">{{ $reqSub }}</div>
+                                <div class="text-slate-700">{{ $req->centre?->name }}</div>
+                                <div class="text-[11px] text-slate-500">{{ $catKey($req->category) }}</div>
                             </td>
-                            <td class="py-2.5 px-3 align-top text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
-                                {{ number_format($req->estimated_total) }}
-                            </td>
+                            <td class="py-2.5 px-3 align-top text-right font-mono font-semibold text-slate-700 whitespace-nowrap">{{ number_format((float) $req->estimated_total) }}</td>
                             <td class="py-2.5 px-3 align-top text-right font-mono whitespace-nowrap">
                                 @if($req->approved_total)
-                                    <div class="font-bold text-[#0F766E]">{{ number_format($req->approved_total) }}</div>
+                                    <div class="font-bold text-[#0F766E]">{{ number_format((float) $req->approved_total) }}</div>
                                 @else
                                     <span class="text-slate-300">—</span>
                                 @endif
                                 @if($ret)
-                                    <div class="text-[10px] text-slate-500">
-                                        {{ $sw ? 'Matumizi' : 'Spent' }}: {{ number_format($ret->actual_spent) }}
-                                    </div>
+                                    <div class="text-[10px] text-slate-500">{{ __('shms.req_spent') }}: {{ number_format((float) $ret->actual_spent) }}</div>
                                 @endif
                             </td>
                             <td class="py-2.5 px-3 align-top">
-                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase leading-tight {{ match($req->status) {
-                                    'closed' => 'bg-emerald-100 text-emerald-800',
-                                    'retired_pending_verify' => 'bg-teal-100 text-[#0F766E]',
-                                    'disbursed' => $isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800',
-                                    'rejected' => 'bg-rose-100 text-rose-700',
-                                    default => 'bg-sky-100 text-sky-800',
-                                } }}">
-                                    {{ $isOverdue ? ($sw ? 'IMECHELEWA >72H' : 'OVERDUE >72H') : strtoupper(str_replace('_', ' ', $req->status)) }}
+                                <span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase leading-tight {{ $statusTone }}">
+                                    {{ $isOverdue ? __('shms.req_overdue_badge') : $reqStatus($req->status) }}
                                 </span>
                             </td>
                             <td class="py-2.5 px-3 align-top text-right">
                                 <div class="flex flex-wrap items-center justify-end gap-1">
-                                @if($req->status === 'submitted' && $role->canEndorseRequisition())
-                                    <form method="POST" action="{{ route('requisitions.endorse', $req) }}" class="inline">
-                                        @csrf
-                                        <button type="submit" class="px-2.5 py-1 rounded bg-[#0F172A] text-white font-semibold cursor-pointer">
-                                            {{ $sw ? 'Pitisha' : 'Endorse' }}
-                                        </button>
-                                    </form>
-                                @endif
-
-                                @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition())
-                                    @php $needsDirector = (float)$req->estimated_total > $managerLimit && !$role->canEditStaffAndRoles(); @endphp
-                                    @if($needsDirector)
-                                        <span class="text-[11px] font-semibold text-amber-700">{{ $sw ? 'Inahitaji Mkurugenzi' : 'Director Only' }}</span>
-                                    @else
-                                        <button type="button" onclick="openShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
-                                            {{ $sw ? 'Idhinisha / Lipa' : 'Approve & Pay' }}
-                                        </button>
+                                    @if($req->status === 'submitted' && $role->canEndorseRequisition())
+                                        <form method="POST" action="{{ route('requisitions.endorse', $req) }}" class="inline">
+                                            @csrf
+                                            <button type="submit" data-confirm-title="{{ __('shms.req_endorse') }}" data-confirm-message="{{ __('shms.req_endorse_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_endorse') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.req_endorse') }}</button>
+                                        </form>
                                     @endif
-                                @endif
-
-                                @if($req->status === 'disbursed' && $disb)
-                                    <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold cursor-pointer">
-                                        {{ $sw ? 'Weka Marejesho' : 'Retire' }}
-                                    </button>
-                                @endif
-
-                                @if($req->status === 'retired_pending_verify' && $role->canApproveRequisition())
-                                    <form method="POST" action="{{ route('requisitions.verify', $req) }}" class="inline">
-                                        @csrf
-                                        <button type="submit" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
-                                            {{ $sw ? 'Thibitisha & Funga' : 'Verify & Close' }}
-                                        </button>
-                                    </form>
-                                @endif
-
-                                <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                                    {{ $sw ? 'Tazama' : 'Details' }}
-                                </button>
+                                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition())
+                                        @php $needsDirector = (float)$req->estimated_total > $managerLimit && !$role->canEditStaffAndRoles(); @endphp
+                                        @if($needsDirector)
+                                            <span class="text-[11px] font-semibold text-amber-700">{{ __('shms.req_director_only') }}</span>
+                                        @else
+                                            <button type="button" onclick="openShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
+                                        @endif
+                                    @endif
+                                    @if($req->status === 'disbursed' && $disb)
+                                        <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
+                                    @endif
+                                    @if($req->status === 'retired_pending_verify' && $role->canApproveRequisition())
+                                        <form method="POST" action="{{ route('requisitions.verify', $req) }}" class="inline">
+                                            @csrf
+                                            <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm-message="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
+                                        </form>
+                                    @endif
+                                    <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 min-h-[32px] rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-8 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna maombi ya fedha bado.' : 'No expense requisitions submitted yet.' }}</td></tr>
+                        <tr><td colspan="7" class="py-8 px-3 text-center text-slate-400">{{ __('shms.req_empty') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
+
+    {{-- Mobile cards --}}
+    <div class="md:hidden space-y-2.5">
+        @forelse($requisitions as $req)
+            @php
+                $disb = $req->disbursement;
+                $ret = $disb?->retirement;
+                $isOverdue = $req->status === 'disbursed' && $disb && $disb->retirement_due_at->isPast() && !$ret;
+                $bucket = match($req->status) { 'submitted', 'endorsed_centre' => 'pending', 'disbursed' => 'disbursed', default => 'retired' };
+            @endphp
+            <div data-bucket="{{ $bucket }}" class="req-row bg-white border border-slate-200 rounded-xl p-3 space-y-2 text-xs {{ $isOverdue ? 'border-rose-300' : '' }}">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="font-mono font-bold text-[#0B1F3A]">{{ $req->req_no }}</div>
+                        <div class="font-semibold text-slate-900 line-clamp-2">{{ $req->title }}</div>
+                        <div class="text-[11px] text-slate-500">{{ $req->centre?->name }} &bull; {{ $req->requester?->name }}</div>
+                    </div>
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $isOverdue ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-700' }}">{{ $isOverdue ? __('shms.req_overdue_badge') : $reqStatus($req->status) }}</span>
+                </div>
+                <div class="flex items-center justify-between font-mono">
+                    <span class="text-slate-500">{{ __('shms.req_col_estimated') }}: <strong class="text-slate-900">{{ number_format((float) $req->estimated_total) }}</strong></span>
+                    @if($req->approved_total)<span class="text-[#0F766E]">{{ __('shms.req_col_approved') }}: <strong>{{ number_format((float) $req->approved_total) }}</strong></span>@endif
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    @if($req->status === 'disbursed' && $disb)
+                        <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded bg-amber-500 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
+                    @endif
+                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition() && (float)$req->estimated_total <= $managerLimit)
+                        <button type="button" onclick="openShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
+                    @endif
+                    <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
+                </div>
+            </div>
+        @empty
+            <div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-400">{{ __('shms.req_empty') }}</div>
+        @endforelse
+    </div>
 </div>
 
-{{-- Per-Row Drawers (Approve/Disburse, Retire, View Details) --}}
+{{-- Per-row drawers --}}
 @foreach($requisitions as $req)
     @php
         $disb = $req->disbursement;
         $ret = $disb?->retirement;
+        $steps = [
+            ['submitted', __('shms.req_step_submitted'), in_array($req->status, ['submitted', 'endorsed_centre', 'disbursed', 'retired_pending_verify', 'closed'], true)],
+            ['endorsed_centre', __('shms.req_step_endorsed'), in_array($req->status, ['endorsed_centre', 'disbursed', 'retired_pending_verify', 'closed'], true)],
+            ['approved', __('shms.req_step_approved'), in_array($req->status, ['disbursed', 'retired_pending_verify', 'closed'], true)],
+            ['disbursed', __('shms.req_step_disbursed'), in_array($req->status, ['disbursed', 'retired_pending_verify', 'closed'], true)],
+            ['retired', __('shms.req_step_retired'), in_array($req->status, ['retired_pending_verify', 'closed'], true)],
+        ];
     @endphp
 
-    {{-- Details Drawer --}}
-    <div id="viewReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    {{-- View details --}}
+    <div id="viewReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="viewReqDrawer-{{ $req->id }}-title">
         <div onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
-                <h2 class="text-sm font-bold text-slate-900 truncate">{{ $req->req_no }} &mdash; {{ $req->title }}</h2>
-                <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="w-7 h-7 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 text-sm font-semibold cursor-pointer" aria-label="Close">&#10005;</button>
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <h2 id="viewReqDrawer-{{ $req->id }}-title" class="text-sm font-bold text-slate-900 truncate">{{ $req->req_no }} — {{ $req->title }}</h2>
+                <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
             </div>
             <div class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+                {{-- Workflow stepper --}}
+                <ol class="grid grid-cols-5 gap-1" aria-label="{{ __('shms.req_workflow') }}">
+                    @foreach($steps as $i => [$key, $label, $done])
+                        <li class="flex flex-col items-center text-center gap-1">
+                            <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold {{ $done ? 'bg-[#0D9488] text-white' : 'bg-slate-100 text-slate-400 border border-slate-200' }}" aria-hidden="true">{{ $done ? '✓' : $i + 1 }}</span>
+                            <span class="text-[9px] leading-tight {{ $done ? 'font-bold text-[#0F766E]' : 'text-slate-400' }}">{{ $label }}</span>
+                        </li>
+                    @endforeach
+                </ol>
+
                 <div class="space-y-1">
-                    <div class="font-semibold text-slate-500 uppercase text-[10px]">{{ $sw ? 'Sababu' : 'Justification' }}</div>
+                    <div class="font-semibold text-slate-500 uppercase text-[10px]">{{ __('shms.req_justification') }}</div>
                     <div class="text-slate-800">{{ $req->justification }}</div>
-                    <div class="text-slate-500">{{ $req->centre?->name }} &bull; {{ $req->requester?->name }}</div>
+                    <div class="text-slate-500">{{ $req->centre?->name }} &bull; {{ $req->requester?->name }} &bull; {{ $req->created_at?->format('d M Y') }}</div>
                 </div>
+
+                @if($req->quote_photo_path ?? false)
+                    <div>
+                        <div class="font-semibold text-slate-500 uppercase text-[10px] mb-1">{{ __('shms.req_proforma_photo') }}</div>
+                        <a href="{{ asset('storage/' . $req->quote_photo_path) }}" target="_blank" rel="noopener" class="block rounded-lg border border-slate-200 overflow-hidden">
+                            <img src="{{ asset('storage/' . $req->quote_photo_path) }}" alt="{{ __('shms.req_proforma_photo') }}" class="max-h-48 w-full object-contain bg-slate-50" loading="lazy">
+                        </a>
+                    </div>
+                @endif
+
                 @if($req->items->isNotEmpty())
                     <div class="space-y-1.5">
-                        <div class="font-semibold text-slate-500 uppercase text-[10px]">{{ $sw ? 'Mchanganuo' : 'Line Items' }}</div>
+                        <div class="font-semibold text-slate-500 uppercase text-[10px]">{{ __('shms.req_line_items') }}</div>
                         @foreach($req->items as $it)
                             <div class="flex justify-between p-2 rounded bg-slate-50 border border-slate-200 font-mono">
                                 <span>{{ $it->item_name }} (x{{ $it->quantity }})</span>
-                                <strong>{{ number_format($it->quantity * $it->unit_price) }}</strong>
+                                <strong>{{ number_format((float) $it->quantity * (float) $it->unit_price) }}</strong>
                             </div>
                         @endforeach
                     </div>
                 @endif
+
                 @if($ret)
-                    <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1">
-                        <div class="font-bold text-emerald-900">{{ $sw ? 'Marejesho' : 'Retirement' }}: TZS {{ number_format($ret->actual_spent) }}</div>
-                        @if($ret->change_returned > 0)<div>{{ $sw ? 'Chenji iliyorejeshwa' : 'Change Returned' }}: TZS {{ number_format($ret->change_returned) }}</div>@endif
+                    <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1.5">
+                        <div class="font-bold text-emerald-900">{{ __('shms.req_retirement') }}: TZS {{ number_format((float) $ret->actual_spent) }}</div>
+                        @if($ret->change_returned > 0)<div>{{ __('shms.req_change_returned') }}: TZS {{ number_format((float) $ret->change_returned) }}</div>@endif
                         @if($ret->notes)<div class="text-emerald-800">{{ $ret->notes }}</div>@endif
+                        @php
+                            $receipts = collect((array) $ret->receipt_photo_paths);
+                            $photos = $receipts->filter(fn ($p) => \Illuminate\Support\Str::endsWith(strtolower((string) $p), ['.jpg', '.jpeg', '.png']));
+                        @endphp
+                        @if($photos->isNotEmpty())
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                @foreach($photos as $rp)
+                                    <a href="{{ asset('storage/' . $rp) }}" target="_blank" rel="noopener" class="block w-20 h-20 rounded-lg border border-emerald-200 overflow-hidden bg-white">
+                                        <img src="{{ asset('storage/' . $rp) }}" alt="{{ __('shms.req_receipt_photo') }}" class="w-full h-full object-cover" loading="lazy">
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
                         <div class="flex flex-wrap gap-2 pt-1">
-                            @foreach((array) $ret->receipt_photo_paths as $rp)
-                                <a href="{{ asset('storage/' . $rp) }}" target="_blank" class="underline font-semibold text-slate-900">{{ $sw ? 'Risiti' : 'Receipt' }}</a>
+                            @foreach($receipts as $rp)
+                                <a href="{{ asset('storage/' . $rp) }}" target="_blank" rel="noopener" class="underline font-semibold text-slate-900">{{ __('shms.req_receipt') }}</a>
                             @endforeach
                             @if($ret->after_work_photo_path)
-                                <a href="{{ asset('storage/' . $ret->after_work_photo_path) }}" target="_blank" class="underline font-semibold text-emerald-700">{{ $sw ? 'Picha Baada ya Kazi' : 'After-Work Photo' }}</a>
+                                <a href="{{ asset('storage/' . $ret->after_work_photo_path) }}" target="_blank" rel="noopener" class="underline font-semibold text-emerald-700">{{ __('shms.req_after_photo') }}</a>
                             @endif
                         </div>
                     </div>
                 @endif
             </div>
+            <div class="sticky bottom-0 bg-white border-t border-slate-200 px-5 py-3 flex justify-end gap-2 shrink-0">
+                @if($req->status === 'disbursed' && $disb)
+                    <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}');openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-3.5 py-2 min-h-[40px] rounded-lg bg-amber-500 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
+                @endif
+                <button type="button" onclick="closeShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+            </div>
         </div>
     </div>
 
-    {{-- Approve & Disburse Drawer --}}
+    {{-- Approve / reject drawer --}}
     @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition())
-        <div id="decideReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+        <div id="decideReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="decideReqDrawer-{{ $req->id }}-title">
             <div onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
             <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-                <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-900">{{ $sw ? 'Idhinisha & Toa Fedha' : 'Approve & Disburse' }} ({{ $req->req_no }})</h2>
-                    <button type="button" onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+                <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+                    <h2 id="decideReqDrawer-{{ $req->id }}-title" class="text-sm font-bold text-slate-900">{{ __('shms.req_approve_pay') }} ({{ $req->req_no }})</h2>
+                    <button type="button" onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
                 </div>
-                <form method="POST" action="{{ route('requisitions.decide', $req) }}" class="p-5 space-y-3.5 text-xs">
+                <form method="POST" action="{{ route('requisitions.decide', $req) }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                     @csrf
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kiasi Kilichoidhinishwa (TZS) *' : 'Approved Amount (TZS) *' }}</label>
-                        <input type="number" name="approved_total" value="{{ (int) $req->estimated_total }}" min="100" step="500" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        <label for="approvedTotal-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_approved_amount') }} *</label>
+                        <input id="approvedTotal-{{ $req->id }}" type="number" name="approved_total" value="{{ (int) $req->estimated_total }}" min="100" step="500" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Njia ya Malipo *' : 'Disbursement Channel *' }}</label>
-                        <select name="channel" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                            <option value="mpesa">M-Pesa</option>
-                            <option value="cash">Petty Cash</option>
-                            <option value="bank">Bank</option>
+                        <label for="channel-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_channel') }} *</label>
+                        <select id="channel-{{ $req->id }}" name="channel" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
+                            <option value="mpesa">{{ __('shms.pay_mpesa') }}</option>
+                            <option value="cash">{{ __('shms.req_petty_cash') }}</option>
+                            <option value="bank">{{ __('shms.pay_bank') }}</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Namba ya Muamala / Sababu' : 'Transaction Ref / Reason' }}</label>
-                        <input type="text" name="transaction_ref" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        <label for="txref-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_txn_ref') }}</label>
+                        <input id="txref-{{ $req->id }}" type="text" name="transaction_ref" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
                     </div>
-                    <div class="pt-3 flex justify-end gap-2">
-                        <button type="submit" name="decision" value="reject" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">{{ $sw ? 'Kataa' : 'Reject' }}</button>
-                        <button type="submit" name="decision" value="approve_disburse" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ $sw ? 'Idhinisha & Toa Fedha' : 'Approve & Disburse' }}</button>
+                    <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                        <button type="submit" name="decision" value="reject" data-confirm-title="{{ __('shms.req_reject') }}" data-confirm-message="{{ __('shms.req_reject_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_reject') }}" data-confirm-variant="danger" class="px-4 py-2 min-h-[40px] rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">{{ __('shms.req_reject') }}</button>
+                        <button type="submit" name="decision" value="approve_disburse" data-confirm-title="{{ __('shms.req_approve_pay') }}" data-confirm-message="{{ __('shms.req_approve_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_approve_pay') }}" data-confirm-variant="primary" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
                     </div>
                 </form>
             </div>
         </div>
     @endif
 
-    {{-- Retire (Marejesho) Drawer --}}
+    {{-- Retire drawer --}}
     @if($req->status === 'disbursed' && $disb)
-        <div id="retireReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+        <div id="retireReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="retireReqDrawer-{{ $req->id }}-title">
             <div onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
             <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-                <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-900">{{ $sw ? 'Wasilisha Marejesho' : 'Submit Retirement' }} ({{ $req->req_no }})</h2>
-                    <button type="button" onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+                <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+                    <h2 id="retireReqDrawer-{{ $req->id }}-title" class="text-sm font-bold text-slate-900">{{ __('shms.req_retire') }} ({{ $req->req_no }})</h2>
+                    <button type="button" onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
                 </div>
-                <form method="POST" action="{{ route('requisitions.retire', $req) }}" enctype="multipart/form-data" class="p-5 space-y-3.5 text-xs">
+                <form method="POST" action="{{ route('requisitions.retire', $req) }}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                     @csrf
                     <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 flex justify-between font-mono text-amber-900">
-                        <span>{{ $sw ? 'Iliyotolewa' : 'Disbursed' }}: <strong>{{ number_format($disb->disbursed_amount) }}</strong></span>
-                        <span>{{ $sw ? 'Mwisho' : 'Due' }}: {{ $disb->retirement_due_at->format('Y-m-d') }}</span>
+                        <span>{{ __('shms.req_disbursed') }}: <strong>{{ number_format((float) $disb->disbursed_amount) }}</strong></span>
+                        <span>{{ __('shms.req_due') }}: {{ $disb->retirement_due_at->format('d M Y') }}</span>
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Matumizi Halisi (TZS) *' : 'Actual Spent (TZS) *' }}</label>
-                        <input type="number" name="actual_spent" value="{{ (int) $disb->disbursed_amount }}" min="0" required
+                        <label for="actualSpent-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_actual_spent') }} *</label>
+                        <input id="actualSpent-{{ $req->id }}" type="number" name="actual_spent" value="{{ (int) $disb->disbursed_amount }}" min="0" required
                                oninput="updateChenji(this, {{ (float) $disb->disbursed_amount }}, 'chenji-{{ $req->id }}')"
-                               class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                               class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                     </div>
-                    <div id="chenji-{{ $req->id }}" class="text-[11px] font-mono font-bold text-[#0F766E]">
-                        {{ $sw ? 'Chenji ya Kurudisha:' : 'Change to Return:' }} 0 TZS
+                    <div id="chenji-{{ $req->id }}" class="text-[11px] font-mono font-bold text-[#0F766E]" aria-live="polite">{{ __('shms.req_change_return') }} 0 TZS</div>
+                    <div>
+                        <label for="receiptPhoto-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_receipt_photo') }}</label>
+                        <input id="receiptPhoto-{{ $req->id }}" type="file" name="receipt_photo" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-slate-600 text-xs">
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Picha ya Risiti' : 'Receipt Photo' }}</label>
-                        <input type="file" name="receipt_photo" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-slate-600">
+                        <label for="afterPhoto-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_after_photo_optional') }}</label>
+                        <input id="afterPhoto-{{ $req->id }}" type="file" name="after_work_photo" accept=".jpg,.jpeg,.png" class="w-full text-slate-600 text-xs">
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Picha Baada ya Kazi (Hiari)' : 'After-Work Photo (Optional)' }}</label>
-                        <input type="file" name="after_work_photo" accept=".jpg,.jpeg,.png" class="w-full text-slate-600">
+                        <label for="retireNotes-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_spend_notes') }}</label>
+                        <input id="retireNotes-{{ $req->id }}" type="text" name="notes" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
                     </div>
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Maelezo ya Matumizi / Chenji' : 'Notes on Spend / Change Returned' }}</label>
-                        <input type="text" name="notes" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                    </div>
-                    <div class="pt-3 flex justify-end gap-2">
-                        <button type="button" onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                        <button type="submit" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">{{ $sw ? 'Wasilisha Marejesho' : 'Submit Retirement' }}</button>
+                    <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                        <button type="submit" data-confirm-title="{{ __('shms.req_retire') }}" data-confirm-message="{{ __('shms.req_retire_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_retire') }}" data-confirm-variant="warning" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">{{ __('shms.req_retire') }}</button>
                     </div>
                 </form>
             </div>
@@ -320,89 +374,81 @@
     @endif
 @endforeach
 
-{{-- Slide-Over Drawer: New Requisition --}}
-<div id="newRequisitionDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+{{-- New requisition drawer --}}
+<div id="newRequisitionDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="newRequisitionDrawer-title">
     <div onclick="closeShmsDrawer('newRequisitionDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-lg bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-        <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900">{{ $sw ? 'Ombi Jipya la Fedha' : 'New Expense Requisition' }}</h2>
-            <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+        <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+            <h2 id="newRequisitionDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.req_new') }}</h2>
+            <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
         </div>
         <form method="POST" action="{{ route('requisitions.store') }}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
             @csrf
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
-                    <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                    <label for="reqCentre" class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
+                    <select id="reqCentre" name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
                         @foreach($accessibleCentres as $c)
                             <option value="{{ $c->id }}" @selected((string)($prefill['centre_id'] ?? '') === (string)$c->id)>{{ $c->name }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kategoria *' : 'Category *' }}</label>
-                    <select name="category" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                    <label for="reqCategory" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_category') }} *</label>
+                    <select id="reqCategory" name="category" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
                         @php $pfCat = old('category', $prefill['category'] ?? 'maintenance'); @endphp
-                        <option value="maintenance" @selected($pfCat === 'maintenance')>{{ $sw ? 'Matengenezo' : 'Maintenance' }}</option>
-                        <option value="kitchen_food" @selected($pfCat === 'kitchen_food')>{{ $sw ? 'Jiko & Chakula' : 'Kitchen & Food' }}</option>
-                        <option value="medical_pharmacy" @selected($pfCat === 'medical_pharmacy')>{{ $sw ? 'Dawa & Kliniki' : 'Medical / Pharmacy' }}</option>
-                        <option value="utilities" @selected($pfCat === 'utilities')>{{ $sw ? 'Maji & Umeme' : 'Utilities' }}</option>
-                        <option value="operations" @selected($pfCat === 'operations')>{{ $sw ? 'Uendeshaji' : 'Operations' }}</option>
+                        @foreach(['maintenance', 'kitchen_food', 'medical_pharmacy', 'utilities', 'operations'] as $cat)
+                            <option value="{{ $cat }}" @selected($pfCat === $cat)>{{ __('shms.req_cat_' . $cat) }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
-
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Tiketi ya Matengenezo' : 'Linked Maintenance Ticket' }}</label>
-                <select name="maintenance_ticket_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                    <option value="">-- {{ $sw ? 'Si lazima' : 'Optional' }} --</option>
+                <label for="reqTicket" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_linked_ticket') }}</label>
+                <select id="reqTicket" name="maintenance_ticket_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
+                    <option value="">-- {{ __('shms.optional') }} --</option>
                     @foreach($openTickets as $ot)
                         <option value="{{ $ot->id }}" @selected((string)($prefill['maintenance_ticket_id'] ?? '') === (string)$ot->id)>{{ $ot->ticket_no }} — {{ Str::limit($ot->title, 28) }}</option>
                     @endforeach
                 </select>
             </div>
-
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kichwa cha Ombi *' : 'Requisition Title *' }}</label>
-                <input type="text" name="title" required value="{{ old('title', $prefill['title'] ?? '') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <label for="reqTitle" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_title') }} *</label>
+                <input id="reqTitle" type="text" name="title" required value="{{ old('title', $prefill['title'] ?? '') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
             </div>
-
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Sababu / Uthibitisho *' : 'Justification *' }}</label>
-                <textarea name="justification" rows="2" required class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('justification') }}</textarea>
+                <label for="reqJustification" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_justification') }} *</label>
+                <textarea id="reqJustification" name="justification" rows="2" required class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('justification') }}</textarea>
             </div>
-
             <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase text-slate-600">{{ $sw ? 'Mchanganuo wa Vitu' : 'Line Items' }}</span>
-                    <button type="button" onclick="addReqItemRow()" class="px-2 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold cursor-pointer">+ {{ $sw ? 'Ongeza' : 'Add Line' }}</button>
+                    <span class="text-[11px] font-bold uppercase text-slate-600">{{ __('shms.req_line_items') }}</span>
+                    <button type="button" onclick="addReqItemRow()" class="px-2 py-1 min-h-[30px] rounded bg-[#0F172A] text-white text-[10px] font-bold cursor-pointer">+ {{ __('shms.req_add_line') }}</button>
                 </div>
                 <div id="reqItemsContainer" class="space-y-2">
                     <div class="space-y-1.5 border-b border-slate-200 pb-2">
-                        <input type="text" name="items[0][item_name]" required value="{{ old('item_name', $prefill['item_name'] ?? '') }}" placeholder="{{ $sw ? 'Kitu / Kazi *' : 'Item / Labor *' }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+                        <input type="text" name="items[0][item_name]" required value="{{ old('item_name', $prefill['item_name'] ?? '') }}" placeholder="{{ __('shms.req_item_placeholder') }}" aria-label="{{ __('shms.req_item_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] bg-white">
                         <div class="grid grid-cols-2 gap-2">
-                            <input type="number" name="items[0][quantity]" value="1" min="0.5" step="0.5" required placeholder="Qty *" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono bg-white">
-                            <input type="number" name="items[0][unit_price]" min="500" step="500" required placeholder="{{ $sw ? 'Bei (TZS) *' : 'Unit Price *' }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono bg-white">
+                            <input type="number" name="items[0][quantity]" value="1" min="0.5" step="0.5" required placeholder="{{ __('shms.col_qty') }}" aria-label="{{ __('shms.col_qty') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
+                            <input type="number" name="items[0][unit_price]" min="500" step="500" required placeholder="{{ __('shms.req_unit_price') }}" aria-label="{{ __('shms.req_unit_price') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
                         </div>
                     </div>
                 </div>
             </div>
-
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Picha ya Proforma (Hiari)' : 'Proforma Quote (Optional)' }}</label>
-                <input type="file" name="quote_photo" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-slate-600">
+                <label for="reqQuotePhoto" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_proforma_photo_optional') }}</label>
+                <input id="reqQuotePhoto" type="file" name="quote_photo" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-slate-600 text-xs">
             </div>
-
-            <div class="pt-3 flex justify-end gap-2">
-                <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="submit" @disabled($userHasOverdueLock) class="px-4 py-2 rounded-lg bg-[#0D9488] disabled:bg-slate-300 text-white font-bold cursor-pointer">
-                    {{ $sw ? 'Tuma Ombi' : 'Submit Requisition' }}
-                </button>
+            <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                <button type="submit" @disabled($userHasOverdueLock) class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] disabled:bg-slate-300 text-white font-bold cursor-pointer">{{ __('shms.req_submit') }}</button>
             </div>
         </form>
     </div>
 </div>
+@endsection
 
+@push('scripts')
 <script>
 let reqItemRowIdx = 1;
 function addReqItemRow() {
@@ -411,10 +457,10 @@ function addReqItemRow() {
     const div = document.createElement('div');
     div.className = 'space-y-1.5 border-b border-slate-200 pb-2';
     div.innerHTML = `
-        <input type="text" name="items[${reqItemRowIdx}][item_name]" required placeholder="{{ $sw ? 'Kitu / Kazi *' : 'Item / Labor *' }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+        <input type="text" name="items[${reqItemRowIdx}][item_name]" required placeholder="@js(__('shms.req_item_placeholder'))" aria-label="@js(__('shms.req_item_placeholder'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] bg-white">
         <div class="grid grid-cols-2 gap-2">
-            <input type="number" name="items[${reqItemRowIdx}][quantity]" value="1" min="0.5" step="0.5" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono bg-white">
-            <input type="number" name="items[${reqItemRowIdx}][unit_price]" min="500" step="500" required placeholder="Unit Price *" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono bg-white">
+            <input type="number" name="items[${reqItemRowIdx}][quantity]" value="1" min="0.5" step="0.5" required placeholder="@js(__('shms.col_qty'))" aria-label="@js(__('shms.col_qty'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
+            <input type="number" name="items[${reqItemRowIdx}][unit_price]" min="500" step="500" required placeholder="@js(__('shms.req_unit_price'))" aria-label="@js(__('shms.req_unit_price'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
         </div>
     `;
     c.appendChild(div);
@@ -427,22 +473,24 @@ function updateChenji(input, disbursed, targetId) {
     if (!el) return;
     const diff = disbursed - spent;
     if (diff >= 0) {
-        el.textContent = `{{ $sw ? 'Chenji ya Kurudisha:' : 'Change to Return:' }} ${Math.round(diff).toLocaleString()} TZS`;
+        el.textContent = @js(__('shms.req_change_return')) + ' ' + Math.round(diff).toLocaleString() + ' TZS';
         el.className = 'text-[11px] font-mono font-bold text-[#0F766E]';
     } else {
-        el.textContent = `{{ $sw ? 'Ziada Iliyotumika:' : 'Excess Spent:' }} ${Math.round(Math.abs(diff)).toLocaleString()} TZS`;
+        el.textContent = @js(__('shms.req_excess_spent')) + ' ' + Math.round(Math.abs(diff)).toLocaleString() + ' TZS';
         el.className = 'text-[11px] font-mono font-bold text-amber-800';
     }
 }
 
 function filterReqStatus(bucket, btn) {
     document.querySelectorAll('.req-filter-btn').forEach(b => {
-        b.className = 'req-filter-btn px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer';
+        b.setAttribute('aria-selected', 'false');
+        b.className = 'req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer';
     });
-    btn.className = 'req-filter-btn px-3 py-1.5 rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer';
+    btn.setAttribute('aria-selected', 'true');
+    btn.className = 'req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer';
     document.querySelectorAll('.req-row').forEach(row => {
         row.classList.toggle('hidden', bucket !== 'all' && row.dataset.bucket !== bucket);
     });
 }
 </script>
-@endsection
+@endpush

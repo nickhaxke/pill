@@ -7,21 +7,26 @@
     $sw = app()->getLocale() === 'sw';
     $role = auth()->user()->roleEnum();
     $canOverrideProbation = $role->canOverrideDailyLock();
+    $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
+    $filterType = $filterType ?? 'all';
 @endphp
 
 <div class="space-y-4">
     {{-- Compact Toolbar --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_visitors') }}</h1>
+            <div>
+                <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_visitors') }}</h1>
+                <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.visitors_subtitle') }}</p>
+            </div>
             <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-xs font-semibold">
                 @foreach([
-                    'all' => $sw ? 'Zote' : 'All',
-                    'visitor' => $sw ? 'Wageni' : 'Visitors',
-                    'home_pass' => $sw ? 'Ruhusa' : 'Home Passes',
+                    'all' => __('shms.filter_all'),
+                    'visitor' => __('shms.filter_visitors'),
+                    'home_pass' => __('shms.filter_home_passes'),
                 ] as $tKey => $tLbl)
-                    <a href="{{ route('operations.visitors', ['type' => $tKey, 'centre_id' => $centreId]) }}"
-                       class="px-2.5 py-1 rounded-md transition {{ $filterType === $tKey ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">
+                    <a href="{{ route('operations.visitors', ['type' => $tKey, 'centre_id' => $centreId]) }}" aria-current="{{ $filterType === $tKey ? 'page' : 'false' }}"
+                       class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-md transition {{ $filterType === $tKey ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">
                         {{ $tLbl }}
                     </a>
                 @endforeach
@@ -29,28 +34,52 @@
         </div>
 
         <button type="button" onclick="openShmsDrawer('logVisitorPassDrawer')"
-                class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
-            + {{ $sw ? 'Rekodi Mgeni / Ruhusa' : 'Log Visitor / Pass' }}
+                class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
+            + {{ __('shms.log_visitor_pass') }}
         </button>
+    </div>
+
+    {{-- Search --}}
+    <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+        <label for="visitorSearch" class="sr-only">{{ __('shms.search_visitors') }}</label>
+        <input id="visitorSearch" type="search" placeholder="{{ __('shms.search_visitors') }}"
+               class="w-full max-w-sm rounded-lg border border-slate-300 bg-slate-50 focus:bg-white px-3 py-1.5 min-h-[36px] text-xs focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
     </div>
 
     {{-- Dense Visitors & Home Passes Table --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
-                <thead class="bg-slate-50 border-b border-slate-200 uppercase text-[11px] text-slate-500 font-semibold">
+                <caption class="sr-only">{{ __('shms.nav_visitors') }}</caption>
+                <thead class="bg-slate-50 border-b border-slate-200 uppercase text-[11px] text-slate-500 font-semibold sticky top-0 z-10">
                     <tr>
-                        <th class="px-4 py-2.5">{{ $sw ? 'Mteja' : 'Resident' }}</th>
-                        <th class="px-3 py-2.5">{{ $sw ? 'Aina' : 'Type' }}</th>
-                        <th class="px-3 py-2.5">{{ $sw ? 'Mgeni / Msindikizaji' : 'Visitor / Escort' }}</th>
-                        <th class="px-3 py-2.5">{{ $sw ? 'Ukaguzi & Vitu' : 'Items & Contraband' }}</th>
-                        <th class="px-3 py-2.5">{{ $sw ? 'Muda' : 'Time' }}</th>
-                        <th class="px-4 py-2.5 text-right">{{ $sw ? 'Hali' : 'Status' }}</th>
+                        <th scope="col" class="px-4 py-2.5">{{ __('shms.resident') }}</th>
+                        <th scope="col" class="px-3 py-2.5">{{ __('shms.type') }}</th>
+                        <th scope="col" class="px-3 py-2.5">{{ __('shms.visitor_escort') }}</th>
+                        <th scope="col" class="px-3 py-2.5">{{ __('shms.items_contraband') }}</th>
+                        <th scope="col" class="px-3 py-2.5">{{ __('shms.time') }}</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">{{ __('shms.status') }}</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-100" id="visitorTableBody">
                     @forelse($visits as $vp)
-                        <tr class="hover:bg-slate-50/70">
+                        @php
+                            $isOverdue = $vp->status === 'active' && $vp->entry_type === 'home_pass' && $vp->expected_return_at && $vp->expected_return_at->isPast() && !$vp->is_overnight;
+                            $vpPassPayload = [
+                                'client' => $vp->client->displayName(),
+                                'code' => $vp->client->client_code,
+                                'type' => $vp->entry_type,
+                                'visitor' => $vp->visitor_or_escort_name,
+                                'relation' => $vp->relationship,
+                                'phone' => $vp->phone,
+                                'started' => $vp->started_at?->format('d M Y H:i'),
+                                'expected' => $vp->expected_return_at?->format('d M Y H:i'),
+                                'overnight' => (bool) $vp->is_overnight,
+                                'centre' => $vp->centre?->name,
+                            ];
+                        @endphp
+                        <tr class="hover:bg-slate-50/70"
+                            data-visitor-search="{{ strtolower(($vp->client->displayName() ?? '') . ' ' . ($vp->visitor_or_escort_name ?? '') . ' ' . ($vp->phone ?? '') . ' ' . $vp->entry_type) }}">
                             <td class="px-4 py-2.5">
                                 <a href="{{ route('clients.show', $vp->client_id) }}" class="font-bold text-slate-900 hover:text-[#0D9488]">
                                     {{ $vp->client->displayName() }}
@@ -58,152 +87,222 @@
                                 <div class="font-mono text-[11px] text-slate-500">
                                     {{ $vp->centre?->code }}
                                     @if($vp->admission?->isInProbation())
-                                        &bull; <span class="text-amber-700 font-semibold">Probation {{ $vp->admission->stayDayCount() }}/90d</span>
+                                        &bull; <span class="text-amber-700 font-semibold">{{ __('shms.probation') }} {{ $vp->admission->stayDayCount() }}/90d</span>
                                     @endif
                                 </div>
                             </td>
                             <td class="px-3 py-2.5">
                                 <span class="px-2 py-0.5 rounded text-[10.5px] font-bold uppercase {{ $vp->entry_type === 'home_pass' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700' }}">
-                                    {{ str_replace('_', ' ', $vp->entry_type) }}
+                                    {{ $vp->entry_type === 'home_pass' ? __('shms.home_pass') : __('shms.visitor_type') }}
                                 </span>
                                 @if($vp->is_overnight)
-                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">OVERNIGHT</span>
+                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">{{ __('shms.overnight') }}</span>
                                 @endif
                             </td>
                             <td class="px-3 py-2.5">
-                                <div class="font-semibold text-slate-800">{{ $vp->visitor_or_escort_name }} <span class="text-slate-400 font-normal">({{ $vp->relationship }})</span></div>
+                                <div class="font-semibold text-slate-800">{{ $vp->visitor_or_escort_name }} <span class="text-slate-500 font-normal">({{ $vp->relationship }})</span></div>
                                 @if($vp->phone)<div class="font-mono text-[11px] text-slate-500">{{ $vp->phone }}</div>@endif
                             </td>
                             <td class="px-3 py-2.5">
-                                <div>{{ $vp->items_brought ?: 'None' }}</div>
+                                <div>{{ $vp->items_brought ?: __('shms.none') }}</div>
                                 @if($vp->contraband_cleared)
-                                    <span class="text-[10.5px] text-emerald-700 font-semibold">&#10003; Contraband Cleared</span>
+                                    <span class="inline-flex items-center gap-1 text-[10.5px] text-emerald-700 font-semibold">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                        {{ __('shms.contraband_cleared') }}
+                                    </span>
                                 @endif
                                 @if($vp->override_reason)
-                                    <div class="text-[10.5px] text-amber-700 truncate max-w-[180px]">Approval: {{ $vp->override_reason }}</div>
+                                    <div class="text-[10.5px] text-amber-700 truncate max-w-[180px]">{{ __('shms.approval') }}: {{ $vp->override_reason }}</div>
                                 @endif
                             </td>
                             <td class="px-3 py-2.5 font-mono text-[11px] text-slate-500">
-                                <div>In: {{ $vp->started_at?->format('d M H:i') }}</div>
+                                <div>{{ __('shms.in_time') }}: {{ $vp->started_at?->format('d M Y H:i') }}</div>
                                 @if($vp->ended_at)
-                                    <div class="text-emerald-700">Out: {{ $vp->ended_at->format('d M H:i') }}</div>
+                                    <div class="text-emerald-700">{{ __('shms.out_time') }}: {{ $vp->ended_at->format('d M Y H:i') }}</div>
                                 @elseif($vp->expected_return_at)
-                                    <div class="text-amber-700">Due: {{ $vp->expected_return_at->format('d M H:i') }}</div>
+                                    <div class="{{ $isOverdue ? 'text-red-700 font-semibold' : 'text-amber-700' }}">{{ __('shms.due_time') }}: {{ $vp->expected_return_at->format('d M Y H:i') }}</div>
+                                @endif
+                                @if($isOverdue)
+                                    <div class="text-red-700 font-bold text-[10.5px]">{{ __('shms.overdue') }}</div>
                                 @endif
                             </td>
                             <td class="px-4 py-2.5 text-right">
                                 @if($vp->status === 'active')
-                                    <form method="POST" action="{{ route('operations.visitors.complete', $vp) }}">
-                                        @csrf
-                                        <button type="submit" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">
-                                            {{ $vp->entry_type === 'home_pass' ? 'Mark Returned' : 'Check Out' }}
+                                    <div class="inline-flex flex-wrap items-center justify-end gap-1">
+                                        <button type="button" onclick="printVisitorPass(this)"
+                                                data-pass="{{ json_encode($vpPassPayload) }}"
+                                                class="px-2 py-1.5 min-h-[32px] rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
+                                            {{ __('shms.print_pass') }}
                                         </button>
-                                    </form>
+                                        <form method="POST" action="{{ route('operations.visitors.complete', $vp) }}"
+                                              data-confirm="{{ __('shms.confirm_visitor_complete_message') }}"
+                                              data-confirm-title="{{ $vp->entry_type === 'home_pass' ? __('shms.confirm_return_title') : __('shms.confirm_checkout_title') }}"
+                                              data-confirm-label="{{ $vp->entry_type === 'home_pass' ? __('shms.mark_returned') : __('shms.check_out') }}"
+                                              data-confirm-variant="primary">
+                                            @csrf
+                                            <button type="submit" class="px-2.5 py-1.5 min-h-[32px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">
+                                                {{ $vp->entry_type === 'home_pass' ? __('shms.mark_returned') : __('shms.check_out') }}
+                                            </button>
+                                        </form>
+                                    </div>
                                 @else
-                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10.5px] font-semibold">CLOSED</span>
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10.5px] font-semibold">{{ __('shms.closed') }}</span>
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
+                        <tr>
+                            <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                <p class="text-xs font-medium">{{ __('shms.no_visitors_yet') }}</p>
+                            </td>
+                        </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        <p id="visitorSearchEmpty" class="hidden px-4 py-6 text-center text-xs text-slate-500">{{ __('shms.no_visitors_match') }}</p>
     </div>
 </div>
 
 {{-- Slide-Over Drawer: Log Visitor or Home Pass --}}
-<div id="logVisitorPassDrawer" data-shms-drawer class="fixed inset-0 z-50 {{ $errors->any() ? '' : 'hidden' }} no-print" role="dialog" aria-modal="true">
-    <div onclick="closeShmsDrawer('logVisitorPassDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+<div id="logVisitorPassDrawer" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="logVisitorPassDrawer-title" aria-hidden="true">
+    <div onclick="closeShmsDrawer('logVisitorPassDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-        <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900">+ {{ $sw ? 'Rekodi Mgeni / Ruhusa' : 'Log Visitor or Home Pass' }}</h2>
-            <button type="button" onclick="closeShmsDrawer('logVisitorPassDrawer')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+        <div class="shrink-0 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+            <h2 id="logVisitorPassDrawer-title" class="text-sm font-bold text-slate-900">+ {{ __('shms.log_visitor_pass') }}</h2>
+            <button type="button" onclick="closeShmsDrawer('logVisitorPassDrawer')" class="w-9 h-9 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer flex items-center justify-center" aria-label="{{ __('shms.close') }}">{!! $closeIcon !!}</button>
         </div>
-        <form method="POST" action="{{ route('operations.visitors.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+        <form method="POST" action="{{ route('operations.visitors.store') }}" class="flex-1 flex flex-col min-h-0 text-xs">
             @csrf
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Mteja *' : 'Resident *' }}</label>
-                <select name="admission_id" id="visitorAdmSelect" onchange="checkProbationResident(this)" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                    @foreach($admissions as $adm)
-                        <option value="{{ $adm->id }}" data-probation="{{ $adm->isInProbation() ? '1' : '0' }}" data-day="{{ $adm->stayDayCount() }}">
-                            {{ $adm->client->client_code }} — {{ $adm->client->displayName() }} ({{ $adm->isInProbation() ? 'Probation '.$adm->stayDayCount().'/90d' : 'Day '.$adm->stayDayCount() }})
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div id="probationRuleNotice" class="hidden p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
-                <div class="font-bold">&#9888; 90-Day Probation Restriction Active</div>
-                <div class="text-[11px]">Visits and off-premise passes require House Manager pre-approval; overnight passes require explicit override reason.</div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="flex-1 overflow-y-auto p-5 space-y-3.5">
+                @include('clients.partials.form-errors')
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Entry Type *</label>
-                    <select name="entry_type" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white font-semibold">
-                        <option value="visitor">On-Premise Visitor</option>
-                        <option value="home_pass">Off-Premise Pass</option>
+                    <label for="visitorAdmSelect" class="block font-semibold text-slate-700 mb-1">{{ __('shms.resident') }} *</label>
+                    <select name="admission_id" id="visitorAdmSelect" onchange="checkProbationResident(this)" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] bg-white">
+                        @foreach($admissions as $adm)
+                            <option value="{{ $adm->id }}" data-probation="{{ $adm->isInProbation() ? '1' : '0' }}" data-day="{{ $adm->stayDayCount() }}">
+                                {{ $adm->client->client_code }} — {{ $adm->client->displayName() }} ({{ $adm->isInProbation() ? __('shms.probation') . ' ' . $adm->stayDayCount() . '/90d' : __('shms.stay_day') . ' ' . $adm->stayDayCount() }})
+                            </option>
+                        @endforeach
                     </select>
                 </div>
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Relation *</label>
-                    <input type="text" name="relationship" required placeholder="Mother / Sponsor" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                </div>
-            </div>
 
-            <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Visitor / Escort Name *</label>
-                    <input type="text" name="visitor_or_escort_name" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                </div>
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Mobile</label>
-                    <input type="text" name="phone" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                </div>
-            </div>
-
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Items Brought / Pass Destination</label>
-                <input type="text" name="items_brought" placeholder="Clothes, soap / Clinic escort" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-            </div>
-
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Expected Return (For Home Pass)</label>
-                <input type="datetime-local" name="expected_return_at" class="w-full rounded-lg border border-slate-300 px-2.5 py-2">
-            </div>
-
-            <div class="space-y-2 pt-1">
-                <label class="flex items-center gap-2 font-semibold text-emerald-800 cursor-pointer">
-                    <input type="checkbox" name="contraband_cleared" value="1" checked class="rounded text-emerald-600">
-                    <span>Contraband &amp; Substance Inspection Cleared</span>
-                </label>
-
-                <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="is_overnight" value="1" class="rounded text-amber-600">
-                    <span>Overnight Off-Premise Pass</span>
-                </label>
-
-                @if($canOverrideProbation)
-                    <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                        <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                            <input type="checkbox" name="probation_override_approved" value="1" class="rounded text-[#0D9488]">
-                            <span>House Manager Probation Approval</span>
-                        </label>
-                        <input type="text" name="override_reason" placeholder="Approval / override reason (mandatory for 90d overnight)" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                <div id="probationRuleNotice" class="hidden p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+                    <div class="font-bold flex items-center gap-1.5">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                        {{ __('shms.probation_rule_title') }}
                     </div>
-                @endif
-            </div>
+                    <div class="text-[11px]">{{ __('shms.probation_rule_hint') }}</div>
+                </div>
 
-            <div class="pt-3 flex justify-end gap-2">
-                <button type="button" onclick="closeShmsDrawer('logVisitorPassDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">Save Entry</button>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="visitorEntryType" class="block font-semibold text-slate-700 mb-1">{{ __('shms.entry_type') }} *</label>
+                        <select id="visitorEntryType" name="entry_type" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] bg-white font-semibold">
+                            <option value="visitor">{{ __('shms.visitor_onpremise') }}</option>
+                            <option value="home_pass">{{ __('shms.offpremise_pass') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="visitorRelation" class="block font-semibold text-slate-700 mb-1">{{ __('shms.relationship') }} *</label>
+                        <input id="visitorRelation" type="text" name="relationship" required placeholder="{{ __('shms.relationship_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px]">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="visitorName" class="block font-semibold text-slate-700 mb-1">{{ __('shms.visitor_escort_name') }} *</label>
+                        <input id="visitorName" type="text" name="visitor_or_escort_name" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px]">
+                    </div>
+                    <div>
+                        <label for="visitorPhone" class="block font-semibold text-slate-700 mb-1">{{ __('shms.mobile') }}</label>
+                        <input id="visitorPhone" type="text" name="phone" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] font-mono">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="visitorItems" class="block font-semibold text-slate-700 mb-1">{{ __('shms.items_brought_destination') }}</label>
+                    <input id="visitorItems" type="text" name="items_brought" placeholder="{{ __('shms.items_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px]">
+                </div>
+
+                <div>
+                    <label for="visitorExpected" class="block font-semibold text-slate-700 mb-1">{{ __('shms.expected_return') }}</label>
+                    <input id="visitorExpected" type="datetime-local" name="expected_return_at" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] font-mono">
+                </div>
+
+                <div class="space-y-2 pt-1">
+                    <label class="flex items-center gap-2 font-semibold text-emerald-800 cursor-pointer">
+                        <input type="checkbox" name="contraband_cleared" value="1" checked class="rounded accent-emerald-600">
+                        <span>{{ __('shms.contraband_cleared') }}</span>
+                    </label>
+
+                    <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="is_overnight" value="1" class="rounded accent-amber-600">
+                        <span>{{ __('shms.overnight_pass') }}</span>
+                    </label>
+
+                    @if($canOverrideProbation)
+                        <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                            <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                                <input type="checkbox" name="probation_override_approved" value="1" class="rounded accent-[#0D9488]">
+                                <span>{{ __('shms.probation_approval') }}</span>
+                            </label>
+                            <label for="visitorOverrideReason" class="sr-only">{{ __('shms.override_reason') }}</label>
+                            <input id="visitorOverrideReason" type="text" name="override_reason" placeholder="{{ __('shms.override_reason_placeholder') }}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 min-h-[36px] bg-white">
+                        </div>
+                    @endif
+                </div>
+            </div>
+            <div class="shrink-0 px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('logVisitorPassDrawer')" class="px-4 py-2 min-h-[38px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.save_entry') }}</button>
             </div>
         </form>
     </div>
 </div>
 
+{{-- Printable Visitor Pass Modal --}}
+<div id="visitorPassPrintModal" data-shms-drawer class="fixed inset-0 z-[70] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="visitorPassModal-title" aria-hidden="true">
+    <div onclick="closeShmsDrawer('visitorPassPrintModal')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+    <div class="fixed inset-0 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+                <h2 id="visitorPassModal-title" class="text-sm font-bold text-slate-900">{{ __('shms.visitor_pass') }}</h2>
+                <button type="button" onclick="closeShmsDrawer('visitorPassPrintModal')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer flex items-center justify-center" aria-label="{{ __('shms.close') }}">{!! $closeIcon !!}</button>
+            </div>
+            <div id="visitorPassPrintBody" class="p-5 text-xs space-y-2">
+                <div class="text-center border-b border-dashed border-slate-300 pb-2">
+                    <div class="font-extrabold text-sm text-[#0B1F3A]">SHMS — {{ __('shms.visitor_pass') }}</div>
+                    <div class="text-[10px] uppercase tracking-wide text-slate-500" id="vpCentre"></div>
+                </div>
+                <dl class="space-y-1.5">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.resident') }}</dt><dd id="vpClient" class="font-bold text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.client_code') }}</dt><dd id="vpCode" class="font-mono text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.type') }}</dt><dd id="vpType" class="font-semibold text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.visitor_escort') }}</dt><dd id="vpVisitor" class="font-semibold text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.mobile') }}</dt><dd id="vpPhone" class="font-mono text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.in_time') }}</dt><dd id="vpStarted" class="font-mono text-right"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('shms.expected_return') }}</dt><dd id="vpExpected" class="font-mono text-right"></dd></div>
+                </dl>
+                <div class="pt-3 border-t border-dashed border-slate-300 grid grid-cols-2 gap-4 text-[10px] text-slate-500">
+                    <div class="pt-6 border-t border-slate-300">{{ __('shms.guardian_signature') }}</div>
+                    <div class="pt-6 border-t border-slate-300">{{ __('shms.reception_signature') }}</div>
+                </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('visitorPassPrintModal')" class="px-3 py-2 min-h-[38px] rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="button" onclick="window.print()" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">{{ __('shms.print_pass') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if($errors->any())
+    <script>document.addEventListener('DOMContentLoaded', () => { if (typeof openShmsDrawer === 'function') openShmsDrawer('logVisitorPassDrawer'); });</script>
+@endif
+@endsection
+
+@push('scripts')
 <script>
 function checkProbationResident(select) {
     const opt = select?.options[select.selectedIndex];
@@ -212,9 +311,40 @@ function checkProbationResident(select) {
         notice.classList.toggle('hidden', opt.dataset.probation !== '1');
     }
 }
+
+function printVisitorPass(btn) {
+    let d = {};
+    try { d = JSON.parse(btn.dataset.pass || '{}'); } catch (e) { d = {}; }
+    document.getElementById('vpCentre').textContent = d.centre || '';
+    document.getElementById('vpClient').textContent = d.client || '';
+    document.getElementById('vpCode').textContent = d.code || '';
+    document.getElementById('vpType').textContent = (d.type === 'home_pass' ? @json(__('shms.home_pass')) : @json(__('shms.visitor_type'))) + (d.overnight ? ' • ' + @json(__('shms.overnight')) : '');
+    document.getElementById('vpVisitor').textContent = (d.visitor || '') + (d.relation ? ' (' + d.relation + ')' : '');
+    document.getElementById('vpPhone').textContent = d.phone || '—';
+    document.getElementById('vpStarted').textContent = d.started || '—';
+    document.getElementById('vpExpected').textContent = d.expected || '—';
+    openShmsDrawer('visitorPassPrintModal');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const sel = document.getElementById('visitorAdmSelect');
     if (sel) checkProbationResident(sel);
+
+    const search = document.getElementById('visitorSearch');
+    const tbody = document.getElementById('visitorTableBody');
+    const empty = document.getElementById('visitorSearchEmpty');
+    if (search && tbody) {
+        search.addEventListener('input', () => {
+            const q = search.value.trim().toLowerCase();
+            let visible = 0;
+            tbody.querySelectorAll('[data-visitor-search]').forEach(row => {
+                const match = !q || (row.dataset.visitorSearch || '').includes(q);
+                row.classList.toggle('hidden', !match);
+                if (match) visible++;
+            });
+            if (empty) empty.classList.toggle('hidden', visible > 0);
+        });
+    }
 });
 </script>
-@endsection
+@endpush

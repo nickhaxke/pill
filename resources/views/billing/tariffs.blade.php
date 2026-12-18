@@ -4,167 +4,197 @@
 
 @section('content')
 @php
-    $sw = app()->getLocale() === 'sw';
     $canApprove = auth()->user()->roleEnum()->canApproveBillingAdjustments();
+    $shiftStatusMap = [
+        'open' => ['tar_shift_open', 'border-sky-200 bg-sky-50 text-sky-800'],
+        'closed_pending_verify' => ['tar_shift_pending', 'border-amber-200 bg-amber-50 text-amber-800'],
+        'verified' => ['tar_shift_verified', 'border-emerald-200 bg-emerald-50 text-emerald-700'],
+    ];
 @endphp
 
 <div class="space-y-4">
-    {{-- Compact Toolbar --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
             <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_tariffs') }}</h1>
             @if($myOpenShift)
-                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-xs font-bold">
-                    {{ $myOpenShift->shift_no }}
+                <span class="px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 font-mono text-xs font-bold">
+                    {{ __('shms.tar_open_shift_badge', ['no' => $myOpenShift->shift_no]) }}
                 </span>
             @endif
         </div>
-
         <div class="flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" onclick="openShmsDrawer('cashierShiftDrawer')" class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
-                {{ $myOpenShift ? ($sw ? 'Funga Zamu ya Keshia' : 'Close Cashier Shift') : '+ ' . ($sw ? 'Fungua Zamu' : 'Open Shift') }}
+            <button type="button" onclick="openShmsDrawer('cashierShiftDrawer')" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
+                {{ $myOpenShift ? __('shms.tar_close_shift') : '+ ' . __('shms.tar_open_shift') }}
             </button>
             @if($canApprove)
-                <button type="button" onclick="openShmsDrawer('addTariffDrawer')" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">
-                    + {{ $sw ? 'Ongeza Bei' : 'Add Tariff' }}
+                <button type="button" onclick="openShmsDrawer('addTariffDrawer')" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">
+                    + {{ __('shms.tar_add_tariff') }}
                 </button>
             @endif
-            <a href="{{ route('billing.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">
+            <a href="{{ route('billing.index') }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">
                 &larr; {{ __('shms.nav_billing') }}
             </a>
         </div>
     </div>
 
-    {{-- Table 1: Pending Adjustments --}}
+    @if($errors->any())
+        <div role="alert" class="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-xs text-rose-800 space-y-0.5">
+            @foreach($errors->all() as $err)<div>{{ $err }}</div>@endforeach
+        </div>
+    @endif
+
+    {{-- Pending adjustments --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-900">{{ $sw ? 'Maombi ya Punguzo Yanayosubiri Idhini' : 'Pending Bill Adjustment Requests' }}</span>
-            <span class="font-mono text-[11px] font-bold {{ $pendingAdjustments->isNotEmpty() ? 'text-amber-700' : 'text-slate-400' }}">
-                {{ $pendingAdjustments->count() }}
-            </span>
+            <span class="font-bold text-slate-900">{{ __('shms.adjustments_to_decide') }}</span>
+            <span class="font-mono text-[11px] font-bold {{ $pendingAdjustments->isNotEmpty() ? 'text-amber-700' : 'text-slate-400' }}">{{ $pendingAdjustments->count() }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
+                <caption class="sr-only">{{ __('shms.adjustments_to_decide') }}</caption>
                 <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
                     <tr>
-                        <th class="py-2 px-3">{{ $sw ? 'Mteja & Ankara' : 'Client & Invoice' }}</th>
-                        <th class="py-2 px-3">{{ $sw ? 'Aina' : 'Type' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi' : 'Amount' }}</th>
-                        <th class="py-2 px-3">{{ $sw ? 'Sababu & Muombaji' : 'Reason & Requester' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Hatua' : 'Action' }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.client') }} / {{ __('shms.col_invoice_no') }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.col_type') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_amount') }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.bill_reason') }} / {{ __('shms.bill_requester') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_status') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($pendingAdjustments as $adj)
-                        <tr class="bg-amber-50/30">
+                        @php
+                            $stKey = 'shms.status_' . $adj->status;
+                            $stLabel = \Illuminate\Support\Facades\Lang::has($stKey) ? __($stKey) : ucfirst(str_replace('_', ' ', $adj->status));
+                            $stTone = $adj->status === 'pending' ? 'border-amber-200 bg-amber-50 text-amber-800' : ($adj->status === 'approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700');
+                            $typeLabel = __('shms.status_' . ($adj->adjustment_type === 'credit_note' ? 'credit' : $adj->adjustment_type));
+                            if (! \Illuminate\Support\Facades\Lang::has('shms.status_' . ($adj->adjustment_type === 'credit_note' ? 'credit' : $adj->adjustment_type))) {
+                                $typeLabel = ucfirst(str_replace('_', ' ', $adj->adjustment_type));
+                            }
+                        @endphp
+                        <tr class="{{ $adj->status === 'pending' ? 'bg-amber-50/30' : '' }}">
                             <td class="py-2.5 px-3">
                                 <div class="font-bold text-slate-900">{{ $adj->client?->full_name }}</div>
                                 <div class="font-mono text-[11px] text-slate-500">{{ $adj->invoice?->invoice_no }} &bull; {{ $adj->invoice?->centre?->name }}</div>
                             </td>
-                            <td class="py-2.5 px-3 uppercase font-semibold text-amber-800">{{ str_replace('_', ' ', $adj->adjustment_type) }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">TZS {{ number_format($adj->amount) }}</td>
+                            <td class="py-2.5 px-3 font-semibold text-slate-700">{{ $typeLabel }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">TZS {{ number_format((float) $adj->amount) }}</td>
                             <td class="py-2.5 px-3 text-slate-600">
                                 <div>{{ $adj->reason }}</div>
                                 <div class="text-[11px] text-slate-400">{{ $adj->requester?->name }}</div>
                             </td>
                             <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                                @if($canApprove)
+                                @if($adj->status === 'pending' && $canApprove)
                                     <form method="POST" action="{{ route('billing.adjustments.decide', $adj) }}" class="inline-flex gap-1.5">
                                         @csrf
-                                        <button type="submit" name="decision" value="approved" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
-                                            {{ $sw ? 'Idhinisha' : 'Approve' }}
+                                        <button type="submit" name="decision" value="approved"
+                                                data-confirm-title="{{ __('shms.tar_approve_adjustment') }}"
+                                                data-confirm-message="{{ __('shms.tar_approve_adjustment_msg', ['amount' => number_format((float) $adj->amount)]) }}"
+                                                data-confirm-label="{{ __('shms.tar_approve') }}" data-confirm-variant="primary"
+                                                class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                                            {{ __('shms.tar_approve') }}
                                         </button>
-                                        <button type="submit" name="decision" value="rejected" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">
-                                            {{ $sw ? 'Kataa' : 'Reject' }}
+                                        <button type="submit" name="decision" value="rejected"
+                                                data-confirm-title="{{ __('shms.tar_reject_adjustment') }}"
+                                                data-confirm-message="{{ __('shms.tar_reject_adjustment_msg') }}"
+                                                data-confirm-label="{{ __('shms.tar_reject') }}" data-confirm-variant="danger"
+                                                class="px-2.5 py-1 min-h-[32px] rounded bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">
+                                            {{ __('shms.tar_reject') }}
                                         </button>
                                     </form>
                                 @else
-                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">{{ $sw ? 'Inasubiri HQ' : 'Pending HQ' }}</span>
+                                    <span class="px-2 py-0.5 rounded border text-[10px] font-bold uppercase {{ $stTone }}">{{ $adj->status === 'pending' ? __('shms.tar_pending_hq') : $stLabel }}</span>
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-6 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna maombi ya punguzo yanayosubiri.' : 'No pending adjustment requests.' }}</td></tr>
+                        <tr><td colspan="5" class="py-6 px-3 text-center text-slate-400">{{ __('shms.tar_no_adjustments') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
-    {{-- Table 2: Recent Cashier Shifts --}}
+    {{-- Cashier shifts --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-900">{{ $sw ? 'Zamu za Keshia' : 'Cashier Shifts' }}</span>
+            <span class="font-bold text-slate-900">{{ __('shms.tar_cashier_shifts') }}</span>
             <span class="font-mono text-[11px] text-slate-500">{{ $shifts->count() }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
+                <caption class="sr-only">{{ __('shms.tar_cashier_shifts') }}</caption>
                 <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
                     <tr>
-                        <th class="py-2 px-3">{{ $sw ? 'Zamu & Kituo' : 'Shift & Centre' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Taslimu' : 'Cash' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Simu/Benki' : 'Mobile/Bank' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Iliyohesabiwa' : 'Counted' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Tofauti' : 'Variance' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Hali' : 'Status' }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.col_shift_no') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_cash') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_mobile_bank') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.tar_counted') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_variance') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_status') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($shifts as $sh)
-                        <tr>
+                        @php
+                            [$stKey, $stTone] = $shiftStatusMap[$sh->status] ?? ['tar_shift_open', 'border-slate-200 bg-slate-50 text-slate-600'];
+                            $variance = (float) $sh->variance_amount;
+                        @endphp
+                        <tr class="hover:bg-slate-50/60">
                             <td class="py-2.5 px-3">
-                                <div class="font-mono font-bold text-slate-900">{{ $sh->shift_no }}</div>
-                                <div class="text-[11px] text-slate-500">{{ $sh->centre?->name }} &bull; {{ $sh->cashier?->name }}</div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-mono font-bold text-slate-900">{{ $sh->shift_no }}</span>
+                                    <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase {{ $stTone }}">{{ __($stKey) }}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500">{{ $sh->centre?->name }} &bull; {{ $sh->cashier?->name }} &bull; {{ $sh->opened_at?->format('d M Y H:i') ?? '—' }}</div>
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format($sh->cash_collected) }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format($sh->mobile_collected + $sh->bank_collected) }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format($sh->counted_cash) }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold {{ abs($sh->variance_amount) > 0 ? 'text-rose-600' : 'text-emerald-700' }}">
-                                {{ number_format($sh->variance_amount) }}
+                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format((float) $sh->cash_collected) }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format((float) $sh->mobile_collected + (float) $sh->bank_collected) }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono">{{ number_format((float) $sh->counted_cash) }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold {{ $variance < 0 ? 'text-rose-700' : ($variance > 0 ? 'text-amber-700' : 'text-emerald-700') }}">
+                                {{ $variance > 0 ? '+' : '' }}{{ number_format($variance) }}
                             </td>
                             <td class="py-2.5 px-3 text-right">
-                                @if($sh->status === 'closed_pending_verify')
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">{{ $sw ? 'Inasubiri' : 'Pending Verify' }}</span>
-                                        @if($canApprove)
-                                            <form method="POST" action="{{ route('billing.shift.verify', $sh) }}">
-                                                @csrf
-                                                <button type="submit" class="px-2 py-0.5 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-[10px] font-bold cursor-pointer">
-                                                    {{ $sw ? 'Thibitisha' : 'Verify' }}
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                @elseif($sh->status === 'verified')
-                                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">{{ $sw ? 'Imethibitishwa' : 'Verified' }}</span>
+                                @if($sh->status === 'closed_pending_verify' && $canApprove)
+                                    <form method="POST" action="{{ route('billing.shift.verify', $sh) }}">
+                                        @csrf
+                                        <button type="submit"
+                                                data-confirm-title="{{ __('shms.tar_verify_shift') }}"
+                                                data-confirm-message="{{ __('shms.tar_verify_shift_msg', ['no' => $sh->shift_no]) }}"
+                                                data-confirm-label="{{ __('shms.tar_verify') }}" data-confirm-variant="primary"
+                                                class="px-2 py-1 min-h-[32px] rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-[10px] font-bold cursor-pointer">
+                                            {{ __('shms.tar_verify') }}
+                                        </button>
+                                    </form>
                                 @else
-                                    <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold uppercase">{{ $sw ? 'Wazi' : 'Open' }}</span>
+                                    <span class="text-[10px] text-slate-400">{{ __('shms.tar_variance_hint') }}</span>
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-6 px-3 text-center text-slate-400">{{ $sw ? 'Hakuna zamu za keshia zilizorekodiwa.' : 'No cashier shifts recorded yet.' }}</td></tr>
+                        <tr><td colspan="6" class="py-6 px-3 text-center text-slate-400">{{ __('shms.tar_no_shifts') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
-    {{-- Table 3: Master Service Tariffs --}}
+    {{-- Master tariffs --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-900">{{ $sw ? 'Orodha ya Bei za Huduma' : 'Master Service Tariffs' }}</span>
+            <span class="font-bold text-slate-900">{{ __('shms.tar_master_tariffs') }}</span>
             <span class="font-mono text-[11px] text-slate-500">{{ $tariffs->count() }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
+                <caption class="sr-only">{{ __('shms.tar_master_tariffs') }}</caption>
                 <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
                     <tr>
-                        <th class="py-2 px-3">{{ $sw ? 'Msimbo' : 'Code' }}</th>
-                        <th class="py-2 px-3">{{ $sw ? 'Huduma' : 'Service Name' }}</th>
-                        <th class="py-2 px-3">{{ $sw ? 'Kategoria' : 'Category' }}</th>
-                        <th class="py-2 px-3">{{ $sw ? 'Kiwango' : 'Scope' }}</th>
-                        <th class="py-2 px-3 text-right">{{ $sw ? 'Bei' : 'Default Price' }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.tar_code') }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.tar_service_name') }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.tar_category') }}</th>
+                        <th scope="col" class="py-2 px-3">{{ __('shms.tar_scope') }}</th>
+                        <th scope="col" class="py-2 px-3 text-right">{{ __('shms.tar_default_price') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -172,9 +202,9 @@
                         <tr class="hover:bg-slate-50/70">
                             <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $t->code }}</td>
                             <td class="py-2.5 px-3 font-semibold text-slate-800">{{ $t->name }}</td>
-                            <td class="py-2.5 px-3 uppercase text-slate-500">{{ str_replace('_', ' ', $t->category) }}</td>
-                            <td class="py-2.5 px-3 uppercase text-slate-600">{{ $t->tier_scope }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-[#0F766E]">{{ $t->currency }} {{ number_format($t->default_price) }}</td>
+                            <td class="py-2.5 px-3 text-slate-600">{{ ucfirst(str_replace('_', ' ', $t->category)) }}</td>
+                            <td class="py-2.5 px-3 text-slate-600">{{ ucfirst($t->tier_scope) }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold text-[#0F766E]">{{ $t->currency }} {{ number_format((float) $t->default_price) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -183,108 +213,113 @@
     </div>
 </div>
 
-{{-- Drawer 1: Open / Close Cashier Shift --}}
-<div id="cashierShiftDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+{{-- Cashier shift drawer --}}
+<div id="cashierShiftDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cashierShiftDrawer-title">
     <div onclick="closeShmsDrawer('cashierShiftDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-        <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900">
-                {{ $myOpenShift ? ($sw ? 'Funga Zamu ya Keshia' : 'Close Active Cashier Shift') : ($sw ? 'Fungua Zamu ya Keshia' : 'Open Cashier Shift') }}
+        <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+            <h2 id="cashierShiftDrawer-title" class="text-sm font-bold text-slate-900">
+                {{ $myOpenShift ? __('shms.tar_close_shift') : __('shms.tar_open_shift') }}
             </h2>
-            <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+            <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         @if(!$myOpenShift)
-            <form method="POST" action="{{ route('billing.shift.open') }}" class="p-5 space-y-3.5 text-xs">
+            <form method="POST" action="{{ route('billing.shift.open') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                 @csrf
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }}</label>
-                    <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                    <label for="shiftCentre" class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }}</label>
+                    <select id="shiftCentre" name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
                         @foreach($accessibleCentres as $c)
                             <option value="{{ $c->id }}">{{ $c->name }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Fedha ya Kuanzia (TZS)' : 'Opening Cash Float (TZS)' }}</label>
-                    <input type="number" name="opening_cash" value="0" min="0" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                    <label for="shiftOpeningCash" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_opening_float') }}</label>
+                    <input id="shiftOpeningCash" type="number" name="opening_cash" value="0" min="0" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                 </div>
-                <div class="pt-3 flex justify-end gap-2">
-                    <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                    <button type="submit" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ $sw ? 'Fungua Zamu' : 'Start Shift' }}</button>
+                <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                    <button type="submit" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.tar_start_shift') }}</button>
                 </div>
             </form>
         @else
-            <form method="POST" action="{{ route('billing.shift.close') }}" class="p-5 space-y-3.5 text-xs">
+            <form method="POST" action="{{ route('billing.shift.close') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                 @csrf
                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono space-y-1">
-                    <div class="flex justify-between"><span>{{ $sw ? 'Kuanzia' : 'Opening' }}:</span><strong>{{ number_format($myOpenShift->opening_cash) }}</strong></div>
-                    <div class="flex justify-between"><span>{{ $sw ? 'Taslimu' : 'Cash Coll.' }}:</span><strong>{{ number_format($myOpenShift->cash_collected) }}</strong></div>
-                    <div class="flex justify-between"><span>{{ $sw ? 'Simu/Benki' : 'Mobile/Bank' }}:</span><strong>{{ number_format($myOpenShift->mobile_collected + $myOpenShift->bank_collected) }}</strong></div>
+                    <div class="flex justify-between"><span>{{ __('shms.tar_opening') }}</span><strong>{{ number_format((float) $myOpenShift->opening_cash) }}</strong></div>
+                    <div class="flex justify-between"><span>{{ __('shms.col_cash') }}</span><strong>{{ number_format((float) $myOpenShift->cash_collected) }}</strong></div>
+                    <div class="flex justify-between"><span>{{ __('shms.col_mobile_bank') }}</span><strong>{{ number_format((float) $myOpenShift->mobile_collected + (float) $myOpenShift->bank_collected) }}</strong></div>
                     <div class="flex justify-between text-[#0F766E] font-bold pt-1 border-t border-slate-200">
-                        <span>{{ $sw ? 'Jumla Inayotarajiwa' : 'Expected Cash' }}:</span>
-                        <span>TZS {{ number_format((float)$myOpenShift->opening_cash + (float)$myOpenShift->cash_collected) }}</span>
+                        <span>{{ __('shms.tar_expected_cash') }}</span>
+                        <span>TZS {{ number_format((float) $myOpenShift->opening_cash + (float) $myOpenShift->cash_collected) }}</span>
                     </div>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Fedha Iliyohesabiwa (TZS) *' : 'Counted Physical Cash (TZS) *' }}</label>
-                    <input type="number" name="counted_cash" min="0" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                    <label for="shiftCountedCash" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_counted_cash') }} *</label>
+                    <input id="shiftCountedCash" type="number" name="counted_cash" min="0" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                 </div>
-                <div class="pt-3 flex justify-end gap-2">
-                    <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                    <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ $sw ? 'Funga Zamu' : 'Close & Reconcile' }}</button>
+                <p class="text-[11px] text-slate-500">{{ __('shms.tar_close_warning') }}</p>
+                <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                    <button type="submit"
+                            data-confirm-title="{{ __('shms.tar_close_shift') }}"
+                            data-confirm-message="{{ __('shms.tar_close_shift_confirm') }}"
+                            data-confirm-label="{{ __('shms.tar_close_reconcile') }}" data-confirm-variant="warning"
+                            class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.tar_close_reconcile') }}</button>
                 </div>
             </form>
         @endif
     </div>
 </div>
 
-{{-- Drawer 2: Add Tariff --}}
+{{-- Add tariff drawer --}}
 @if($canApprove)
-    <div id="addTariffDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    <div id="addTariffDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="addTariffDrawer-title">
         <div onclick="closeShmsDrawer('addTariffDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-                <h2 class="text-sm font-bold text-slate-900">{{ $sw ? 'Ongeza Bei ya Huduma' : 'Add Service Tariff' }}</h2>
-                <button type="button" onclick="closeShmsDrawer('addTariffDrawer')" class="text-xs font-semibold text-slate-500 cursor-pointer">&#10005;</button>
+            <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <h2 id="addTariffDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.tar_add_tariff') }}</h2>
+                <button type="button" onclick="closeShmsDrawer('addTariffDrawer')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
-            <form method="POST" action="{{ route('billing.tariffs.store') }}" class="p-5 space-y-3.5 text-xs">
+            <form method="POST" action="{{ route('billing.tariffs.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
                 @csrf
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Msimbo *' : 'Code *' }}</label>
-                        <input type="text" name="code" required placeholder="TRF-NEW" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        <label for="tariffCode" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_code') }} *</label>
+                        <input id="tariffCode" type="text" name="code" required placeholder="{{ __('shms.tar_code_ph') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kiwango *' : 'Tier Scope *' }}</label>
-                        <select name="tier_scope" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                            <option value="all">{{ $sw ? 'Vituo Vyote' : 'All Tiers' }}</option>
-                            <option value="standard">Standard</option>
-                            <option value="vip">VIP Only</option>
+                        <label for="tariffTier" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_scope') }} *</label>
+                        <select id="tariffTier" name="tier_scope" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
+                            <option value="all">{{ __('shms.tar_all_tiers') }}</option>
+                            <option value="standard">{{ __('shms.tar_tier_standard') }}</option>
+                            <option value="vip">{{ __('shms.tar_tier_vip') }}</option>
                         </select>
                     </div>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Kategoria *' : 'Category *' }}</label>
-                    <select name="category" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                        <option value="consultation">Consultation</option>
-                        <option value="intake_kit">Intake Kit</option>
-                        <option value="monthly_stay">Monthly Stay</option>
-                        <option value="lab_screening">Lab Screening</option>
-                        <option value="medication">Medication</option>
-                        <option value="damage_fee">Damage Fee</option>
+                    <label for="tariffCategory" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_category') }} *</label>
+                    <select id="tariffCategory" name="category" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
+                        <option value="consultation">{{ __('shms.tar_cat_consultation') }}</option>
+                        <option value="intake_kit">{{ __('shms.tar_cat_intake_kit') }}</option>
+                        <option value="monthly_stay">{{ __('shms.tar_cat_monthly_stay') }}</option>
+                        <option value="lab_screening">{{ __('shms.tar_cat_lab_screening') }}</option>
+                        <option value="medication">{{ __('shms.tar_cat_medication') }}</option>
+                        <option value="damage_fee">{{ __('shms.tar_cat_damage_fee') }}</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Jina la Huduma *' : 'Service Name *' }}</label>
-                    <input type="text" name="name" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                    <label for="tariffName" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_service_name') }} *</label>
+                    <input id="tariffName" type="text" name="name" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">{{ $sw ? 'Bei (TZS) *' : 'Default Price (TZS) *' }}</label>
-                    <input type="number" name="default_price" required min="0" step="100" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                    <label for="tariffPrice" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_default_price') }} *</label>
+                    <input id="tariffPrice" type="number" name="default_price" required min="0" step="100" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                 </div>
-                <div class="pt-3 flex justify-end gap-2">
-                    <button type="button" onclick="closeShmsDrawer('addTariffDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                    <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.save') }}</button>
+                <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" onclick="closeShmsDrawer('addTariffDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                    <button type="submit" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.save') }}</button>
                 </div>
             </form>
         </div>
