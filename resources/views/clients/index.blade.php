@@ -9,16 +9,26 @@
     $role = auth()->user()->roleEnum();
     $canClinical = $role->canViewClinicalRecords();
     $canBill = $role->canManageBilling();
+    $perPage = $perPage ?? $clients->perPage();
 
     $stageTabs = [
-        'all' => $sw ? 'Wote' : 'All',
-        'active' => $sw ? 'Waliopo' : 'Active',
-        'probation' => $sw ? 'Probation ≤90d' : 'Probation ≤90d',
-        'post_90' => $sw ? 'Baada ya 90d' : 'Post-90d',
-        'prospect' => $sw ? 'Mapokezi' : 'Intake / OPD',
+        'all' => __('shms.all'),
+        'active' => __('shms.cli_active'),
+        'probation' => __('shms.cli_probation_90d'),
+        'post_90' => __('shms.cli_post_90d'),
+        'prospect' => __('shms.cli_intake_opd'),
         'aftercare' => 'Aftercare',
-        'discharged' => $sw ? 'Waliotoka' : 'Discharged',
+        'discharged' => __('shms.cli_discharged'),
     ];
+    $statusLabels = [
+        'active' => __('shms.status_active'),
+        'admitted' => __('shms.status_admitted'),
+        'prospect' => __('shms.status_prospect'),
+        'opd_intake' => __('shms.status_opd_intake'),
+        'aftercare' => __('shms.status_aftercare'),
+        'discharged' => __('shms.status_discharged'),
+    ];
+    $statusLabel = fn ($status) => $statusLabels[$status] ?? ucfirst(str_replace('_', ' ', (string) $status));
 
     $sortAsc = $dir === 'asc';
     $sortUrl = fn ($column) => route('clients.index', array_merge(request()->except('page', 'sort', 'dir'), [
@@ -26,12 +36,14 @@
         'centre_id' => $centreFilter,
         'substance' => $substanceFilter,
         'q' => $search,
+        'per_page' => $perPage,
         'sort' => $column,
         'dir' => ($sort === $column && $sortAsc) ? 'desc' : 'asc',
     ]));
     $isSorted = fn ($column) => $sort === $column;
-
     $phaseLabel = fn ($days) => $days <= 90 ? __('shms.detox') : __('shms.rehab');
+    $filterQuery = ['status' => $statusFilter, 'sort' => $sort, 'dir' => $dir, 'per_page' => $perPage];
+    $hasFilters = $search !== '' || $centreFilter || $substanceFilter !== '' || $statusFilter !== 'all';
 @endphp
 
 <div class="space-y-4">
@@ -47,38 +59,38 @@
         @if($role->canManageAdmissions())
             <div class="flex items-center gap-2 shrink-0">
                 <a href="{{ route('reception.index', ['tab' => 'intake']) }}"
-                   class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">
-                    + {{ $sw ? 'Mapokezi' : 'New Intake' }}
+                   class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">
+                    + {{ __('shms.new_intake') }}
                 </a>
                 <a href="{{ route('admissions.create') }}"
-                   class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold transition">
+                   class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold transition">
                     {{ __('shms.direct_admission') }}
                 </a>
             </div>
         @endif
     </div>
 
-    {{-- Unified toolbar: search + status chips + filters dropdown --}}
-    <form method="GET" action="{{ route('clients.index') }}" class="bg-white border border-slate-200 rounded-xl p-3 shadow-xs mb-2">
+    {{-- Unified toolbar: search + status chips + filters --}}
+    <form method="GET" action="{{ route('clients.index') }}" class="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
         <input type="hidden" name="status" value="{{ $statusFilter }}">
         <input type="hidden" name="sort" value="{{ $sort }}">
         <input type="hidden" name="dir" value="{{ $dir }}">
+        <input type="hidden" name="per_page" value="{{ $perPage }}">
 
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-            {{-- Search --}}
-            <div class="sm:col-span-5 relative">
-                <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('shms.search_clients') }}"
-                       class="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 bg-slate-50 text-[12px] focus:ring-2 focus:ring-[#0D9488] outline-none">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div class="lg:col-span-4 relative">
+                <label for="clientSearch" class="sr-only">{{ __('shms.search_clients') }}</label>
+                <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input id="clientSearch" type="search" name="q" value="{{ $search }}" placeholder="{{ __('shms.search_clients') }}"
+                       class="w-full pl-9 pr-4 py-2 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-xs focus:ring-2 focus:ring-[#0D9488] outline-none">
             </div>
 
-            {{-- Status chips (horizontal scroll on mobile) --}}
-            <div class="sm:col-span-4">
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">{{ __('shms.stage') }}</label>
-                <div class="flex gap-1 overflow-x-auto pb-1">
+            <div class="lg:col-span-5">
+                <div class="flex gap-1 overflow-x-auto pb-1" role="navigation" aria-label="{{ __('shms.stage') }}">
                     @foreach($stageTabs as $stKey => $stLabel)
-                        <a href="{{ route('clients.index', array_merge(request()->except('page'), ['status' => $stKey])) }}"
-                           class="px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $statusFilter === $stKey ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }} shrink-0">
+                        <a href="{{ route('clients.index', array_merge(request()->except('page'), ['status' => $stKey, 'per_page' => $perPage])) }}"
+                           aria-current="{{ $statusFilter === $stKey ? 'page' : 'false' }}"
+                           class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $statusFilter === $stKey ? 'bg-teal-50 text-[#0F766E] border-teal-300' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }} shrink-0">
                             {{ $stLabel }}
                             <span class="ml-1 font-mono text-[10px] opacity-70">{{ $statusCounts[$stKey] ?? 0 }}</span>
                         </a>
@@ -86,46 +98,40 @@
                 </div>
             </div>
 
-            {{-- Filters dropdown: centre, substance, per-page --}}
-            <div class="sm:col-span-3 self-end sm:flex sm:items-end sm:justify-end gap-2">
-                <div class="inline-flex items-center gap-1.5">
-                    @if($accessibleCentres->count() > 1)
-                        <select name="centre_id" class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
-                            <option value="">{{ __('shms.all_centres') }}</option>
-                            @foreach($accessibleCentres as $c)
-                                <option value="{{ $c->id }}" @selected($centreFilter === $c->id)>{{ $c->name }}</option>
-                            @endforeach
-                        </select>
-                    @endif
-
-                    @if($canClinical)
-                        <select name="substance" class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
-                            <option value="">{{ $sw ? 'Vilevi Vyote' : 'All Substances' }}</option>
-                            @foreach($substances as $sub)
-                                <option value="{{ $sub->label_en }}" @selected($substanceFilter === $sub->label_en)>{{ $sub->label($locale) }}</option>
-                            @endforeach
-                        </select>
-                    @endif
-
-                    <select name="__per_page" onchange="this.form.submit()" class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
-                        @foreach([15 => 15, 25 => 25, 50 => 50, 100 => 100] as $size => $lbl)
-                            <option value="{{ $size }}" @selected($clients->perPage() == $size)>{{ $lbl }} {{ __('shms.page_size') }}</option>
+            <div class="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-1.5">
+                @if($accessibleCentres->count() > 1)
+                    <select name="centre_id" aria-label="{{ __('shms.centre') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                        <option value="">{{ __('shms.all_centres') }}</option>
+                        @foreach($accessibleCentres as $c)
+                            <option value="{{ $c->id }}" @selected($centreFilter === $c->id)>{{ $c->name }}</option>
                         @endforeach
                     </select>
-
-                    <input type="hidden" name="page" value="1">
-                </div>
-
-                @if($search !== '' || $centreFilter || $substanceFilter !== '')
-                    <a href="{{ route('clients.index', ['status' => $statusFilter, 'sort' => $sort, 'dir' => $dir]) }}"
-                       class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-500 hover:text-slate-800 shrink-0">
-                        {{ $sw ? 'Futa' : 'Clear' }}
-                    </a>
                 @endif
 
-                <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer shrink-0">
-                    {{ $sw ? 'Chuja' : 'Filter' }}
+                @if($canClinical)
+                    <select name="substance" aria-label="{{ __('shms.substance') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                        <option value="">{{ __('shms.all_substances') }}</option>
+                        @foreach($substances as $sub)
+                            <option value="{{ $sub->label_en }}" @selected($substanceFilter === $sub->label_en)>{{ $sub->label($locale) }}</option>
+                        @endforeach
+                    </select>
+                @endif
+
+                <select name="per_page" onchange="this.form.submit()" aria-label="{{ __('shms.page_size') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                    @foreach([15 => 15, 25 => 25, 50 => 50, 100 => 100] as $size)
+                        <option value="{{ $size }}" @selected($perPage == $size)>{{ $size }} {{ __('shms.page_size') }}</option>
+                    @endforeach
+                </select>
+
+                <button type="submit" class="px-3 py-1.5 min-h-[34px] rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer shrink-0">
+                    {{ __('shms.filter') }}
                 </button>
+                @if($hasFilters)
+                    <a href="{{ route('clients.index') }}"
+                       class="px-2.5 py-1.5 min-h-[34px] inline-flex items-center rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-500 hover:text-slate-800 shrink-0">
+                        {{ __('shms.clear') }}
+                    </a>
+                @endif
             </div>
         </div>
     </form>
@@ -135,26 +141,31 @@
         {{-- Desktop table --}}
         <div class="hidden lg:block overflow-x-auto relative">
             <table class="w-full text-[11px] text-left">
+                <caption class="sr-only">{{ __('shms.nav_clients') }}</caption>
                 <thead class="sticky top-0 z-20 bg-slate-50 border-b border-slate-200">
                     <tr>
-                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100" onclick="location.href='{{ $sortUrl('client_code') }}'">
-                            {{ __('shms.client_code') }} {{ $isSorted('client_code') ? ($sortAsc ? '↑' : '↓') : '' }}
+                        <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">
+                            <a href="{{ $sortUrl('client_code') }}" class="inline-flex items-center gap-1 hover:text-slate-800" aria-sort="{{ $isSorted('client_code') ? ($sortAsc ? 'ascending' : 'descending') : 'none' }}">
+                                {{ __('shms.client_code') }} @if($isSorted('client_code'))<span aria-hidden="true">{{ $sortAsc ? '↑' : '↓' }}</span>@endif
+                            </a>
                         </th>
-                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100" onclick="location.href='{{ $sortUrl('full_name') }}'">
-                            {{ $sw ? 'Jina' : 'Client' }} {{ $isSorted('full_name') ? ($sortAsc ? '↑' : '↓') : '' }}
+                        <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">
+                            <a href="{{ $sortUrl('full_name') }}" class="inline-flex items-center gap-1 hover:text-slate-800" aria-sort="{{ $isSorted('full_name') ? ($sortAsc ? 'ascending' : 'descending') : 'none' }}">
+                                {{ __('shms.client') }} @if($isSorted('full_name'))<span aria-hidden="true">{{ $sortAsc ? '↑' : '↓' }}</span>@endif
+                            </a>
                         </th>
-                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-center">{{ __('shms.stage') }}</th>
-                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-center">{{ $sw ? 'Kitanda' : 'Bed' }}</th>
+                        <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">{{ __('shms.stage') }}</th>
+                        <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">{{ __('shms.centre') }} / {{ __('shms.bed') }}</th>
                         @if($canClinical)
-                            <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">{{ __('shms.substance') }}</th>
+                            <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider">{{ __('shms.substance') }}</th>
                         @endif
                         @if($canBill)
-                            <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right">{{ __('shms.balance') }}</th>
+                            <th scope="col" class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right">{{ __('shms.balance') }}</th>
                         @endif
-                        <th class="py-3 px-4 font-semibold text-slate-500 uppercase tracking-wider text-right"></th>
+                        <th scope="col" class="py-3 px-4"><span class="sr-only">{{ __('shms.actions') }}</span></th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-50/50">
+                <tbody class="divide-y divide-slate-100">
                     @forelse($clients as $client)
                         @php
                             $adm = $client->activeAdmission ?? $client->latestAdmission;
@@ -162,18 +173,25 @@
                             $stayDays = $isActiveStay ? $adm->stayDayCount() : null;
                             $inProbation = $isActiveStay && $adm->isInProbation();
                             $aaCount = $isActiveStay ? $adm->aaNaAttendedCount() : 0;
-                            $kin = $client->primaryGuardian;
                             $bal = $canBill ? $client->outstandingBalance() : 0;
-                            $isOverdue = $bal > 300000; // balance over ~300k treated as overdue flag
+                            $overdueDays = 0;
+                            if ($canBill && $bal > 0) {
+                                $overdueDays = (int) $client->invoices
+                                    ->filter(fn ($inv) => $inv->balanceDue() > 0 && $inv->due_date && $inv->due_date->isPast())
+                                    ->map(fn ($inv) => (int) abs($inv->due_date->diffInDays(now())))
+                                    ->max();
+                            }
+                            $isOverdue = $overdueDays > 0;
                             $balanceClass = $bal <= 0 ? 'text-slate-500' : ($isOverdue ? 'text-red-700 font-bold' : 'text-amber-700 font-bold');
-                            $balanceLabel = $bal <= 0 ? (__('shms.clear')) : ($isOverdue ? __('shms.overdue') : __('shms.balance_due'));
+                            $balanceLabel = $bal <= 0 ? __('shms.clear') : ($isOverdue ? __('shms.overdue') : __('shms.balance_due'));
                             $balanceTone = $bal <= 0 ? 'slate' : ($isOverdue ? 'danger' : 'warning');
                             $phase = $isActiveStay ? $phaseLabel($stayDays) : null;
                         @endphp
-                        <tr class="group hover:bg-slate-50/60 transition border-b border-slate-50/50" data-href="{{ route('clients.show', $client) }}" style="cursor:pointer;">
+                        <tr class="group hover:bg-slate-50/60 transition" data-href="{{ route('clients.show', $client) }}" style="cursor:pointer;">
+                            <td class="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">{{ $client->client_code }}</td>
                             <td class="py-3 px-4">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-slate-200 text-slate-600 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                    <div class="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 font-bold text-[10px] flex items-center justify-center shrink-0">
                                         {{ $client->initials() }}
                                     </div>
                                     <div class="min-w-0">
@@ -182,11 +200,13 @@
                                                 {{ $client->displayName() }}
                                             </a>
                                             @if($canClinical && $client->allergies)
-                                                <span title="{{ __('shms.allergies') }}: {{ $client->allergies }}" class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span>
+                                                <span title="{{ __('shms.allergies') }}: {{ $client->allergies }}" class="inline-flex text-red-600 shrink-0" aria-label="{{ __('shms.allergy_alert') }}: {{ $client->allergies }}">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                                                </span>
                                             @endif
                                         </div>
-                                        <div class="font-mono text-[10px] text-slate-400 truncate">
-                                            {{ $client->client_code }} &bull; {{ $client->gender === 'Female' ? 'F' : 'M' }}{{ $client->ageYears() !== null ? ', '.$client->ageYears().'y' : '' }}
+                                        <div class="text-[10px] text-slate-500 truncate">
+                                            {{ $client->gender === 'Female' ? __('shms.female') : __('shms.male') }}{{ $client->ageYears() !== null ? ', '.$client->ageYears() : '' }}
                                         </div>
                                     </div>
                                 </div>
@@ -194,7 +214,7 @@
 
                             <td class="py-3 px-4">
                                 @if($isActiveStay)
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <span class="px-2 py-0.5 rounded font-semibold text-[10.5px] {{ $inProbation ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
                                             {{ $inProbation ? __('shms.probation').' '.$stayDays.'/90d' : __('shms.days').' '.$stayDays }}
                                         </span>
@@ -202,7 +222,10 @@
                                             <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">{{ $phase }}</span>
                                         @endif
                                         @if($adm->contract_signed_at)
-                                            <span title="{{ $sw ? 'Mkataba imesainiwa' : 'Contract Signed' }}" class="text-emerald-600 font-bold text-[10px]">&#10003;</span>
+                                            <span title="{{ __('shms.cli_contract_signed') }}" class="inline-flex text-emerald-600">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                                <span class="sr-only">{{ __('shms.cli_contract_signed_2') }}</span>
+                                            </span>
                                         @endif
                                     </div>
                                     @if($canClinical)
@@ -211,22 +234,22 @@
                                         </div>
                                     @endif
                                 @else
-                                    <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold uppercase {{ in_array($client->status, ['prospect', 'opd_intake'], true) ? 'bg-blue-50 text-blue-700' : ($client->status === 'aftercare' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600') }}">
-                                        {{ str_replace('_', ' ', $client->status) }}
+                                    <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold {{ in_array($client->status, ['prospect', 'opd_intake'], true) ? 'bg-blue-50 text-blue-700' : ($client->status === 'aftercare' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600') }}">
+                                        {{ $statusLabel($client->status) }}
                                     </span>
                                 @endif
                             </td>
 
-                            <td class="py-3 px-4 text-center font-mono text-[10px] text-slate-600">
+                            <td class="py-3 px-4 font-mono text-[10px] text-slate-600">
                                 {{ $adm?->centre?->code ?? '—' }}
-                                <div class="text-[9px] text-slate-400">{{ $adm?->bed?->displayLabel() ?? ($sw ? 'Hana Kitanda' : 'No Bed') }}</div>
+                                <div class="text-[10px] font-sans text-slate-500">{{ $adm?->bed?->displayLabel() ?? __('shms.no_bed') }}</div>
                             </td>
 
                             @if($canClinical)
                                 <td class="py-3 px-4">
                                     <div class="font-medium text-slate-800 truncate max-w-[150px]">{{ $client->substancesSummary() }}</div>
                                     @if($client->allergies)
-                                        <div class="text-[10px] text-red-600 font-semibold truncate max-w-[150px]">&#9888; {{ $client->allergies }}</div>
+                                        <div class="text-[10px] text-red-600 font-semibold truncate max-w-[150px]">{{ __('shms.allergy_label') }}: {{ $client->allergies }}</div>
                                     @endif
                                 </td>
                             @endif
@@ -235,21 +258,27 @@
                                 <td class="py-3 px-4 text-right font-mono">
                                     <span class="{{ $balanceClass }}">{{ $bal <= 0 ? '0' : 'TZS '.number_format($bal) }}</span>
                                     <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $balanceTone === 'slate' ? 'border-slate-200 text-slate-500 bg-slate-50' : ($balanceTone === 'danger' ? 'border-red-200 text-red-700 bg-red-50' : 'border-amber-200 text-amber-700 bg-amber-50') }}">
-                                        {{ $balanceLabel }}
+                                        {{ $balanceLabel }}@if($isOverdue) {{ $overdueDays }}d @endif
                                     </span>
                                 </td>
                             @endif
 
                             <td class="py-3 px-4 text-right">
-                                <div class="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <a href="{{ route('clients.show', $client) }}" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="{{ __('shms.open_profile') }}">
-                                        <svg class="w-3 h-3 text-current" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
-                                    </a>
-                                </div>
+                                <a href="{{ route('clients.show', $client) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-400 group-hover:text-slate-700 hover:bg-slate-100 transition" title="{{ __('shms.open_profile') }}" aria-label="{{ __('shms.open_profile') }}: {{ $client->displayName() }}">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                </a>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-12 px-3 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
+                        <tr>
+                            <td colspan="{{ 5 + ($canClinical ? 1 : 0) + ($canBill ? 1 : 0) }}" class="py-12 px-3 text-center text-slate-500">
+                                <svg class="w-8 h-8 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                                <p class="text-xs font-medium mb-2">{{ __('shms.no_clients_match') }}</p>
+                                @if($hasFilters)
+                                    <a href="{{ route('clients.index') }}" class="inline-flex px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">{{ __('shms.clear_filters') }}</a>
+                                @endif
+                            </td>
+                        </tr>
                     @endforelse
                 </tbody>
             </table>
@@ -264,53 +293,63 @@
                     $stayDays = $isActiveStay ? $adm->stayDayCount() : null;
                     $inProbation = $isActiveStay && $adm->isInProbation();
                     $bal = $canBill ? $client->outstandingBalance() : 0;
-                    $balanceClass = $bal <= 0 ? 'text-slate-500' : 'text-amber-700 font-bold';
+                    $overdueDays = 0;
+                    if ($canBill && $bal > 0) {
+                        $overdueDays = (int) $client->invoices
+                            ->filter(fn ($inv) => $inv->balanceDue() > 0 && $inv->due_date && $inv->due_date->isPast())
+                            ->map(fn ($inv) => (int) abs($inv->due_date->diffInDays(now())))
+                            ->max();
+                    }
+                    $isOverdue = $overdueDays > 0;
+                    $balanceClass = $bal <= 0 ? 'text-slate-500' : ($isOverdue ? 'text-red-700 font-bold' : 'text-amber-700 font-bold');
                 @endphp
-                <a href="{{ route('clients.show', $client) }}" class="block px-4 py-3.5 hover:bg-slate-50 border-b border-slate-50/50 last:border-0">
+                <a href="{{ route('clients.show', $client) }}" class="block px-4 py-3.5 hover:bg-slate-50 border-b border-slate-100 last:border-0">
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-8 h-8 rounded-lg bg-slate-200 text-slate-600 font-bold text-[10px] flex items-center justify-center shrink-0">
+                            <div class="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 font-bold text-[10px] flex items-center justify-center shrink-0">
                                 {{ $client->initials() }}
                             </div>
                             <div class="min-w-0">
-                                <div class="font-bold text-slate-900">{{ $client->displayName() }}</div>
-                                <div class="font-mono text-[10px] text-slate-400">{{ $client->client_code }}</div>
-                            </div>
-                            <div class="text-right hidden">
-                                @if($canBill)
-                                    <span class="{{ $balanceClass }}">{{ $bal <= 0 ? '0' : 'TZS '.number_format($bal) }}</span>
-                                @endif
+                                <div class="font-bold text-slate-900 truncate">{{ $client->displayName() }}</div>
+                                <div class="font-mono text-[10px] text-slate-500">{{ $client->client_code }}</div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-1.5 text-[10px]">
+                        <div class="flex flex-col items-end gap-1 shrink-0">
                             @if($isActiveStay)
-                                <span class="px-1.5 py-0.5 rounded {{ $inProbation ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }} font-semibold">
+                                <span class="px-1.5 py-0.5 rounded {{ $inProbation ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }} text-[10px] font-semibold">
                                     {{ $inProbation ? __('shms.probation').' '.$stayDays.'/90d' : (__('shms.days').' '.$stayDays) }}
                                 </span>
                             @else
-                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-semibold uppercase">
-                                    {{ str_replace('_', ' ', $client->status) }}
+                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
+                                    {{ $statusLabel($client->status) }}
                                 </span>
                             @endif
-                            <span class="text-slate-400 font-mono">&rarr;</span>
+                            @if($canBill && $bal > 0)
+                                <span class="{{ $balanceClass }} text-[11px] font-mono">
+                                    TZS {{ number_format($bal) }}
+                                    @if($isOverdue)<span class="block text-[10px] text-red-600">({{ __('shms.overdue') }})</span>@endif
+                                </span>
+                            @elseif($canBill)
+                                <span class="text-slate-500 text-[10px]">{{ __('shms.clear') }}</span>
+                            @endif
                         </div>
                     </div>
-                    @if($canBill && $bal > 0)
-                        <div class="mt-1.5 text-right">
-                            <span class="text-amber-700 font-bold text-xs">TZS {{ number_format($bal) }}</span>
-                        </div>
-                    @endif
                 </a>
             @empty
-                <div class="px-4 py-8 text-center text-slate-400">{{ __('shms.no_data') }}</div>
+                <div class="px-4 py-10 text-center text-slate-500">
+                    <p class="text-xs font-medium mb-2">{{ __('shms.no_clients_match') }}</p>
+                    @if($hasFilters)
+                        <a href="{{ route('clients.index') }}" class="inline-flex px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700">{{ __('shms.clear_filters') }}</a>
+                    @endif
+                </div>
             @endforelse
         </div>
 
-        {{-- Pagination (top + bottom for long tables) --}}
-        @if($clients->hasPages())
-            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+        {{-- Pagination --}}
+        @if($clients->hasPages() || $clients->total() > 0)
+            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-slate-500">
-                    Showing {{ $clients->first() }}-{{ $clients->last() }} of {{ $clients->total() }}
+                    {{ __('shms.showing_range', ['from' => $clients->first() ?? 0, 'to' => $clients->last() ?? 0, 'total' => $clients->total()]) }}
                 </span>
                 {{ $clients->links() }}
             </div>
@@ -320,10 +359,9 @@
 
 @pushonce('scripts')
 <script>
-    // Make table rows clickable on desktop
     document.querySelectorAll('[data-href]').forEach(row => {
         row.addEventListener('click', function (e) {
-            if (e.target.tagName === 'A' || e.target.closest('a')) return;
+            if (e.target.tagName === 'A' || e.target.closest('a') || e.target.closest('button') || e.target.closest('select') || e.target.closest('form')) return;
             location.href = this.dataset.href;
         });
     });
