@@ -63,6 +63,12 @@ class ReportHubController extends Controller
         ];
 
         $catalogue = $this->buildCatalogue($role, $firstClient?->id);
+        $csvCounts = [
+            'RPT-12' => ClientInvoice::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['voided', 'waived', 'paid'])->get()->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0)->count(),
+            'RPT-16' => $stockItems->count(),
+            'RPT-19' => ExpenseRequisition::whereIn('centre_id', $scopedIds)->count(),
+            'RPT-20' => Admission::whereIn('centre_id', $scopedIds)->count(),
+        ];
 
         return view('reports.hub', compact(
             'catalogue',
@@ -78,6 +84,7 @@ class ReportHubController extends Controller
             'totalRetiredSpent',
             'dceaStats',
             'today',
+            'csvCounts',
         ));
     }
 
@@ -99,57 +106,111 @@ class ReportHubController extends Controller
             abort_unless($role->canApproveBillingAdjustments(), 403, 'Executive DCEA summary is restricted to Manager & Top Director.');
         }
 
+        $request->validate([
+            'centre_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $centreFilter = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($centreFilter !== null) {
+            abort_unless(in_array($centreFilter, array_map('intval', $scopedIds), true), 403, 'Centre is outside your scope.');
+        }
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+
+        $applyCentre = function ($query, string $column = 'centre_id') use ($centreFilter) {
+            if ($centreFilter !== null) {
+                $query->where($column, $centreFilter);
+            }
+
+            return $query;
+        };
+        $applyDate = function ($query, string $column) use ($dateFrom, $dateTo) {
+            if ($dateFrom) {
+                $query->whereDate($column, '>=', $dateFrom);
+            }
+            if ($dateTo) {
+                $query->whereDate($column, '<=', $dateTo);
+            }
+
+            return $query;
+        };
+        $effectiveCentreIds = $centreFilter !== null ? [$centreFilter] : $scopedIds;
+        $clientIdsForCentres = fn () => Admission::whereIn('centre_id', $effectiveCentreIds)->select('client_id');
+
         $payload = match ($code) {
-            'RPT-02', 'RPT-03' => Admission::with(['client', 'centre', 'bed', 'belongings'])->whereIn('centre_id', $scopedIds)->latest('id')->get(),
-            'RPT-04', 'RPT-05' => Centre::whereIn('id', $scopedIds)->withCount('activeAdmissions')->get(),
-            'RPT-06' => DailyRollCall::with(['client', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('roll_date')->limit(100)->get(),
-            'RPT-07' => BehaviorIncident::with(['client', 'centre', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('occurred_at')->limit(100)->get(),
-            'RPT-08' => MedicationAdministration::with(['client', 'prescription', 'nurse'])->whereIn('centre_id', $scopedIds)->latest('administered_at')->limit(100)->get(),
-            'RPT-09' => ClinicalLabRecord::with(['client', 'uploader'])->whereIn('centre_id', $scopedIds)->latest('tested_at')->limit(100)->get(),
-            'RPT-10' => TherapySession::with(['client', 'centre', 'psychologist'])->whereIn('centre_id', $scopedIds)->latest('session_date')->limit(100)->get(),
-            'RPT-11' => ClientInvoice::with(['client', 'centre', 'payments'])->whereIn('centre_id', $scopedIds)->latest('id')->get(),
-            'RPT-12' => ClientInvoice::with(['client', 'centre', 'payments'])
+            'RPT-02', 'RPT-03' => $applyDate($applyCentre(Admission::with(['client', 'centre', 'bed', 'belongings'])->whereIn('centre_id', $scopedIds)->latest('id')), 'admitted_at')->get(),
+            'RPT-04', 'RPT-05' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->get(),
+            'RPT-06' => $applyDate($applyCentre(DailyRollCall::with(['client', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('roll_date')), 'roll_date')->limit(100)->get(),
+            'RPT-07' => $applyDate($applyCentre(BehaviorIncident::with(['client', 'centre', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('occurred_at')), 'occurred_at')->limit(100)->get(),
+            'RPT-08' => $applyDate($applyCentre(MedicationAdministration::with(['client', 'prescription', 'nurse'])->whereIn('centre_id', $scopedIds)->latest('administered_at')), 'scheduled_date')->limit(100)->get(),
+            'RPT-09' => $applyDate($applyCentre(ClinicalLabRecord::with(['client', 'uploader'])->whereIn('centre_id', $scopedIds)->latest('tested_at')), 'tested_at')->limit(100)->get(),
+            'RPT-10' => $applyDate($applyCentre(TherapySession::with(['client', 'centre', 'psychologist'])->whereIn('centre_id', $scopedIds)->latest('session_date')), 'session_date')->limit(100)->get(),
+            'RPT-11' => $applyDate($applyCentre(ClientInvoice::with(['client', 'centre', 'payments'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
+            'RPT-12' => $applyDate($applyCentre(ClientInvoice::with(['client', 'centre', 'payments'])
                 ->whereIn('centre_id', $scopedIds)
                 ->whereNotIn('status', ['voided', 'waived', 'paid'])
-                ->latest('id')
+                ->latest('id')), 'created_at')
                 ->get()
                 ->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0)
                 ->values(),
-            'RPT-13' => CashierShift::with(['centre', 'cashier', 'verifier'])
-                ->where(function ($q) use ($scopedIds, $role) {
+            'RPT-13' => $applyDate(
+                CashierShift::with(['centre', 'cashier', 'verifier'])
+                    ->where(function ($q) use ($scopedIds, $role, $centreFilter) {
+                        if ($centreFilter !== null) {
+                            $q->where('centre_id', $centreFilter);
+                        } else {
+                            $q->whereIn('centre_id', $scopedIds);
+                            if ($role->isGlobal()) {
+                                $q->orWhereNull('centre_id');
+                            }
+                        }
+                    }),
+                'created_at'
+            )->latest('id')->get(),
+            'RPT-14' => $applyDate(BillAdjustment::with(['client', 'invoice.centre', 'requester', 'approver'])
+                ->whereHas('invoice', function ($q) use ($scopedIds, $centreFilter) {
                     $q->whereIn('centre_id', $scopedIds);
-                    if ($role->isGlobal()) {
-                        $q->orWhereNull('centre_id');
+                    if ($centreFilter !== null) {
+                        $q->where('centre_id', $centreFilter);
                     }
                 })
-                ->latest('id')
-                ->get(),
-            'RPT-14' => BillAdjustment::with(['client', 'invoice.centre', 'requester', 'approver'])
-                ->whereHas('invoice', fn ($q) => $q->whereIn('centre_id', $scopedIds))
-                ->latest('id')
-                ->get(),
-            'RPT-15' => DailyMealLog::with(['centre', 'logger'])->whereIn('centre_id', $scopedIds)->latest('meal_date')->limit(100)->get(),
-            'RPT-16' => InventoryItem::with(['centre', 'batches'])->whereIn('centre_id', $scopedIds)->orderBy('store_category')->get(),
-            'RPT-17' => InventoryMovement::with(['item', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('moved_at')->limit(100)->get(),
-            'RPT-18' => MaintenanceTicket::with(['centre', 'asset', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('id')->get(),
-            'RPT-19' => ExpenseRequisition::with(['centre', 'requester', 'disbursement.retirement'])->whereIn('centre_id', $scopedIds)->latest('id')->get(),
+                ->latest('id'), 'created_at')->get(),
+            'RPT-15' => $applyDate($applyCentre(DailyMealLog::with(['centre', 'logger'])->whereIn('centre_id', $scopedIds)->latest('meal_date')), 'meal_date')->limit(100)->get(),
+            'RPT-16' => $applyCentre(InventoryItem::with(['centre', 'batches'])->whereIn('centre_id', $scopedIds)->orderBy('store_category'))->get(),
+            'RPT-17' => $applyDate($applyCentre(InventoryMovement::with(['item', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('moved_at')), 'moved_at')->limit(100)->get(),
+            'RPT-18' => $applyDate($applyCentre(MaintenanceTicket::with(['centre', 'asset', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
+            'RPT-19' => $applyDate($applyCentre(ExpenseRequisition::with(['centre', 'requester', 'disbursement.retirement'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
             'RPT-20' => [
-                'centres' => Centre::whereIn('id', $scopedIds)->withCount('activeAdmissions')->get(),
-                'admissions' => Admission::with('client')->whereIn('centre_id', $scopedIds)->get(),
-                'male_count' => Client::whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $scopedIds))->where('gender', 'Male')->count(),
-                'female_count' => Client::whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $scopedIds))->where('gender', 'Female')->count(),
-                'substances' => Client::whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $scopedIds))
+                'centres' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->get(),
+                'admissions' => $applyDate($applyCentre(Admission::with('client')->whereIn('centre_id', $scopedIds)), 'created_at')->get(),
+                'male_count' => Client::whereIn('id', $clientIdsForCentres())->where('gender', 'Male')->count(),
+                'female_count' => Client::whereIn('id', $clientIdsForCentres())->where('gender', 'Female')->count(),
+                'substances' => Client::whereIn('id', $clientIdsForCentres())
                     ->selectRaw('primary_substance, count(*) as total')
                     ->groupBy('primary_substance')
                     ->orderByDesc('total')
                     ->pluck('total', 'primary_substance'),
-                'revenue' => (float) ClientPayment::whereIn('centre_id', $scopedIds)->sum('amount'),
-                'expenses' => (float) ExpenseRequisition::whereIn('centre_id', $scopedIds)->whereIn('status', ['disbursed', 'retired_pending_verify', 'closed'])->sum('approved_total'),
+                'revenue' => (float) $applyDate(ClientPayment::whereIn('centre_id', $effectiveCentreIds), 'created_at')->sum('amount'),
+                'expenses' => (float) $applyDate(ExpenseRequisition::whereIn('centre_id', $effectiveCentreIds)->whereIn('status', ['disbursed', 'retired_pending_verify', 'closed']), 'created_at')->sum('approved_total'),
             ],
             default => abort(404),
         };
 
-        return view('reports.show', compact('code', 'payload'));
+        $centres = Centre::whereIn('id', $scopedIds)->orderBy('name')->get();
+        $filters = [
+            'centre_id' => $centreFilter,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+        ];
+        $csvCount = match ($code) {
+            'RPT-20' => count($payload['admissions']),
+            'RPT-12', 'RPT-16', 'RPT-19' => count($payload),
+            default => 0,
+        };
+
+        return view('reports.show', compact('code', 'payload', 'centres', 'filters', 'csvCount'));
     }
 
     public function exportCsv(Request $request, string $code, CentreScopeService $scope): StreamedResponse

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Lang;
 
 class ClientAssessment extends Model
 {
@@ -113,13 +114,15 @@ class ClientAssessment extends Model
 
     public function clearanceLabel(string $locale = 'en'): string
     {
-        return match ($this->medical_clearance_decision) {
-            'cleared' => $locale === 'sw' ? 'Ameruhusiwa Kulazwa' : 'Cleared for Admission',
-            'detox_supervision' => $locale === 'sw' ? 'Detox Chini ya Daktari' : 'Medical Detox Required',
-            'special_observation' => $locale === 'sw' ? 'Uangalizi Maalum' : 'Special Observation',
-            'hospital_referral' => $locale === 'sw' ? 'Rufaa ya Hospitali' : 'Hospital Referral',
-            'further_assessment' => $locale === 'sw' ? 'Tathmini Zaidi' : 'Further Assessment',
-            default => $locale === 'sw' ? 'Inasubiri Daktari' : 'Pending Clearance',
+        $key = match ($this->medical_clearance_decision) {
+            'cleared' => 'clr_cleared',
+            'detox_supervision' => 'clr_detox',
+            'special_observation' => 'clr_special',
+            'hospital_referral' => 'clr_hospital',
+            'further_assessment' => 'clr_further',
+            default => 'clr_pending',
         };
+
+        return Lang::get('shms.'.$key, [], $locale);
     }
 }

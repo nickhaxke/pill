@@ -8,17 +8,19 @@ use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 class LoginController extends Controller
 {
     public function show(): View
     {
-        $demoUsers = app()->environment('local')
+        $demoEnabled = app()->environment('local') && (bool) config('shms.demo_login_enabled', false);
+        $demoUsers = $demoEnabled
             ? User::query()->with('centres')->where('is_active', true)->orderBy('id')->get()
             : collect();
 
-        return view('auth.login', compact('demoUsers'));
+        return view('auth.login', compact('demoUsers', 'demoEnabled'));
     }
 
     public function authenticate(Request $request): RedirectResponse
@@ -28,15 +30,29 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $throttleKey = strtolower($credentials['email']).'|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => __('auth.throttle', ['seconds' => $seconds, 'minutes' => ceil($seconds / 60)])]);
+        }
+
         if (! Auth::attempt([
             'email' => $credentials['email'],
             'password' => $credentials['password'],
             'is_active' => true,
         ], $request->boolean('remember'))) {
+            RateLimiter::hit($throttleKey, 60);
+
             return back()
                 ->withInput($request->only('email'))
                 ->withErrors(['email' => __('auth.failed')]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $request->session()->regenerate();
 

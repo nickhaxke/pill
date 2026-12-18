@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Admission;
 use App\Models\Client;
 use App\Models\ClinicalLabRecord;
+use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\MedicalConsultation;
 use App\Models\MedicationAdministration;
@@ -35,7 +36,7 @@ class ClinicalController extends Controller
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
 
         $pushedOpdVisits = OpdConsultation::query()
-            ->with(['client.primaryGuardian', 'centre'])
+            ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
             ->where('centre_id', $centreId)
             ->where('requires_doctor_review', true)
             ->whereNotIn('consultation_status', ['waiting_payment', 'converted_to_admission'])
@@ -44,7 +45,7 @@ class ClinicalController extends Controller
             ->get();
 
         $activeAdmissions = Admission::query()
-            ->with(['client', 'bed'])
+            ->with(['client.latestAssessment', 'bed'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
             ->orderBy('id')
@@ -52,14 +53,15 @@ class ClinicalController extends Controller
 
         $selectedOpdVisit = null;
         $selectedClient = null;
+        $clientRelations = ['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian', 'latestAssessment'];
 
         if ($request->filled('opd_id')) {
             $selectedOpdVisit = OpdConsultation::with('client')->findOrFail((int) $request->input('opd_id'));
             $scope->assertCanAccessCentre($user, (int) $selectedOpdVisit->centre_id);
-            $selectedClient = Client::with(['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian'])
+            $selectedClient = Client::with($clientRelations)
                 ->findOrFail($selectedOpdVisit->client_id);
         } elseif ($request->filled('client_id')) {
-            $selectedClient = Client::with(['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian'])
+            $selectedClient = Client::with($clientRelations)
                 ->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
             if ($cCentre) {
@@ -67,10 +69,10 @@ class ClinicalController extends Controller
             }
         } elseif ($pushedOpdVisits->whereNull('doctor_reviewed_at')->isNotEmpty()) {
             $selectedOpdVisit = $pushedOpdVisits->whereNull('doctor_reviewed_at')->first();
-            $selectedClient = Client::with(['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian'])
+            $selectedClient = Client::with($clientRelations)
                 ->find($selectedOpdVisit->client_id);
         } elseif ($activeAdmissions->isNotEmpty()) {
-            $selectedClient = Client::with(['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian'])
+            $selectedClient = Client::with($clientRelations)
                 ->find($activeAdmissions->first()->client_id);
         }
 
@@ -289,6 +291,7 @@ class ClinicalController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'instructions' => ['nullable', 'string', 'max:255'],
             'post_charge_tariff_id' => ['nullable', 'integer', 'exists:service_tariffs,id'],
+            'interaction_acknowledge' => ['nullable', 'boolean'],
         ]);
 
         if (! $request->boolean('freq_morning') && ! $request->boolean('freq_noon') && ! $request->boolean('freq_evening') && ! $request->boolean('freq_night')) {
@@ -297,6 +300,13 @@ class ClinicalController extends Controller
 
         $admission = Admission::with('client')->findOrFail((int) $data['admission_id']);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+
+        $safetyWarnings = $this->prescriptionSafetyWarnings($admission->client, (string) $data['drug_name'], $admission->id);
+        if ($safetyWarnings !== [] && ! $request->boolean('interaction_acknowledge')) {
+            return back()->withInput()->withErrors([
+                'interaction_acknowledge' => __('shms.interaction_warning_title').': '.implode(' ', $safetyWarnings).' '.__('shms.interaction_acknowledge'),
+            ]);
+        }
 
         $rx = Prescription::create([
             'centre_id' => $admission->centre_id,
@@ -404,6 +414,25 @@ class ClinicalController extends Controller
             ->limit(12)
             ->get();
 
+        $lowStockPharmacy = InventoryItem::query()
+            ->where('centre_id', $centreId)
+            ->where('store_category', 'pharmacy_medical')
+            ->where('is_active', true)
+            ->whereColumn('current_stock', '<=', 'reorder_level')
+            ->orderBy('item_name')
+            ->limit(6)
+            ->get();
+
+        $expiringPharmacy = InventoryBatch::query()
+            ->with('item')
+            ->where('centre_id', $centreId)
+            ->where('qty_remaining', '>', 0)
+            ->whereNotNull('expiry_date')
+            ->whereDate('expiry_date', '<=', now()->addDays(30)->toDateString())
+            ->orderBy('expiry_date')
+            ->limit(6)
+            ->get();
+
         return view('clinical.nurse', compact(
             'accessibleCentres',
             'centreId',
@@ -414,6 +443,8 @@ class ClinicalController extends Controller
             'activeAdmissions',
             'triageOpdVisits',
             'recentVitals',
+            'lowStockPharmacy',
+            'expiringPharmacy',
         ));
     }
 
@@ -546,21 +577,22 @@ class ClinicalController extends Controller
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
 
         $activeAdmissions = Admission::query()
-            ->with('client')
+            ->with(['client.latestAssessment', 'bed'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
             ->orderBy('id')
             ->get();
 
         $selectedClient = null;
+        $clientRelations = ['therapySessions.psychologist', 'latestAssessment'];
         if ($request->filled('client_id')) {
-            $selectedClient = Client::with(['therapySessions.psychologist'])->findOrFail((int) $request->input('client_id'));
+            $selectedClient = Client::with($clientRelations)->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
             if ($cCentre) {
                 $scope->assertCanAccessCentre($user, $cCentre);
             }
         } elseif ($activeAdmissions->isNotEmpty()) {
-            $selectedClient = Client::with(['therapySessions.psychologist'])->find($activeAdmissions->first()->client_id);
+            $selectedClient = Client::with($clientRelations)->find($activeAdmissions->first()->client_id);
         }
 
         $selectedAdmission = $selectedClient
@@ -631,5 +663,55 @@ class ClinicalController extends Controller
         ]);
 
         return back()->with('success', 'Counseling session saved with separated confidential & parent-safe summaries.');
+    }
+
+    /**
+     * Lightweight clinical safety checks before a prescription is activated.
+     *
+     * @return array<int, string>
+     */
+    private function prescriptionSafetyWarnings(Client $client, string $drugName, int $admissionId): array
+    {
+        $warnings = [];
+        $drug = strtolower(trim($drugName));
+
+        foreach (preg_split('/[,;\/]+/', (string) $client->allergies) ?: [] as $allergen) {
+            $allergen = strtolower(trim($allergen));
+            if (strlen($allergen) >= 3 && str_contains($drug, $allergen)) {
+                $warnings[] = __('shms.allergy_conflict', ['drug' => $drugName, 'allergy' => $allergen]);
+            }
+        }
+
+        $activeNames = Prescription::query()
+            ->where('admission_id', $admissionId)
+            ->where('status', 'active')
+            ->pluck('drug_name')
+            ->map(fn ($name) => strtolower((string) $name))
+            ->all();
+
+        $interactionPairs = [
+            [['tramadol', 'morphine', 'codeine', 'pethidine', 'fentanyl', 'oxycodone', 'methadone'], ['diazepam', 'lorazepam', 'clonazepam', 'alprazolam', 'phenobarbital', 'carbamazepine', 'zolpidem'], 'opioid + sedative (CNS depression)'],
+            [['naltrexone'], ['tramadol', 'morphine', 'codeine', 'pethidine', 'fentanyl', 'oxycodone', 'methadone'], 'naltrexone + opioid (precipitated withdrawal)'],
+            [['phenelzine', 'tranylcypromine', 'selegiline', 'isocarboxazid'], ['fluoxetine', 'sertraline', 'paroxetine', 'citalopram', 'escitalopram', 'fluvoxamine'], 'MAOI + SSRI (serotonin syndrome)'],
+            [['warfarin'], ['ibuprofen', 'diclofenac', 'aspirin', 'naproxen'], 'warfarin + NSAID (bleeding risk)'],
+        ];
+
+        foreach ($interactionPairs as [$groupA, $groupB, $label]) {
+            $drugInA = collect($groupA)->contains(fn ($k) => str_contains($drug, $k));
+            $drugInB = collect($groupB)->contains(fn ($k) => str_contains($drug, $k));
+            if (! $drugInA && ! $drugInB) {
+                continue;
+            }
+            foreach ($activeNames as $existing) {
+                $existingUpper = strtoupper($existing);
+                if ($drugInA && collect($groupB)->contains(fn ($k) => str_contains($existing, $k))) {
+                    $warnings[] = __('shms.interaction_warning_body', ['new' => $drugName, 'existing' => $existingUpper])." ({$label})";
+                } elseif ($drugInB && collect($groupA)->contains(fn ($k) => str_contains($existing, $k))) {
+                    $warnings[] = __('shms.interaction_warning_body', ['new' => $drugName, 'existing' => $existingUpper])." ({$label})";
+                }
+            }
+        }
+
+        return array_values(array_unique($warnings));
     }
 }

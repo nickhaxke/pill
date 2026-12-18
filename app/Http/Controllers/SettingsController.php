@@ -8,6 +8,7 @@ use App\Models\CentreTariff;
 use App\Models\RoomBed;
 use App\Models\ServiceTariff;
 use App\Models\SystemLookup;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,8 @@ class SettingsController extends Controller
         $centres = Centre::with('beds')->orderBy('id')->get();
         $tariffs = ServiceTariff::with('centreOverrides')->orderBy('category')->orderBy('code')->get();
         $policies = AppSetting::orderBy('id')->get();
+        $policyUpdaters = User::whereIn('id', $policies->pluck('updated_by')->filter()->unique())
+            ->pluck('name', 'id');
 
         return view('settings.index', compact(
             'tab',
@@ -55,6 +58,7 @@ class SettingsController extends Controller
             'centres',
             'tariffs',
             'policies',
+            'policyUpdaters',
         ));
     }
 

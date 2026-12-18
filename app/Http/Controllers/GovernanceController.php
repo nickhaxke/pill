@@ -7,11 +7,13 @@ use App\Models\AuditLog;
 use App\Models\Centre;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GovernanceController extends Controller
 {
@@ -40,7 +42,7 @@ class GovernanceController extends Controller
             'name' => ['required', 'string', 'max:191'],
             'email' => ['required', 'email', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:40'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
             'role_key' => ['required', Rule::in(array_column(UserRole::cases(), 'value'))],
             'preferred_lang' => ['required', 'in:sw,en'],
             'centre_ids' => ['nullable', 'array'],
@@ -143,7 +145,7 @@ class GovernanceController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'role_key' => ['required', Rule::in(array_column(UserRole::cases(), 'value'))],
             'preferred_lang' => ['required', 'in:sw,en'],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:6', 'confirmed'],
         ]);
 
         $newRole = UserRole::from($data['role_key']);
@@ -189,8 +191,67 @@ class GovernanceController extends Controller
         $q = trim((string) $request->input('q', ''));
         $actionFilter = trim((string) $request->input('action', ''));
         $centreFilter = $request->input('centre_id');
+        $dateFrom = trim((string) $request->input('date_from', ''));
+        $dateTo = trim((string) $request->input('date_to', ''));
+        $perPage = (int) $request->input('per_page', 30);
+        if (! in_array($perPage, [30, 50, 100], true)) {
+            $perPage = 30;
+        }
 
-        $logs = AuditLog::query()
+        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo)
+            ->latest('id')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $centres = Centre::query()->where('is_active', true)->orderBy('id')->get();
+        $actionPrefixes = ['auth', 'reception', 'admission', 'client', 'clinical', 'operations', 'billing', 'inventory', 'maintenance', 'expense', 'report', 'settings', 'user'];
+
+        return view('admin.audit-logs', compact(
+            'logs', 'centres', 'actionPrefixes', 'q', 'actionFilter', 'centreFilter', 'dateFrom', 'dateTo', 'perPage'
+        ));
+    }
+
+    public function exportAuditLogs(Request $request): StreamedResponse
+    {
+        $user = $request->user();
+        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+
+        $q = trim((string) $request->input('q', ''));
+        $actionFilter = trim((string) $request->input('action', ''));
+        $centreFilter = $request->input('centre_id');
+        $dateFrom = trim((string) $request->input('date_from', ''));
+        $dateTo = trim((string) $request->input('date_to', ''));
+
+        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo)
+            ->latest('id')
+            ->limit(5000)
+            ->get();
+
+        $filename = 'shms-audit-logs-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($logs) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Timestamp', 'User', 'Role', 'Centre', 'Action', 'Reason', 'Old Values', 'New Values']);
+            foreach ($logs as $log) {
+                fputcsv($out, [
+                    $log->created_at?->format('Y-m-d H:i:s'),
+                    $log->user?->name ?? 'System',
+                    $log->role_key,
+                    $log->centre?->code ?? 'GLOBAL',
+                    $log->action,
+                    $log->reason,
+                    $log->old_values ? json_encode($log->old_values) : '',
+                    $log->new_values ? json_encode($log->new_values) : '',
+                ]);
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function auditLogQuery(string $q, string $actionFilter, mixed $centreFilter, string $dateFrom, string $dateTo): Builder
+    {
+        return AuditLog::query()
             ->with(['user', 'centre'])
             ->when($q !== '', function ($query) use ($q) {
                 $like = '%'.$q.'%';
@@ -204,13 +265,7 @@ class GovernanceController extends Controller
             ->when($actionFilter !== '', fn ($query) => $query->where('action', 'like', $actionFilter.'%'))
             ->when($centreFilter === 'global', fn ($query) => $query->whereNull('centre_id'))
             ->when(is_numeric($centreFilter), fn ($query) => $query->where('centre_id', (int) $centreFilter))
-            ->latest('id')
-            ->paginate(30)
-            ->withQueryString();
-
-        $centres = Centre::query()->where('is_active', true)->orderBy('id')->get();
-        $actionPrefixes = ['auth', 'reception', 'admission', 'client', 'clinical', 'operations', 'billing', 'inventory', 'maintenance', 'expense', 'report', 'settings', 'user'];
-
-        return view('admin.audit-logs', compact('logs', 'centres', 'actionPrefixes', 'q', 'actionFilter', 'centreFilter'));
+            ->when($dateFrom !== '' && strtotime($dateFrom) !== false, fn ($query) => $query->whereDate('created_at', '>=', $dateFrom))
+            ->when($dateTo !== '' && strtotime($dateTo) !== false, fn ($query) => $query->whereDate('created_at', '<=', $dateTo));
     }
 }

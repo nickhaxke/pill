@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
 
     // Unified Client Master File ("Faili Moja" — 8-Tab Hospital EMR)
     Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
+    Route::get('/clients/lookup', [ClientController::class, 'lookup'])->name('clients.lookup');
     Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
     Route::put('/clients/{client}', [ClientController::class, 'update'])->name('clients.update');
     Route::post('/clients/{client}/guardians', [ClientController::class, 'storeGuardian'])->name('clients.guardians.store');
@@ -154,4 +155,5 @@ Route::middleware('auth')->group(function () {
     Route::put('/admin/users/{staffMember}', [GovernanceController::class, 'updateUser'])->name('admin.users.update');
     Route::post('/admin/users/{staffMember}/centres', [GovernanceController::class, 'updateUserCentres'])->name('admin.users.centres');
     Route::get('/admin/audit-logs', [GovernanceController::class, 'auditLogs'])->name('admin.audit');
+    Route::get('/admin/audit-logs/export', [GovernanceController::class, 'exportAuditLogs'])->name('admin.audit.export');
 });

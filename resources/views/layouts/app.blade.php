@@ -30,27 +30,32 @@
         </script>
     @endif
     <style>
-        /* Slim, consistent scrollbars for inner scroll panels (queues, drawers, tables) */
         .overflow-y-auto, .overflow-x-auto { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
         .overflow-y-auto::-webkit-scrollbar, .overflow-x-auto::-webkit-scrollbar { width: 6px; height: 6px; }
         .overflow-y-auto::-webkit-scrollbar-thumb, .overflow-x-auto::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
         .overflow-y-auto::-webkit-scrollbar-track, .overflow-x-auto::-webkit-scrollbar-track { background: transparent; }
+        #shmsTopProgress { position: fixed; top: 0; left: 0; height: 2px; width: 0; background: #0D9488; z-index: 100; transition: width .2s ease; opacity: 0; }
+        #shmsTopProgress.active { opacity: 1; width: 80%; }
+        body.shms-scroll-locked { overflow: hidden; }
         @media print {
-            aside, header, nav.mobile-nav, .no-print { display: none !important; }
+            aside, header, nav.mobile-nav, .no-print, #shmsTopProgress { display: none !important; }
             body, .app-shell, .app-main { height: auto !important; overflow: visible !important; padding: 0 !important; }
         }
     </style>
 </head>
 <body class="h-full bg-[#F8FAFC] text-slate-900 font-sans antialiased">
+<div id="shmsTopProgress" aria-hidden="true"></div>
 @php
     $authUser = auth()->user();
     $role = $authUser->roleEnum();
     $scopeSvc = app(\App\Services\CentreScopeService::class);
     $accessibleCentres = $authUser ? $scopeSvc->accessibleCentres($authUser) : collect();
     $activeCentreSession = session('active_centre_id', 'all');
+    $latestNotifications = $authUser ? $authUser->systemNotifications()->latest()->limit(5)->get() : collect();
     $unreadCount = $authUser ? $authUser->systemNotifications()->whereNull('read_at')->count() : 0;
     $locale = app()->getLocale();
-    $navLink = fn (bool $active) => 'flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ' . ($active ? 'bg-[#0D9488] text-white font-semibold shadow-2xs' : 'text-slate-300 hover:bg-white/8 hover:text-white font-medium');
+    $navLink = fn (bool $active) => 'relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ' . ($active ? 'bg-[#0D9488] text-white font-semibold shadow-2xs before:content-[""] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-white' : 'text-slate-300 hover:bg-white/8 hover:text-white font-medium');
+    $mobileNavItem = fn (bool $active) => 'relative py-2 px-1 flex flex-col items-center justify-center gap-0.5 rounded-lg mx-0.5 ' . ($active ? 'text-teal-300 bg-white/8' : 'text-slate-400 hover:text-slate-200');
 @endphp
 
 <div class="app-shell min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
@@ -58,13 +63,13 @@
     <aside class="hidden lg:flex lg:w-56 xl:w-60 lg:flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0">
         <div class="h-13 px-4 bg-[#09101F] border-b border-white/8 flex items-center justify-between shrink-0">
             <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm">+</div>
+                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm" aria-hidden="true">+</div>
                 <span class="font-bold text-sm text-white tracking-tight">{{ __('shms.app_name') }}</span>
             </a>
-            <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white/8 text-teal-400">EMR</span>
+            <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white/8 text-teal-400">{{ __('shms.emr_badge') }}</span>
         </div>
 
-        <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto">
+        <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label="{{ __('shms.navigation') }}">
             @include('layouts.partials.nav-links')
         </nav>
 
@@ -76,7 +81,7 @@
                 </div>
                 <form method="POST" action="{{ route('logout') }}" class="shrink-0">
                     @csrf
-                    <button type="submit" title="{{ __('shms.sign_out') }}" class="px-2.5 py-1.5 rounded-md bg-white/8 hover:bg-red-500/80 text-slate-200 hover:text-white text-[11px] font-semibold transition cursor-pointer">
+                    <button type="submit" title="{{ __('shms.sign_out') }}" class="px-2.5 py-1.5 rounded-md bg-white/8 hover:bg-red-500/80 text-slate-200 hover:text-white text-[11px] font-semibold transition cursor-pointer min-h-[36px]">
                         {{ __('shms.sign_out') }}
                     </button>
                 </form>
@@ -90,16 +95,16 @@
         <header class="h-13 bg-white border-b border-slate-200/90 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
             <div class="flex items-center gap-2.5 min-w-0 flex-1">
                 <div class="lg:hidden flex items-center gap-2">
-                    <button type="button" onclick="toggleShmsMobileDrawer(true)" aria-label="Open Menu"
-                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#0F172A] text-white hover:bg-slate-800 cursor-pointer shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <button type="button" onclick="toggleShmsMobileDrawer(true)" aria-label="{{ __('shms.open_menu') }}" aria-expanded="false" aria-controls="mobile-menu-drawer"
+                            class="inline-flex items-center justify-center w-9 h-9 rounded-md bg-[#0F172A] text-white hover:bg-slate-800 cursor-pointer shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                     </button>
                 </div>
 
                 @if($authUser->isGlobalRole() || $accessibleCentres->count() > 1)
                     <form method="POST" action="{{ route('context.centre') }}" class="min-w-0">
                         @csrf
-                        <select name="centre_id" onchange="this.form.submit()" class="max-w-[180px] sm:max-w-[230px] text-xs font-semibold bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D9488] truncate cursor-pointer">
+                        <select name="centre_id" onchange="this.form.submit()" aria-label="{{ __('shms.centre') }}" class="max-w-[150px] sm:max-w-[230px] text-xs font-semibold bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D9488] truncate cursor-pointer">
                             <option value="all" @selected($activeCentreSession === 'all')>
                                 {{ __('shms.all_centres') }} ({{ $accessibleCentres->count() }})
                             </option>
@@ -111,34 +116,55 @@
                         </select>
                     </form>
                 @elseif($accessibleCentres->isNotEmpty())
-                    <span class="inline-flex items-center gap-1.5 max-w-[180px] sm:max-w-[220px] truncate text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1.5 rounded-md">
+                    <span class="inline-flex items-center gap-1.5 max-w-[150px] sm:max-w-[220px] truncate text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1.5 rounded-md">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
                         <span class="truncate">{{ $accessibleCentres->first()->name }}</span>
                     </span>
                 @endif
 
                 @if($role !== \App\Enums\UserRole::Cook)
-                    <form method="GET" action="{{ route('clients.index') }}" class="hidden sm:flex items-center relative max-w-xs w-full">
-                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                        <input id="globalClientSearch" type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('shms.search_clients') }}"
-                               class="w-full text-xs bg-slate-50 border border-slate-200 rounded-md pl-8 pr-7 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
-                        <kbd class="hidden md:inline-block absolute right-2 text-[10px] font-mono text-slate-400 border border-slate-200 rounded px-1">/</kbd>
-                    </form>
+                    <div class="hidden sm:block relative max-w-xs w-full">
+                        <form method="GET" action="{{ route('clients.index') }}" id="globalSearchForm" class="flex items-center relative" role="search">
+                            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                            <input id="globalClientSearch" type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('shms.search_clients') }}" autocomplete="off"
+                                   aria-label="{{ __('shms.search_clients') }}"
+                                   class="w-full text-xs bg-slate-50 border border-slate-200 rounded-md pl-8 pr-7 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
+                            <kbd class="hidden md:inline-block absolute right-2 text-[10px] font-mono text-slate-400 border border-slate-200 rounded px-1">/</kbd>
+                        </form>
+                        <div id="globalSearchResults" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto"></div>
+                    </div>
                 @endif
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-                {{-- Clean Bilingual Switcher (EN Default First) --}}
                 <form method="POST" action="{{ route('context.locale') }}" class="inline-flex rounded-md bg-slate-100 p-0.5 border border-slate-200">
                     @csrf
-                    <button type="submit" name="locale" value="en" class="px-2 py-0.5 text-[11px] font-bold rounded transition cursor-pointer {{ $locale === 'en' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">EN</button>
-                    <button type="submit" name="locale" value="sw" class="px-2 py-0.5 text-[11px] font-bold rounded transition cursor-pointer {{ $locale === 'sw' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">SW</button>
+                    <button type="submit" name="locale" value="en" class="px-2 py-0.5 text-[11px] font-bold rounded transition cursor-pointer {{ $locale === 'en' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">{{ __('shms.lang_en_code') }}</button>
+                    <button type="submit" name="locale" value="sw" class="px-2 py-0.5 text-[11px] font-bold rounded transition cursor-pointer {{ $locale === 'sw' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">{{ __('shms.lang_sw_code') }}</button>
                 </form>
 
-                <a href="{{ route('dashboard') }}#alerts-feed" class="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold {{ $unreadCount > 0 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800' }}">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                    <span class="font-mono text-[11px]">{{ $unreadCount }}</span>
-                </a>
+                <div class="relative">
+                    <button type="button" onclick="toggleShmsNotifications()" aria-expanded="false" aria-controls="shmsNotificationsPanel" aria-label="{{ __('shms.nav_alerts') }}"
+                            class="relative inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold min-h-[34px] {{ $unreadCount > 0 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800' }}">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                        <span class="font-mono text-[11px]">{{ $unreadCount }}</span>
+                    </button>
+                    <div id="shmsNotificationsPanel" class="hidden absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
+                        <div class="px-3 py-2 border-b border-slate-100 text-[11px] font-bold text-slate-700 bg-slate-50">{{ __('shms.nav_alerts') }}</div>
+                        <div class="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                            @forelse($latestNotifications as $notification)
+                                <div class="px-3 py-2 text-xs {{ $notification->read_at ? 'opacity-70' : 'bg-teal-50/40' }}">
+                                    <div class="font-semibold text-slate-800">{{ $notification->title }}</div>
+                                    @if($notification->message)<div class="text-slate-500 mt-0.5">{{ $notification->message }}</div>@endif
+                                    <div class="text-[10px] text-slate-400 mt-1">{{ $notification->created_at?->format('d M Y, H:i') }}</div>
+                                </div>
+                            @empty
+                                <div class="px-3 py-5 text-center text-xs text-slate-500">{{ __('shms.no_data') }}</div>
+                            @endforelse
+                        </div>
+                        <a href="{{ route('dashboard') }}#alerts-feed" class="block px-3 py-2 text-center text-[11px] font-semibold text-[#0F766E] hover:bg-slate-50 border-t border-slate-100">{{ __('shms.view_all') }}</a>
+                    </div>
+                </div>
 
                 <span class="hidden md:inline-flex items-center px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                     {{ $authUser->roleLabel($locale) }}
@@ -152,19 +178,21 @@
         {{-- Scrollable Software Canvas --}}
         <main class="app-main flex-1 overflow-y-auto px-4 lg:px-6 py-5">
             @if(session('success') || session('error') || $errors->any())
-                <div class="mb-4 space-y-2 no-print">
+                <div class="mb-4 space-y-2 no-print" role="status" aria-live="polite">
                     @if(session('success'))
-                        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-between">
-                            <span>&#10003; {{ session('success') }}</span>
+                        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-between gap-3">
+                            <span class="inline-flex items-center gap-2"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>{{ session('success') }}</span>
                         </div>
                     @endif
                     @if(session('error'))
-                        <div class="bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 rounded-lg text-xs font-semibold">
-                            &#9888; {{ session('error') }}
+                        <div class="bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                            {{ session('error') }}
                         </div>
                     @endif
                     @if($errors->any())
                         <div class="bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 rounded-lg text-xs">
+                            <div class="font-semibold mb-1">{{ __('shms.validation_summary') }}</div>
                             <ul class="list-disc pl-4 space-y-0.5">
                                 @foreach($errors->all() as $err)
                                     <li>{{ $err }}</li>
@@ -180,83 +208,108 @@
     </div>
 </div>
 
-{{-- Compact Mobile Bottom Bar --}}
-<nav class="mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A] text-slate-300 border-t border-slate-800 grid grid-cols-4 text-[10.5px] font-semibold pb-[env(safe-area-inset-bottom)]">
-    <a href="{{ route('dashboard') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('dashboard') ? 'text-teal-400' : '' }}">
-        <span>&#9635;</span><span>{{ __('shms.nav_dashboard') }}</span>
-    </a>
-    @if($role === \App\Enums\UserRole::Cook)
-        <a href="{{ route('kitchen.meals') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('kitchen.*') ? 'text-teal-400' : '' }}">
-            <span>&#9783;</span><span>{{ __('shms.nav_meals') }}</span>
+{{-- Mobile Bottom Navigation (SVG icon system) --}}
+@php
+    $dashboardIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>';
+    $clientsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>';
+    $reportsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>';
+    $opsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+    $mealsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h18M5 7h14l-1 13H6L5 7z"/></svg>';
+    $stockIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>';
+    $moneyIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 1v8m0 0v1m9-5a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+    $clinicalIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>';
+    $adminIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>';
+    $mobileItems = [
+        ['label' => __('shms.nav_dashboard'), 'url' => route('dashboard'), 'active' => request()->routeIs('dashboard'), 'icon' => $dashboardIcon],
+    ];
+    if ($role === \App\Enums\UserRole::Cook) {
+        $mobileItems[] = ['label' => __('shms.nav_meals'), 'url' => route('kitchen.meals'), 'active' => request()->routeIs('kitchen.*'), 'icon' => $mealsIcon];
+        $mobileItems[] = ['label' => __('shms.nav_inventory'), 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*'), 'icon' => $stockIcon];
+        $mobileItems[] = ['label' => __('shms.nav_requisitions'), 'url' => route('requisitions.index'), 'active' => request()->routeIs('requisitions.*'), 'icon' => $moneyIcon];
+    } elseif ($role === \App\Enums\UserRole::Accountant) {
+        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
+        $mobileItems[] = ['label' => __('shms.nav_billing'), 'url' => route('billing.index'), 'active' => request()->routeIs('billing.*'), 'icon' => $moneyIcon];
+        $mobileItems[] = ['label' => __('shms.nav_requisitions'), 'url' => route('requisitions.index'), 'active' => request()->routeIs('requisitions.*'), 'icon' => $opsIcon];
+        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
+    } elseif ($role->isClinical() || $role === \App\Enums\UserRole::ProgramManager) {
+        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
+        $workspaceUrl = $role === \App\Enums\UserRole::Doctor ? route('clinical.doctor') : ($role === \App\Enums\UserRole::Nurse ? route('clinical.nurse') : route('clinical.psychologist'));
+        $mobileItems[] = ['label' => __('shms.nav_clinical'), 'url' => $workspaceUrl, 'active' => request()->routeIs('clinical.*'), 'icon' => $clinicalIcon];
+        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
+    } else {
+        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
+        $mobileItems[] = ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => request()->routeIs('operations.*'), 'icon' => $opsIcon];
+        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
+        if ($role->canManageGovernance()) {
+            $mobileItems[] = ['label' => __('shms.nav_admin'), 'url' => route('admin.users'), 'active' => request()->routeIs('admin.*') || request()->routeIs('settings.*'), 'icon' => $adminIcon];
+        }
+    }
+@endphp
+<nav class="mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A] text-slate-300 border-t border-slate-800 flex items-stretch text-[10px] font-semibold pb-[env(safe-area-inset-bottom)] no-print" aria-label="{{ __('shms.navigation') }}">
+    @foreach($mobileItems as $item)
+        <a href="{{ $item['url'] }}" class="{{ $mobileNavItem((bool) $item['active']) }} flex-1 min-w-0" @if($item['active']) aria-current="page" @endif>
+            {!! $item['icon'] !!}
+            <span class="truncate max-w-full">{{ $item['label'] }}</span>
         </a>
-        <a href="{{ route('inventory.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('inventory.*') ? 'text-teal-400' : '' }}">
-            <span>&#9638;</span><span>{{ __('shms.nav_inventory') }}</span>
-        </a>
-    @elseif($role === \App\Enums\UserRole::Accountant)
-        <a href="{{ route('billing.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('billing.*') ? 'text-teal-400' : '' }}">
-            <span>$</span><span>{{ __('shms.nav_billing') }}</span>
-        </a>
-        <a href="{{ route('requisitions.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('requisitions.*') ? 'text-teal-400' : '' }}">
-            <span>&#9745;</span><span>{{ __('shms.nav_requisitions') }}</span>
-        </a>
-    @elseif($role === \App\Enums\UserRole::Nurse)
-        <a href="{{ route('clients.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('clients.*') ? 'text-teal-400' : '' }}">
-            <span>&#9787;</span><span>{{ __('shms.nav_clients') }}</span>
-        </a>
-        <a href="{{ route('clinical.nurse') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('clinical.nurse*') ? 'text-teal-400' : '' }}">
-            <span>+</span><span>MAR</span>
-        </a>
-    @elseif($role->isClinical() || $role === \App\Enums\UserRole::ProgramManager)
-        <a href="{{ route('clients.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('clients.*') ? 'text-teal-400' : '' }}">
-            <span>&#9787;</span><span>{{ __('shms.nav_clients') }}</span>
-        </a>
-        <a href="{{ $role === \App\Enums\UserRole::Doctor ? route('clinical.doctor') : route('clinical.psychologist') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('clinical.*') ? 'text-teal-400' : '' }}">
-            <span>+</span><span>{{ __('shms.nav_clinical') }}</span>
-        </a>
-    @else
-        <a href="{{ route('clients.index') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('clients.*') ? 'text-teal-400' : '' }}">
-            <span>&#9787;</span><span>{{ __('shms.nav_clients') }}</span>
-        </a>
-        <a href="{{ route('operations.roll-call') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('operations.*') ? 'text-teal-400' : '' }}">
-            <span>&#10003;</span><span>{{ __('shms.nav_house_ops') }}</span>
-        </a>
-    @endif
-    <a href="{{ route('reports.hub') }}" class="py-2 flex flex-col items-center justify-center gap-0.5 {{ request()->routeIs('reports.*') ? 'text-teal-400' : '' }}">
-        <span>&#9776;</span><span>{{ __('shms.nav_reports') }}</span>
-    </a>
+    @endforeach
 </nav>
 
+{{-- Global confirmation dialog used by data-confirm forms and programmatic actions --}}
+<x-confirm-dialog id="shmsGlobalConfirm"
+                  title="{{ __('shms.confirm') }}"
+                  confirmLabel="{{ __('shms.confirm') }}"
+                  cancelLabel="{{ __('shms.cancel') }}"
+                  confirmVariant="primary">
+    <p id="shmsGlobalConfirmMessage" class="text-sm text-slate-600 leading-relaxed"></p>
+</x-confirm-dialog>
+
 {{-- Mobile Navigation Slide-Over Drawer --}}
-<div id="mobile-menu-drawer" class="lg:hidden fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
-    <div onclick="toggleShmsMobileDrawer(false)" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
-    <aside class="relative w-64 max-w-[82vw] h-full bg-[#0F172A] text-slate-200 flex flex-col shadow-2xl">
-        <div class="h-13 px-4 bg-[#09101F] border-b border-white/8 flex items-center justify-between">
+<div id="mobile-menu-drawer" class="lg:hidden fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-label="{{ __('shms.navigation') }}" aria-hidden="true">
+    <button type="button" onclick="toggleShmsMobileDrawer(false)" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] cursor-default" aria-label="{{ __('shms.close') }}" tabindex="-1"></button>
+    <aside class="relative w-72 max-w-[85vw] h-full bg-[#0F172A] text-slate-200 flex flex-col shadow-2xl">
+        <div class="h-13 px-4 bg-[#09101F] border-b border-white/8 flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2">
-                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm">+</div>
+                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm" aria-hidden="true">+</div>
                 <div>
                     <div class="font-bold text-white text-xs leading-none">{{ __('shms.app_name') }}</div>
                     <div class="text-[10px] text-teal-400 mt-0.5">{{ $authUser->roleLabel($locale) }}</div>
                 </div>
             </div>
-            <button type="button" onclick="toggleShmsMobileDrawer(false)" aria-label="Close Menu" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer">&#10005;</button>
+            <button type="button" onclick="toggleShmsMobileDrawer(false)" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
         </div>
 
         @if($role !== \App\Enums\UserRole::Cook)
             <form method="GET" action="{{ route('clients.index') }}" class="p-2.5 border-b border-white/8">
                 <input type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('shms.search_clients') }}"
-                       class="w-full text-xs bg-white/10 text-white placeholder-slate-400 border border-white/15 rounded-md px-2.5 py-1.5 focus:bg-white focus:text-slate-900 focus:outline-none">
+                       class="w-full text-xs bg-white/10 text-white placeholder-slate-400 border border-white/15 rounded-md px-2.5 py-2 focus:bg-white focus:text-slate-900 focus:outline-none">
             </form>
         @endif
 
-        <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto">
+        @if($authUser->isGlobalRole() || $accessibleCentres->count() > 1)
+            <form method="POST" action="{{ route('context.centre') }}" class="p-2.5 border-b border-white/8">
+                @csrf
+                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">{{ __('shms.centre') }}</label>
+                <select name="centre_id" onchange="this.form.submit()" class="w-full text-xs bg-white/10 text-white border border-white/15 rounded-md px-2.5 py-2">
+                    <option value="all" @selected($activeCentreSession === 'all')>{{ __('shms.all_centres') }} ({{ $accessibleCentres->count() }})</option>
+                    @foreach($accessibleCentres as $c)
+                        <option value="{{ $c->id }}" @selected((string)$activeCentreSession === (string)$c->id)>{{ $c->name }}</option>
+                    @endforeach
+                </select>
+            </form>
+        @endif
+
+        <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label="{{ __('shms.navigation') }}">
             @include('layouts.partials.nav-links')
         </nav>
 
         <div class="p-3 border-t border-white/8 bg-[#09101F]/80 text-xs">
             <div class="font-semibold text-white truncate">{{ $authUser->name }}</div>
-            <form method="POST" action="{{ route('logout') }}" class="mt-2">
+            <div class="text-[11px] text-teal-400 truncate mb-2">{{ $authUser->roleLabel($locale) }}</div>
+            <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <button type="submit" class="w-full py-1.5 px-3 rounded-md bg-red-600/85 hover:bg-red-600 text-white font-semibold transition cursor-pointer">
+                <button type="submit" class="w-full py-2 px-3 rounded-md bg-red-600/85 hover:bg-red-600 text-white font-semibold transition cursor-pointer min-h-[36px]">
                     {{ __('shms.sign_out') }}
                 </button>
             </form>
@@ -265,47 +318,311 @@
 </div>
 
 <script>
-    function toggleShmsMobileDrawer(open) {
-        const drawer = document.getElementById('mobile-menu-drawer');
-        if (!drawer) return;
-        drawer.classList.toggle('hidden', !open);
+(function () {
+    const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    let activeDrawer = null;
+    let activeDialog = null;
+    let drawerReturnFocus = null;
+    let dialogReturnFocus = null;
+
+    function focusables(container) {
+        return Array.from(container.querySelectorAll(FOCUSABLE)).filter(el => el.offsetParent !== null);
     }
 
-    function openShmsDrawer(id) {
+    function trapFocus(e, container) {
+        if (e.key !== 'Tab' || !container) return;
+        const items = focusables(container);
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+
+    function syncScrollLock() {
+        const locked = !!activeDrawer || !!activeDialog || !document.getElementById('mobile-menu-drawer')?.classList.contains('hidden');
+        document.body.classList.toggle('shms-scroll-locked', locked);
+    }
+
+    window.openShmsDrawer = function (id) {
         const el = document.getElementById(id);
-        if (el) el.classList.remove('hidden');
-    }
+        if (!el) return;
+        if (activeDrawer && activeDrawer !== el) closeShmsDrawer(activeDrawer.id, true);
+        drawerReturnFocus = document.activeElement;
+        el.classList.remove('hidden');
+        el.setAttribute('aria-hidden', 'false');
+        activeDrawer = el;
+        const trigger = document.querySelector('[onclick*="openShmsDrawer(\'' + id + '\')"]');
+        if (trigger) trigger.setAttribute('aria-expanded', 'true');
+        syncScrollLock();
+        const first = focusables(el)[0];
+        (first || el.querySelector('[data-shms-drawer-close]') || el).focus?.();
+        if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+        const onKey = (e) => trapFocus(e, el);
+        el._shmsFocusTrap = onKey;
+        el.addEventListener('keydown', onKey);
+    };
 
-    function closeShmsDrawer(id) {
+    window.closeShmsDrawer = function (id, skipRestore) {
         const el = document.getElementById(id);
-        if (el) el.classList.add('hidden');
-    }
-
-    function openShmsConfirm(id) {
-        const el = document.getElementById(id);
-        if (el) el.classList.remove('hidden');
-    }
-
-    function closeShmsConfirm(id) {
-        const el = document.getElementById(id);
-        if (el) el.classList.add('hidden');
-    }
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-            toggleShmsMobileDrawer(false);
-            document.querySelectorAll('[data-shms-drawer]').forEach(el => el.classList.add('hidden'));
+        if (!el) return;
+        if (el._shmsFocusTrap) { el.removeEventListener('keydown', el._shmsFocusTrap); el._shmsFocusTrap = null; }
+        el.classList.add('hidden');
+        el.setAttribute('aria-hidden', 'true');
+        if (activeDrawer === el) activeDrawer = null;
+        const trigger = document.querySelector('[onclick*="openShmsDrawer(\'' + id + '\')"]');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        syncScrollLock();
+        if (!skipRestore && drawerReturnFocus && document.contains(drawerReturnFocus)) {
+            drawerReturnFocus.focus();
+            drawerReturnFocus = null;
         }
-        if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-            const search = document.getElementById('globalClientSearch');
-            if (search) {
-                e.preventDefault();
-                search.focus();
+    };
+
+    window.openShmsConfirm = function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        dialogReturnFocus = document.activeElement;
+        el.classList.remove('hidden');
+        el.setAttribute('aria-hidden', 'false');
+        activeDialog = el;
+        syncScrollLock();
+        const target = el.querySelector('[data-shms-action="cancel"]') || focusables(el)[0] || el;
+        target.focus?.();
+        if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+        const onKey = (e) => trapFocus(e, el);
+        el._shmsFocusTrap = onKey;
+        el.addEventListener('keydown', onKey);
+    };
+
+    let globalConfirmCallback = null;
+    let pendingConfirmForm = null;
+    let pendingConfirmSubmitter = null;
+
+    window.closeShmsConfirm = function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el._shmsFocusTrap) { el.removeEventListener('keydown', el._shmsFocusTrap); el._shmsFocusTrap = null; }
+        el.classList.add('hidden');
+        el.setAttribute('aria-hidden', 'true');
+        if (activeDialog === el) activeDialog = null;
+        if (id === 'shmsGlobalConfirm') {
+            globalConfirmCallback = null;
+            pendingConfirmForm = null;
+            pendingConfirmSubmitter = null;
+        }
+        syncScrollLock();
+        if (dialogReturnFocus && document.contains(dialogReturnFocus)) {
+            dialogReturnFocus.focus();
+            dialogReturnFocus = null;
+        }
+    };
+
+    window.shmsConfirmAction = function (options, onConfirm) {
+        const opts = typeof options === 'string' ? { message: options } : (options || {});
+        const titleEl = document.getElementById('shmsGlobalConfirm-title');
+        const msgEl = document.getElementById('shmsGlobalConfirmMessage');
+        const confirmBtn = document.querySelector('#shmsGlobalConfirm [data-shms-action="confirm"]');
+        if (titleEl) titleEl.textContent = opts.title || @json(__('shms.confirm'));
+        if (msgEl) msgEl.textContent = opts.message || '';
+        if (confirmBtn) {
+            const label = confirmBtn.querySelector('[data-shms-confirm-label]');
+            if (label) label.textContent = opts.confirmLabel || @json(__('shms.confirm'));
+            confirmBtn.className = 'px-4 py-2 rounded-lg ' + (opts.variant === 'danger' ? 'bg-[#DC2626] hover:bg-[#B91C1C]' : 'bg-[#0D9488] hover:bg-[#0F766E]') + ' text-white font-semibold shms-focus disabled:opacity-50 disabled:cursor-not-allowed min-w-[36px] min-h-[36px] inline-flex items-center gap-2';
+        }
+        globalConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+        openShmsConfirm('shmsGlobalConfirm');
+    };
+
+    window.closeShmsToast = function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('hidden', 'opacity-0');
+    };
+
+    window.showShmsToast = function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('hidden');
+        requestAnimationFrame(() => el.classList.remove('opacity-0'));
+        setTimeout(() => el.classList.add('hidden', 'opacity-0'), 4000);
+    };
+
+    document.getElementById('shmsGlobalConfirm')?.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-shms-action]');
+        if (!btn) return;
+        if (btn.dataset.shmsAction === 'confirm') {
+            const cb = globalConfirmCallback;
+            const form = pendingConfirmForm;
+            const submitter = pendingConfirmSubmitter;
+            if (form) {
+                form.dataset.shmsConfirmed = '1';
+                const msg = document.getElementById('shmsGlobalConfirmMessage');
+                const title = document.getElementById('shmsGlobalConfirm-title');
+                if (title) title.textContent = @json(__('shms.confirm'));
+                closeShmsConfirm('shmsGlobalConfirm');
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+                } else {
+                    form.submit();
+                }
+            } else {
+                closeShmsConfirm('shmsGlobalConfirm');
+                if (cb) cb();
             }
         }
     });
+
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) return;
+        if (form.dataset.shmsConfirmed === '1') {
+            delete form.dataset.shmsConfirmed;
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        pendingConfirmForm = form;
+        pendingConfirmSubmitter = e.submitter || null;
+        const title = form.dataset.confirmTitle || @json(__('shms.confirm'));
+        const message = form.dataset.confirm;
+        const confirmLabel = form.dataset.confirmLabel || @json(__('shms.confirm'));
+        const variant = form.dataset.confirmVariant || 'danger';
+        let body = message;
+        const vars = form.dataset.confirmVars || '';
+        if (vars) {
+            try {
+                const replacements = JSON.parse(vars);
+                Object.keys(replacements).forEach(key => { body = body.replaceAll(':' + key, replacements[key]); });
+            } catch (err) { /* ignore malformed replacement JSON */ }
+        }
+        shmsConfirmAction({ title: title, message: body, confirmLabel: confirmLabel, variant: variant });
+    }, true);
+
+    window.setShmsConfirmLoading = function (id, loading) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const btn = el.querySelector('[data-shms-action="confirm"]');
+        if (!btn) return;
+        btn.disabled = !!loading;
+        const label = btn.querySelector('[data-shms-confirm-label]');
+        if (loading) {
+            if (label) label.classList.add('hidden');
+            if (!btn.querySelector('.shms-spinner')) {
+                btn.insertAdjacentHTML('beforeend', '<svg class="shms-spinner animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>');
+            }
+        } else {
+            if (label) label.classList.remove('hidden');
+            btn.querySelector('.shms-spinner')?.remove();
+        }
+    };
+
+    window.toggleShmsMobileDrawer = function (open) {
+        const drawer = document.getElementById('mobile-menu-drawer');
+        if (!drawer) return;
+        const trigger = document.querySelector('[onclick="toggleShmsMobileDrawer(true)"]');
+        if (open) {
+            drawerReturnFocus = document.activeElement;
+            drawer.classList.remove('hidden');
+            drawer.setAttribute('aria-hidden', 'false');
+            if (trigger) trigger.setAttribute('aria-expanded', 'true');
+            const panel = drawer.querySelector('aside');
+            const onKey = (e) => trapFocus(e, panel);
+            drawer._shmsFocusTrap = onKey;
+            drawer.addEventListener('keydown', onKey);
+            (focusables(drawer)[0] || panel).focus?.();
+        } else {
+            if (drawer._shmsFocusTrap) { drawer.removeEventListener('keydown', drawer._shmsFocusTrap); drawer._shmsFocusTrap = null; }
+            drawer.classList.add('hidden');
+            drawer.setAttribute('aria-hidden', 'true');
+            if (trigger) trigger.setAttribute('aria-expanded', 'false');
+            if (drawerReturnFocus && document.contains(drawerReturnFocus)) drawerReturnFocus.focus();
+        }
+        syncScrollLock();
+    };
+
+    window.toggleShmsNotifications = function () {
+        const panel = document.getElementById('shmsNotificationsPanel');
+        if (!panel) return;
+        const willOpen = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !willOpen);
+        panel.closest('.relative')?.querySelector('button[aria-expanded]')?.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    };
+
+    document.addEventListener('click', function (e) {
+        const panel = document.getElementById('shmsNotificationsPanel');
+        if (panel && !panel.classList.contains('hidden') && !e.target.closest('#shmsNotificationsPanel') && !e.target.closest('[aria-controls="shmsNotificationsPanel"]')) {
+            panel.classList.add('hidden');
+            document.querySelector('[aria-controls="shmsNotificationsPanel"]')?.setAttribute('aria-expanded', 'false');
+        }
+        const results = document.getElementById('globalSearchResults');
+        if (results && !e.target.closest('#globalSearchForm') && !e.target.closest('#globalSearchResults')) {
+            results.classList.add('hidden');
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            if (activeDialog) { closeShmsConfirm(activeDialog.id); return; }
+            if (activeDrawer) { closeShmsDrawer(activeDrawer.id); return; }
+            const mobile = document.getElementById('mobile-menu-drawer');
+            if (mobile && !mobile.classList.contains('hidden')) { toggleShmsMobileDrawer(false); return; }
+            document.getElementById('shmsNotificationsPanel')?.classList.add('hidden');
+            document.getElementById('globalSearchResults')?.classList.add('hidden');
+        }
+        if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && !e.ctrlKey && !e.metaKey) {
+            const search = document.getElementById('globalClientSearch');
+            if (search) { e.preventDefault(); search.focus(); search.select?.(); }
+        }
+    });
+
+    // Global client search dropdown
+    const searchInput = document.getElementById('globalClientSearch');
+    const resultsBox = document.getElementById('globalSearchResults');
+    let searchTimer = null;
+    if (searchInput && resultsBox) {
+        searchInput.addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            const q = this.value.trim();
+            if (q.length < 2) { resultsBox.classList.add('hidden'); resultsBox.innerHTML = ''; return; }
+            searchTimer = setTimeout(() => {
+                fetch('{{ route('clients.lookup') }}?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+                    .then(r => r.ok ? r.json() : [])
+                    .then(items => {
+                        if (!items.length) {
+                            resultsBox.innerHTML = '<div class="px-3 py-3 text-xs text-slate-500">{{ __('shms.no_data') }}</div>';
+                        } else {
+                            resultsBox.innerHTML = items.map(c => '<a href="' + c.url + '" class="block px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0"><div class="text-xs font-semibold text-slate-800">' + c.name + '</div><div class="text-[11px] text-slate-500 flex gap-2"><span class="font-mono">' + c.code + '</span>' + (c.phone ? '<span>' + c.phone + '</span>' : '') + '</div></a>').join('');
+                        }
+                        resultsBox.classList.remove('hidden');
+                    })
+                    .catch(() => { resultsBox.classList.add('hidden'); });
+            }, 220);
+        });
+    }
+
+    // Top loading bar for navigation/forms
+    const progress = document.getElementById('shmsTopProgress');
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (form.dataset.shmsNoLoading !== undefined) return;
+        if (progress) { progress.classList.add('active'); }
+        const submitter = e.submitter;
+        if (submitter && submitter.tagName === 'BUTTON' && !submitter.dataset.shmsKeepEnabled) {
+            setTimeout(() => { submitter.disabled = true; submitter.classList.add('opacity-60'); }, 10);
+        }
+    });
+    window.addEventListener('pageshow', function () {
+        if (progress) progress.classList.remove('active');
+        document.querySelectorAll('button[disabled]').forEach(btn => {
+            if (btn.dataset.shmsAction === 'confirm') return;
+            btn.disabled = false;
+            btn.classList.remove('opacity-60');
+        });
+    });
+})();
 </script>
 
-    @stack('scripts')
+@stack('scripts')
 </body>
 </html>

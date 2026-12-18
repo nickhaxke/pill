@@ -33,10 +33,15 @@ class ReceptionController extends Controller
         $queueSearch = trim((string) $request->input('q', ''));
         $queueStage = (string) $request->input('stage', 'all');
 
+        $queueDateFrom = trim((string) $request->input('date_from', ''));
+        $queueDateTo = trim((string) $request->input('date_to', ''));
+
         $consultations = OpdConsultation::query()
-            ->with(['client.primaryGuardian', 'centre', 'doctorReviewer', 'nursingVitals'])
+            ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre', 'doctorReviewer', 'nursingVitals'])
             ->whereIn('centre_id', $scopedCentreIds)
             ->when($queueStage !== 'all', fn ($q) => $q->where('consultation_status', $queueStage))
+            ->when($queueDateFrom !== '' && strtotime($queueDateFrom) !== false, fn ($q) => $q->whereDate('visit_date', '>=', $queueDateFrom))
+            ->when($queueDateTo !== '' && strtotime($queueDateTo) !== false, fn ($q) => $q->whereDate('visit_date', '<=', $queueDateTo))
             ->when($queueSearch !== '', function ($q) use ($queueSearch) {
                 $q->where(function ($sub) use ($queueSearch) {
                     $sub->where('visit_no', 'like', "%{$queueSearch}%")
@@ -50,8 +55,8 @@ class ReceptionController extends Controller
             })
             ->orderByDesc('visit_date')
             ->orderByDesc('id')
-            ->limit(50)
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
         $inquiries = Inquiry::query()
             ->with(['centre', 'handler'])

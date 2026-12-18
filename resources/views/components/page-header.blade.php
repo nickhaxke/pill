@@ -16,7 +16,7 @@
     </div>
 
     @if($breadcrumb)
-        <nav class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider hidden sm:block" aria-label="Breadcrumb">
+        <nav class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider hidden sm:block" aria-label="{{ __('shms.breadcrumb') }}">
             {{ $breadcrumb }}
         </nav>
     @endif
@@ -25,5 +25,5 @@
         <div class="flex items-center gap-2 shrink-0">
             {!! $actions !!}
         </div>
-    @endif>
+    @endif
 </header>

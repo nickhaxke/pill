@@ -108,7 +108,12 @@ class BillingController extends Controller
             ->limit(12)
             ->get();
 
-        return view('billing.index', compact('clients', 'clientSummaries', 'selectedClient', 'tariffs', 'tariffPrices', 'defaultMonthlyFee', 'recentPayments'));
+        $monthlyPreviewCount = Admission::query()
+            ->whereIn('centre_id', $scopedCentreIds)
+            ->where('admission_status', 'active')
+            ->count();
+
+        return view('billing.index', compact('clients', 'clientSummaries', 'selectedClient', 'tariffs', 'tariffPrices', 'defaultMonthlyFee', 'recentPayments', 'monthlyPreviewCount'));
     }
 
     public function postCharge(Request $request, Client $client, CentreScopeService $scope, BillingService $billing): RedirectResponse

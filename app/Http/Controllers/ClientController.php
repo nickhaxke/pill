@@ -35,6 +35,10 @@ class ClientController extends Controller
             $filterCentreIds = $scopedCentreIds;
         }
         $substanceFilter = trim((string) $request->input('substance', ''));
+        $perPage = (int) $request->input('per_page', 15);
+        if (! in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
         $sort = in_array($request->input('sort'), ['client_code', 'full_name', 'balance', 'centre'], true)
             ? $request->input('sort')
             : 'client_code';
@@ -127,7 +131,7 @@ class ClientController extends Controller
                 'invoices',
                 'opdConsultations',
             ])
-            ->paginate(15)
+            ->paginate($perPage)
             ->withQueryString();
 
         $substances = SystemLookup::forGroup('substance')->reject(fn ($s) => $s->code === 'polydrug')->values();
@@ -138,12 +142,52 @@ class ClientController extends Controller
             'statusFilter',
             'centreFilter',
             'substanceFilter',
+            'perPage',
             'sort',
             'dir',
             'accessibleCentres',
             'substances',
             'statusCounts',
         ));
+    }
+
+    /**
+     * Lightweight JSON lookup for the global omni-search dropdown.
+     */
+    public function lookup(Request $request, CentreScopeService $scope)
+    {
+        $user = $request->user();
+        abort_if($user->roleEnum() === UserRole::Cook, 403);
+
+        $term = trim((string) $request->input('q', ''));
+        if (strlen($term) < 2) {
+            return response()->json([]);
+        }
+
+        $centreIds = $scope->activeScopeCentreIds($user);
+
+        $clients = Client::query()
+            ->where(function ($query) use ($centreIds) {
+                $query->whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $centreIds))
+                    ->orWhereHas('opdConsultations', fn ($q) => $q->whereIn('centre_id', $centreIds));
+            })
+            ->where(function ($query) use ($term) {
+                $query->where('full_name', 'like', "%{$term}%")
+                    ->orWhere('alias_name', 'like', "%{$term}%")
+                    ->orWhere('client_code', 'like', "%{$term}%")
+                    ->orWhere('phone', 'like', "%{$term}%")
+                    ->orWhere('national_id', 'like', "%{$term}%");
+            })
+            ->orderBy('full_name')
+            ->limit(8)
+            ->get(['id', 'full_name', 'client_code', 'phone']);
+
+        return response()->json($clients->map(fn (Client $client) => [
+            'name' => $client->full_name,
+            'code' => $client->client_code,
+            'phone' => $client->phone,
+            'url' => route('clients.show', $client),
+        ])->values());
     }
 
     public function show(Request $request, Client $client, CentreScopeService $scope): View

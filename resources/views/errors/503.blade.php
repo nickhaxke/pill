@@ -1,15 +1,8 @@
-@props(['exception'])
-
 @php
     $statusCode = 503;
-    $errorTitle = __('shms.error');
-    $errorMessage = __('shms.error_500_message');
+    $errorTitle = __('shms.error_503_title');
+    $errorMessage = __('shms.error_503_message');
     $showSupport = true;
 @endphp
 
-@include('partials.error-shell', [
-    'statusCode' => $statusCode,
-    'errorTitle' => $errorTitle,
-    'errorMessage' => $errorMessage,
-    'showSupport' => $showSupport,
-])
+@include('partials.error-shell', compact('statusCode', 'errorTitle', 'errorMessage', 'showSupport'))

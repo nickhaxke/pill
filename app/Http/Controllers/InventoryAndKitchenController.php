@@ -15,6 +15,7 @@ use App\Models\SystemLookup;
 use App\Services\AuditLogger;
 use App\Services\CentreScopeService;
 use App\Services\InventoryService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,38 @@ class InventoryAndKitchenController extends Controller
         $foodItems = InventoryItem::where('centre_id', $centreId)->where('store_category', 'kitchen_food')->orderBy('item_name')->get();
         $mealSlots = SystemLookup::forGroup('meal_slot');
 
-        return view('kitchen.meals', compact('accessibleCentres', 'centreId', 'date', 'activeHeadcount', 'todayMeals', 'foodItems', 'mealSlots'));
+        $selectedDate = Carbon::parse($date);
+        $historyStart = $selectedDate->copy()->subDays(6)->toDateString();
+        $historyEnd = $selectedDate->toDateString();
+        $weekLogs = DailyMealLog::query()
+            ->where('centre_id', $centreId)
+            ->whereBetween('meal_date', [$historyStart, $historyEnd])
+            ->get()
+            ->groupBy(fn (DailyMealLog $log) => $log->meal_date?->toDateString());
+
+        $weekHistory = collect(range(6, 0))->map(function (int $daysAgo) use ($selectedDate, $weekLogs) {
+            $day = $selectedDate->copy()->subDays($daysAgo);
+            $key = $day->toDateString();
+            $logs = $weekLogs->get($key, collect());
+
+            return [
+                'date' => $key,
+                'label' => $day->format('d M Y'),
+                'logged' => $logs->count(),
+                'portions' => (int) $logs->sum('portions_served'),
+            ];
+        })->values();
+
+        return view('kitchen.meals', compact(
+            'accessibleCentres',
+            'centreId',
+            'date',
+            'activeHeadcount',
+            'todayMeals',
+            'foodItems',
+            'mealSlots',
+            'weekHistory',
+        ));
     }
 
     public function storeMeal(Request $request, CentreScopeService $scope): RedirectResponse

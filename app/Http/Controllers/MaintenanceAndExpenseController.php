@@ -27,14 +27,49 @@ class MaintenanceAndExpenseController extends Controller
         $scopedIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
 
-        $assets = FacilityAsset::whereIn('centre_id', $scopedIds)->with('centre')->get();
+        $assetSearch = trim((string) $request->input('asset_q', ''));
+        $assetCondition = in_array($request->input('asset_condition'), ['good', 'needs_repair', 'out_of_service'], true)
+            ? $request->input('asset_condition')
+            : '';
+        $assetCentre = $request->filled('asset_centre') ? (int) $request->input('asset_centre') : null;
+
+        $allAssets = FacilityAsset::whereIn('centre_id', $scopedIds)->with('centre')->orderBy('name')->get();
+
+        $assets = FacilityAsset::query()
+            ->with('centre')
+            ->whereIn('centre_id', $scopedIds)
+            ->when($assetSearch !== '', function ($q) use ($assetSearch) {
+                $q->where(function ($sq) use ($assetSearch) {
+                    $sq->where('name', 'like', "%{$assetSearch}%")
+                        ->orWhere('asset_code', 'like', "%{$assetSearch}%");
+                });
+            })
+            ->when($assetCondition !== '', fn ($q) => $q->where('condition_status', $assetCondition))
+            ->when($assetCentre, fn ($q) => $q->where('centre_id', $assetCentre))
+            ->orderBy('name')
+            ->paginate(12)
+            ->withQueryString();
+
         $tickets = MaintenanceTicket::query()
             ->with(['centre', 'asset', 'reporter', 'requisitions'])
             ->whereIn('centre_id', $scopedIds)
             ->latest('id')
             ->get();
 
-        return view('maintenance.index', compact('accessibleCentres', 'assets', 'tickets'));
+        $openTicketCount = $tickets->where('status', '!=', 'verified_closed')->count();
+        $criticalTicketCount = $tickets->where('urgency', 'critical')->where('status', '!=', 'verified_closed')->count();
+
+        return view('maintenance.index', compact(
+            'accessibleCentres',
+            'assets',
+            'allAssets',
+            'tickets',
+            'assetSearch',
+            'assetCondition',
+            'assetCentre',
+            'openTicketCount',
+            'criticalTicketCount',
+        ));
     }
 
     public function storeAsset(Request $request, CentreScopeService $scope): RedirectResponse

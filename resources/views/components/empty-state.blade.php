@@ -23,5 +23,5 @@
 
     @if($action)
         <div class="mt-2">{{ $action }}</div>
-    @endif>
+    @endif
 </div>
