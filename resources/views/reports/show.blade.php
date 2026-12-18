@@ -1,44 +1,133 @@
 @extends('layouts.app')
 
-@section('title', $code . ' Report — SHMS')
+@section('title', __('shms.report_title_' . str_replace('-', '_', $code)) . ' (' . $code . ') — SHMS')
 
 @section('content')
 @php
-    $sw = app()->getLocale() === 'sw';
     $canSeePsychNotes = auth()->user()->roleEnum()->canViewConfidentialPsychologyNotes();
+    $reportTitle = __('shms.report_title_' . str_replace('-', '_', $code));
+    $isCsv = in_array($code, ['RPT-12', 'RPT-16', 'RPT-19', 'RPT-20'], true);
+    $reference = 'SHMS-' . $code . '-' . now()->format('Ymd-His') . '-' . auth()->id();
+    $selectedCentre = !empty($filters['centre_id']) ? $centres->firstWhere('id', $filters['centre_id']) : null;
+    $centreLabel = $selectedCentre?->name ?? __('shms.report_all_centres');
+    $periodLabel = ($filters['date_from'] || $filters['date_to'])
+        ? (($filters['date_from'] ? \Illuminate\Support\Carbon::parse($filters['date_from'])->format('d M Y') : '…') . ' → ' . ($filters['date_to'] ? \Illuminate\Support\Carbon::parse($filters['date_to'])->format('d M Y') : '…'))
+        : now()->format('d M Y');
+    $statusLabel = function ($status) {
+        $key = 'shms.status_' . $status;
+        return \Illuminate\Support\Facades\Lang::has($key) ? __($key) : ucfirst(str_replace('_', ' ', (string) $status));
+    };
 @endphp
-<div class="max-w-6xl mx-auto space-y-5 pb-16 lg:pb-6">
-    <div class="no-print flex flex-wrap items-center justify-between gap-3">
-        <a href="{{ route('reports.hub') }}" class="text-xs font-semibold text-[#0B1F3A] hover:underline">&larr; {{ __('shms.nav_reports') }}</a>
+<style>
+.print-only { display: none; }
+@media print {
+    @page {
+        size: A4;
+        margin: 14mm 12mm 20mm;
+        @bottom-center {
+            content: "{{ __('shms.report_page') }} " counter(page) " {{ __('shms.report_of') }} " counter(pages);
+            font-size: 9px;
+        }
+    }
+    .print-only { display: block !important; }
+    .no-print { display: none !important; }
+    body { background: #fff !important; }
+    .report-page { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+    .report-table thead { display: table-header-group; }
+    .report-table tr { break-inside: avoid; }
+    a { text-decoration: none !important; color: inherit !important; }
+}
+</style>
+
+<div class="max-w-6xl mx-auto space-y-4 pb-16 lg:pb-6">
+    <div class="no-print flex flex-wrap items-center justify-between gap-2">
+        <a href="{{ route('reports.hub') }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:underline min-h-[36px]">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            {{ __('shms.nav_reports') }}
+        </a>
         <div class="flex items-center gap-2">
-            @if(in_array($code, ['RPT-12', 'RPT-16', 'RPT-19', 'RPT-20'], true))
-                <a href="{{ route('reports.csv', $code) }}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-mono font-bold hover:bg-slate-50">
-                    &#11015; Export CSV
+            @if($isCsv)
+                <a href="{{ route('reports.csv', $code) }}"
+                   data-csv-link data-csv-empty="{{ $csvCount === 0 ? '1' : '0' }}"
+                   class="px-3 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                    <span data-csv-label>{{ __('shms.report_export_csv') }}</span>
                 </a>
             @endif
-            <button onclick="window.print()" class="px-4 py-2 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">
-                &#128424; {{ $sw ? 'Chapisha Ripoti (A4)' : 'Print Report (A4)' }}
+            <button type="button" onclick="window.print()" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+                {{ __('shms.report_print_a4') }}
             </button>
         </div>
     </div>
 
-    <div class="bg-white border-2 border-[#0B1F3A] rounded-2xl overflow-hidden shadow-sm">
-        <div class="bg-[#0B1F3A] text-white p-5 flex flex-wrap items-center justify-between gap-3">
+    {{-- Report Filters --}}
+    <form method="GET" action="{{ route('reports.show', $code) }}" class="no-print bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-end gap-2 text-xs">
+        <div>
+            <label for="reportFilterCentre" class="block font-semibold text-slate-600 mb-1">{{ __('shms.report_centre') }}</label>
+            <select id="reportFilterCentre" name="centre_id" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-h-[36px] text-xs">
+                <option value="">{{ __('shms.report_all_centres') }}</option>
+                @foreach($centres as $c)
+                    <option value="{{ $c->id }}" @selected((int) ($filters['centre_id'] ?? 0) === (int) $c->id)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label for="reportFilterFrom" class="block font-semibold text-slate-600 mb-1">{{ __('shms.date_from') }}</label>
+            <input id="reportFilterFrom" type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-h-[36px] font-mono text-xs">
+        </div>
+        <div>
+            <label for="reportFilterTo" class="block font-semibold text-slate-600 mb-1">{{ __('shms.date_to') }}</label>
+            <input id="reportFilterTo" type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-h-[36px] font-mono text-xs">
+        </div>
+        <button type="submit" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.report_apply_filters') }}</button>
+        <a href="{{ route('reports.show', $code) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold">{{ __('shms.report_reset_filters') }}</a>
+    </form>
+
+    <div class="report-page bg-white border-2 border-[#0B1F3A] rounded-2xl overflow-hidden shadow-sm">
+        {{-- Screen Header --}}
+        <div class="no-print bg-[#0B1F3A] text-white p-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <div class="text-xs font-mono text-teal-300 uppercase tracking-widest">Official SHMS Report &bull; {{ $code }}</div>
-                <h1 class="text-xl font-extrabold mt-0.5">Sober House Clinical & Operations HMIS</h1>
+                <div class="text-[11px] font-mono text-teal-300 uppercase tracking-widest">{{ __('shms.report_official_label') }} &bull; {{ $code }}</div>
+                <h1 class="text-lg font-extrabold mt-0.5">{{ $reportTitle }}</h1>
+                <div class="text-[11px] text-slate-300 mt-1">{{ $centreLabel }} &bull; {{ $periodLabel }}</div>
             </div>
-            <div class="text-right text-xs font-mono text-slate-300">
-                <div>Generated: {{ now()->format('Y-m-d H:i') }}</div>
-                <div>By: {{ auth()->user()->name }}</div>
+            <div class="text-right text-[11px] font-mono text-slate-300 space-y-0.5">
+                <div>{{ __('shms.report_generated_at') }}: {{ now()->format('d M Y H:i') }}</div>
+                <div>{{ __('shms.report_generated_by') }}: {{ auth()->user()->name }}</div>
+                <div>{{ __('shms.report_reference') }}: {{ $reference }}</div>
             </div>
         </div>
 
-        <div class="p-5 overflow-x-auto text-xs sm:text-sm">
+        {{-- Print Header --}}
+        <div class="print-only border-b-2 border-slate-800 pb-3 mb-4">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <div class="font-extrabold text-base text-slate-900">SHMS — {{ __('shms.app_name') }}</div>
+                    <div class="text-xs font-bold mt-0.5">{{ $reportTitle }} ({{ $code }})</div>
+                </div>
+                <div class="text-right text-[10px] font-mono text-slate-600 space-y-0.5">
+                    <div>{{ __('shms.report_centre') }}: {{ $centreLabel }}</div>
+                    <div>{{ __('shms.report_period') }}: {{ $periodLabel }}</div>
+                    <div>{{ __('shms.report_generated_at') }}: {{ now()->format('d M Y H:i') }}</div>
+                    <div>{{ __('shms.report_reference') }}: {{ $reference }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-5 overflow-x-auto text-xs">
             @if(in_array($code, ['RPT-02', 'RPT-03'], true))
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Admission No</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Centre / Bed</th><th class="py-2 px-3">Belongings</th><th class="py-2 px-3">Status</th><th class="py-2 px-3 text-right no-print">Document</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_admission_no') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre_bed') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_belongings') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right no-print">{{ __('shms.col_document') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse($payload as $adm)
@@ -47,139 +136,190 @@
                                 <td class="py-2 px-3">
                                     @if($adm->client)
                                         <a href="{{ route('clients.show', $adm->client) }}" class="font-semibold text-[#0B1F3A] hover:underline">{{ $adm->client->full_name }}</a>
-                                        <span class="font-mono text-xs text-slate-500">({{ $adm->client->client_code }})</span>
+                                        <span class="font-mono text-[11px] text-slate-500">({{ $adm->client->client_code }})</span>
                                     @endif
                                 </td>
-                                <td class="py-2 px-3">{{ $adm->centre?->name }} / {{ $adm->bed?->displayLabel() ?? '-' }}</td>
-                                <td class="py-2 px-3 font-mono">{{ $adm->belongings->count() }} item(s)</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $adm->admission_status }}</td>
+                                <td class="py-2 px-3">{{ $adm->centre?->name }} / {{ $adm->bed?->displayLabel() ?? '—' }}</td>
+                                <td class="py-2 px-3 font-mono">{{ $adm->belongings->count() }}</td>
+                                <td class="py-2 px-3 uppercase font-bold">{{ $statusLabel($adm->admission_status) }}</td>
                                 <td class="py-2 px-3 text-right no-print">
-                                    <a href="{{ $code === 'RPT-02' ? route('reports.client.intake', $adm) : route('reports.client.clearance', $adm) }}" class="inline-block px-2.5 py-1 rounded bg-[#0D9488] text-white text-xs font-bold hover:bg-[#0F766E]">
-                                        {{ $code === 'RPT-02' ? ($sw ? 'Fomu (A4)' : 'Print Sheet') : ($sw ? 'Cheti (A4)' : 'Clearance Cert') }}
+                                    <a href="{{ $code === 'RPT-02' ? route('reports.client.intake', $adm) : route('reports.client.clearance', $adm) }}" class="inline-block px-2.5 py-1 rounded bg-[#0D9488] text-white text-[11px] font-bold hover:bg-[#0F766E]">
+                                        {{ $code === 'RPT-02' ? __('shms.report_print_sheet') : __('shms.report_clearance_cert') }}
                                     </a>
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="py-6 text-center text-slate-400">No records.</td></tr>
+                            <tr><td colspan="6" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             @elseif(in_array($code, ['RPT-04', 'RPT-05'], true))
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Code</th><th class="py-2 px-3">Centre</th><th class="py-2 px-3">Region / Tier</th><th class="py-2 px-3 text-right">Occupancy / Capacity</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_code') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_region_tier') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_occupancy_capacity') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $c)
+                        @forelse($payload as $c)
                             <tr>
                                 <td class="py-2 px-3 font-mono font-bold">{{ $c->code }}</td>
                                 <td class="py-2 px-3 font-semibold text-[#0B1F3A]">{{ $c->name }}</td>
                                 <td class="py-2 px-3">{{ $c->region }} &bull; {{ strtoupper($c->tier) }}</td>
                                 <td class="py-2 px-3 text-right font-mono font-bold">{{ $c->active_admissions_count }} / {{ $c->bed_capacity }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-06')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date / Shift</th><th class="py-2 px-3">Centre</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Status</th><th class="py-2 px-3">Recorded By</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date_shift') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_recorded_by') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $rc)
+                        @forelse($payload as $rc)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $rc->roll_date?->format('Y-m-d') }} ({{ $rc->shift }})</td>
+                                <td class="py-2 px-3 font-mono">{{ $rc->roll_date?->format('d M Y') }} ({{ $rc->shift }})</td>
                                 <td class="py-2 px-3">{{ $rc->centre?->name }}</td>
                                 <td class="py-2 px-3">{{ $rc->client?->full_name }}</td>
-                                <td class="py-2 px-3 uppercase font-bold {{ $rc->status === 'absent_missing' ? 'text-red-600' : 'text-emerald-700' }}">{{ $rc->status }}</td>
+                                <td class="py-2 px-3 font-bold {{ $rc->status === 'absent_missing' ? 'text-red-600' : 'text-emerald-700' }}">{{ $statusLabel($rc->status) }}</td>
                                 <td class="py-2 px-3">{{ $rc->recorder?->name }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="5" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-07')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Category / Severity</th><th class="py-2 px-3">Summary</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_category_severity') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_summary') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $bi)
+                        @forelse($payload as $bi)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $bi->occurred_at?->format('Y-m-d H:i') }}</td>
+                                <td class="py-2 px-3 font-mono">{{ $bi->occurred_at?->format('d M Y H:i') }}</td>
                                 <td class="py-2 px-3">{{ $bi->client?->full_name }} ({{ $bi->centre?->name }})</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $bi->category }} / {{ $bi->severity }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($bi->category) }} / {{ __('shms.severity_' . $bi->severity) }}</td>
                                 <td class="py-2 px-3">
                                     <span class="font-bold text-[#0B1F3A]">{{ $bi->title }}</span>
-                                    @if($bi->description)<div class="text-xs text-slate-600">{{ $bi->description }}</div>@endif
+                                    @if($bi->description)<div class="text-[11px] text-slate-600">{{ $bi->description }}</div>@endif
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-08')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date / Slot</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Medication</th><th class="py-2 px-3">MAR Status</th><th class="py-2 px-3">Nurse</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date_slot') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_medication') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_mar_status') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_nurse') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $mar)
+                        @forelse($payload as $mar)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $mar->scheduled_date?->format('Y-m-d') }} ({{ $mar->slot }})</td>
+                                <td class="py-2 px-3 font-mono">{{ $mar->scheduled_date?->format('d M Y') }} ({{ $mar->slot }})</td>
                                 <td class="py-2 px-3">{{ $mar->client?->full_name }}</td>
                                 <td class="py-2 px-3 font-semibold">{{ $mar->prescription?->drug_name }} {{ $mar->prescription?->dosage }}</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $mar->status }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($mar->status) }}</td>
                                 <td class="py-2 px-3">{{ $mar->nurse?->name }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="5" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-09')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Tested Date</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Test Type</th><th class="py-2 px-3">Facility / Summary</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_tested_date') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_test_type') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_facility_summary') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $lab)
+                        @forelse($payload as $lab)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $lab->tested_at?->format('Y-m-d') }}</td>
+                                <td class="py-2 px-3 font-mono">{{ $lab->tested_at?->format('d M Y') }}</td>
                                 <td class="py-2 px-3">{{ $lab->client?->full_name }}</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $lab->test_type }}</td>
-                                <td class="py-2 px-3">{{ $lab->facility_name ?: 'On-site' }} — {{ $lab->result_summary }}</td>
+                                <td class="py-2 px-3 font-bold">{{ strtoupper($lab->test_type) }}</td>
+                                <td class="py-2 px-3">{{ $lab->facility_name ?: __('shms.report_onsite') }} — {{ $lab->result_summary }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-10')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date</th><th class="py-2 px-3">Client</th><th class="py-2 px-3">Risk / Progress</th><th class="py-2 px-3">Summary</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_risk_progress') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_summary') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $ts)
+                        @forelse($payload as $ts)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $ts->session_date?->format('Y-m-d') }}</td>
+                                <td class="py-2 px-3 font-mono">{{ $ts->session_date?->format('d M Y') }}</td>
                                 <td class="py-2 px-3">{{ $ts->client?->full_name }} ({{ $ts->psychologist?->name }})</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $ts->relapse_risk }} risk &bull; {{ $ts->progress_score }}/5</td>
+                                <td class="py-2 px-3 font-bold">{{ __('shms.report_risk_progress', ['risk' => $statusLabel($ts->relapse_risk), 'score' => $ts->progress_score]) }}</td>
                                 <td class="py-2 px-3">
                                     {{ $ts->parent_safe_summary }}
                                     @if($canSeePsychNotes)
-                                        <div class="text-[11px] text-red-800 mt-1"><strong>Confidential Note:</strong> {{ $ts->confidential_clinical_notes }}</div>
+                                        <div class="text-[11px] text-red-800 mt-1"><strong>{{ __('shms.report_confidential_note') }}</strong> {{ $ts->confidential_clinical_notes }}</div>
                                     @endif
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif(in_array($code, ['RPT-11', 'RPT-12'], true))
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
                         <tr>
-                            <th class="py-2 px-3">Invoice / Status</th>
-                            <th class="py-2 px-3">Client / Centre</th>
-                            <th class="py-2 px-3">Due / Aging</th>
-                            <th class="py-2 px-3 text-right">Net Total</th>
-                            <th class="py-2 px-3 text-right">Paid</th>
-                            <th class="py-2 px-3 text-right">Balance</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_invoice_status') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client_centre') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_due_aging') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_net_total') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_paid') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_balance') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-mono">
@@ -190,20 +330,20 @@
                             <tr>
                                 <td class="py-2 px-3">
                                     <div class="font-bold text-[#0B1F3A]">{{ $inv->invoice_no }}</div>
-                                    <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ $inv->status }}</span>
+                                    <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ $statusLabel($inv->status) }}</span>
                                 </td>
                                 <td class="py-2 px-3 font-sans">
                                     @if($inv->client)
                                         <a href="{{ route('reports.client.statement', $inv->client) }}" class="font-semibold text-[#0B1F3A] hover:underline">{{ $inv->client->full_name }}</a>
                                     @else
-                                        -
+                                        —
                                     @endif
-                                    <div class="text-[11px] text-slate-500">{{ $inv->centre?->name }} &bull; {{ ucfirst($inv->payer_type ?? 'family') }}</div>
+                                    <div class="text-[11px] text-slate-500">{{ $inv->centre?->name }} &bull; {{ $statusLabel($inv->payer_type ?? 'family') }}</div>
                                 </td>
-                                <td class="py-2 px-3 text-xs">
-                                    <div>{{ $inv->due_date?->format('Y-m-d') ?? '-' }}</div>
+                                <td class="py-2 px-3 text-[11px]">
+                                    <div>{{ $inv->due_date?->format('d M Y') ?? '—' }}</div>
                                     @if($daysPastDue > 0)
-                                        <span class="text-[10px] font-bold text-red-600">{{ $daysPastDue }}d overdue</span>
+                                        <span class="text-[10px] font-bold text-red-600">{{ __('shms.report_days_overdue', ['days' => $daysPastDue]) }}</span>
                                     @endif
                                 </td>
                                 <td class="py-2 px-3 text-right">{{ number_format($inv->net_total) }}</td>
@@ -211,181 +351,249 @@
                                 <td class="py-2 px-3 text-right font-bold text-red-700">TZS {{ number_format($inv->balanceDue()) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="py-6 text-center text-slate-400 font-sans">No unpaid or matching invoices found.</td></tr>
+                            <tr><td colspan="6" class="py-6 text-center text-slate-400 font-sans">{{ __('shms.report_empty_invoices') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-13')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Shift No</th><th class="py-2 px-3">Centre / Cashier</th><th class="py-2 px-3 text-right">Cash</th><th class="py-2 px-3 text-right">Mobile/Bank</th><th class="py-2 px-3 text-right">Variance</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_shift_no') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre_cashier') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_cash') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_mobile_bank') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_variance') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-mono">
-                        @foreach($payload as $sh)
+                        @forelse($payload as $sh)
                             <tr>
                                 <td class="py-2 px-3 font-bold">{{ $sh->shift_no }}</td>
                                 <td class="py-2 px-3 font-sans">{{ $sh->centre?->name }} — {{ $sh->cashier?->name }}</td>
                                 <td class="py-2 px-3 text-right">{{ number_format($sh->cash_collected) }}</td>
                                 <td class="py-2 px-3 text-right">{{ number_format($sh->mobile_collected + $sh->bank_collected) }}</td>
-                                <td class="py-2 px-3 text-right font-bold">{{ number_format($sh->variance_amount) }}</td>
+                                <td class="py-2 px-3 text-right font-bold {{ (float) $sh->variance_amount < 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ number_format($sh->variance_amount) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="5" class="py-6 text-center text-slate-400 font-sans">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-14')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Client / Invoice</th><th class="py-2 px-3">Type</th><th class="py-2 px-3 text-right">Amount</th><th class="py-2 px-3">Reason</th><th class="py-2 px-3">Status</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_client_invoice') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_type') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_amount') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_reason') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $adj)
+                        @forelse($payload as $adj)
                             <tr>
                                 <td class="py-2 px-3">{{ $adj->client?->full_name }} ({{ $adj->invoice?->invoice_no }})</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $adj->adjustment_type }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($adj->adjustment_type) }}</td>
                                 <td class="py-2 px-3 text-right font-mono">TZS {{ number_format($adj->amount) }}</td>
                                 <td class="py-2 px-3">{{ $adj->reason }}</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $adj->status }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($adj->status) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="5" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-15')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date / Slot</th><th class="py-2 px-3">Centre</th><th class="py-2 px-3">Menu</th><th class="py-2 px-3 text-right">Portions / Headcount</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date_slot') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_menu') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_portions_headcount') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $ml)
+                        @forelse($payload as $ml)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $ml->meal_date?->format('Y-m-d') }} ({{ $ml->meal_slot }})</td>
+                                <td class="py-2 px-3 font-mono">{{ $ml->meal_date?->format('d M Y') }} ({{ $ml->meal_slot }})</td>
                                 <td class="py-2 px-3">{{ $ml->centre?->name }}</td>
                                 <td class="py-2 px-3">{{ $ml->menu_description }}</td>
                                 <td class="py-2 px-3 text-right font-mono">{{ $ml->portions_served }} / {{ $ml->active_headcount }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-16')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">SKU</th><th class="py-2 px-3">Item & Store</th><th class="py-2 px-3 text-right">Stock</th><th class="py-2 px-3 text-right">Valuation (TZS)</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_sku') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_item_store') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_stock') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_valuation') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-mono">
-                        @foreach($payload as $it)
+                        @forelse($payload as $it)
                             <tr>
                                 <td class="py-2 px-3 font-bold">{{ $it->sku }}</td>
                                 <td class="py-2 px-3 font-sans">{{ $it->item_name }} ({{ strtoupper($it->store_category) }} • {{ $it->centre?->name }})</td>
                                 <td class="py-2 px-3 text-right {{ $it->isLowStock() ? 'text-red-600 font-bold' : '' }}">{{ number_format($it->current_stock, 1) }} {{ $it->unit }}</td>
                                 <td class="py-2 px-3 text-right font-bold">{{ number_format($it->stockValue()) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400 font-sans">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-17')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Date</th><th class="py-2 px-3">Item / Centre</th><th class="py-2 px-3">Type</th><th class="py-2 px-3 text-right">Qty</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_date') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_item_store') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_type') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_qty') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $mv)
+                        @forelse($payload as $mv)
                             <tr>
-                                <td class="py-2 px-3 font-mono">{{ $mv->moved_at?->format('Y-m-d H:i') }}</td>
+                                <td class="py-2 px-3 font-mono">{{ $mv->moved_at?->format('d M Y H:i') }}</td>
                                 <td class="py-2 px-3">{{ $mv->item?->item_name }} ({{ $mv->centre?->name }})</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ str_replace('_', ' ', $mv->movement_type) }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($mv->movement_type) }}</td>
                                 <td class="py-2 px-3 text-right font-mono">{{ number_format($mv->quantity, 1) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-18')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Ticket</th><th class="py-2 px-3">Centre / Title</th><th class="py-2 px-3">Urgency</th><th class="py-2 px-3">Status</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_ticket') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre_title') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_urgency') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($payload as $t)
+                        @forelse($payload as $t)
                             <tr>
                                 <td class="py-2 px-3 font-mono font-bold">{{ $t->ticket_no }}</td>
                                 <td class="py-2 px-3">{{ $t->title }} ({{ $t->centre?->name }})</td>
-                                <td class="py-2 px-3 uppercase font-bold">{{ $t->urgency }}</td>
-                                <td class="py-2 px-3 uppercase">{{ str_replace('_', ' ', $t->status) }}</td>
+                                <td class="py-2 px-3 font-bold">{{ $statusLabel($t->urgency) }}</td>
+                                <td class="py-2 px-3">{{ $statusLabel($t->status) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-19')
-                <table class="w-full text-left">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr><th class="py-2 px-3">Req No</th><th class="py-2 px-3">Centre / Title</th><th class="py-2 px-3">Status</th><th class="py-2 px-3 text-right">Disbursed</th><th class="py-2 px-3 text-right">Actual Spent</th></tr>
+                <table class="report-table w-full text-left">
+                    <caption class="sr-only">{{ $reportTitle }}</caption>
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_req_no') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_centre_title') }}</th>
+                            <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_disbursed') }}</th>
+                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_actual_spent') }}</th>
+                        </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-mono">
-                        @foreach($payload as $r)
+                        @forelse($payload as $r)
                             <tr>
                                 <td class="py-2 px-3 font-bold">{{ $r->req_no }}</td>
                                 <td class="py-2 px-3 font-sans">{{ $r->title }} ({{ $r->centre?->name }})</td>
-                                <td class="py-2 px-3 uppercase">{{ $r->status }}</td>
+                                <td class="py-2 px-3">{{ $statusLabel($r->status) }}</td>
                                 <td class="py-2 px-3 text-right">{{ number_format($r->disbursement?->disbursed_amount ?? 0) }}</td>
                                 <td class="py-2 px-3 text-right font-bold">TZS {{ number_format($r->disbursement?->retirement?->actual_spent ?? 0) }}</td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr><td colspan="5" class="py-6 text-center text-slate-400 font-sans">{{ __('shms.report_empty') }}</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             @elseif($code === 'RPT-20')
                 <div class="space-y-4">
-                    <div class="grid sm:grid-cols-3 gap-4">
+                    <div class="grid sm:grid-cols-3 gap-3">
                         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                            <div class="text-xs text-slate-500 font-semibold uppercase">Total Cumulative Admissions</div>
+                            <div class="text-[11px] text-slate-500 font-semibold uppercase">{{ __('shms.report_dcea_admissions') }}</div>
                             <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['admissions']->count() }}</div>
                         </div>
                         <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                            <div class="text-xs text-emerald-800 font-semibold uppercase">Total Collected Revenue</div>
+                            <div class="text-[11px] text-emerald-800 font-semibold uppercase">{{ __('shms.report_dcea_revenue') }}</div>
                             <div class="text-2xl font-extrabold font-mono text-emerald-800">TZS {{ number_format($payload['revenue']) }}</div>
                         </div>
                         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
-                            <div class="text-xs text-amber-800 font-semibold uppercase">Approved Ops Expenses</div>
+                            <div class="text-[11px] text-amber-800 font-semibold uppercase">{{ __('shms.report_dcea_expenses') }}</div>
                             <div class="text-2xl font-extrabold font-mono text-amber-900">TZS {{ number_format($payload['expenses']) }}</div>
                         </div>
                     </div>
-                    <table class="w-full text-left border border-slate-200">
-                        <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-                            <tr><th class="py-2 px-3">Centre</th><th class="py-2 px-3">Region</th><th class="py-2 px-3 text-right">Active Residents</th><th class="py-2 px-3 text-right">Bed Capacity</th></tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @foreach($payload['centres'] as $c)
+                    <div>
+                        <h2 class="text-xs font-bold uppercase text-slate-500 mb-2">{{ __('shms.report_dcea_centres') }}</h2>
+                        <table class="report-table w-full text-left border border-slate-200">
+                            <caption class="sr-only">{{ __('shms.report_dcea_centres') }}</caption>
+                            <thead class="bg-slate-50 text-[11px] uppercase text-slate-500">
                                 <tr>
-                                    <td class="py-2 px-3 font-bold">{{ $c->name }}</td>
-                                    <td class="py-2 px-3">{{ $c->region }}</td>
-                                    <td class="py-2 px-3 text-right font-mono">{{ $c->active_admissions_count }}</td>
-                                    <td class="py-2 px-3 text-right font-mono">{{ $c->bed_capacity }}</td>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_centre') }}</th>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_region') }}</th>
+                                    <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_active_residents') }}</th>
+                                    <th scope="col" class="py-2 px-3 text-right">{{ __('shms.col_bed_capacity') }}</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach($payload['centres'] as $c)
+                                    <tr>
+                                        <td class="py-2 px-3 font-bold">{{ $c->name }}</td>
+                                        <td class="py-2 px-3">{{ $c->region }}</td>
+                                        <td class="py-2 px-3 text-right font-mono">{{ $c->active_admissions_count }}</td>
+                                        <td class="py-2 px-3 text-right font-mono">{{ $c->bed_capacity }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
 
                     <div class="grid sm:grid-cols-2 gap-4">
                         <div class="border border-slate-200 rounded-xl p-4">
-                            <h3 class="text-xs font-bold uppercase text-slate-500 mb-2">DCEA Gender Demographics</h3>
+                            <h2 class="text-[11px] font-bold uppercase text-slate-500 mb-2">{{ __('shms.report_dcea_gender') }}</h2>
                             <div class="grid grid-cols-2 gap-3 text-center">
                                 <div class="p-3 rounded-lg bg-slate-50">
-                                    <div class="text-[11px] text-slate-500">Male</div>
+                                    <div class="text-[11px] text-slate-500">{{ __('shms.male') }}</div>
                                     <div class="text-xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['male_count'] ?? 0 }}</div>
                                 </div>
                                 <div class="p-3 rounded-lg bg-slate-50">
-                                    <div class="text-[11px] text-slate-500">Female</div>
+                                    <div class="text-[11px] text-slate-500">{{ __('shms.female') }}</div>
                                     <div class="text-xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['female_count'] ?? 0 }}</div>
                                 </div>
                             </div>
                         </div>
                         <div class="border border-slate-200 rounded-xl p-4">
-                            <h3 class="text-xs font-bold uppercase text-slate-500 mb-2">DCEA Primary Substance Distribution</h3>
+                            <h2 class="text-[11px] font-bold uppercase text-slate-500 mb-2">{{ __('shms.report_dcea_substances') }}</h2>
                             <div class="space-y-1.5 text-xs">
                                 @forelse(($payload['substances'] ?? []) as $sub => $cnt)
                                     <div class="flex items-center justify-between border-b border-slate-100 pb-1">
-                                        <span class="font-semibold text-[#0B1F3A]">{{ $sub ?: 'Unspecified' }}</span>
+                                        <span class="font-semibold text-[#0B1F3A]">{{ $sub ?: __('shms.report_unspecified') }}</span>
                                         <span class="font-mono font-bold text-[#0F766E]">{{ $cnt }}</span>
                                     </div>
                                 @empty
-                                    <div class="text-slate-400">No substance data recorded yet.</div>
+                                    <div class="text-slate-400">{{ __('shms.report_no_substances') }}</div>
                                 @endforelse
                             </div>
                         </div>
@@ -393,6 +601,52 @@
                 </div>
             @endif
         </div>
+
+        {{-- Print Footer / Signatures --}}
+        <div class="print-only border-t border-slate-400 mt-6 pt-4 text-[10px]">
+            <div class="grid grid-cols-2 gap-10 mb-4">
+                <div class="border-t border-slate-400 pt-1.5">
+                    <div class="font-bold">{{ __('shms.report_signature_prepared') }}</div>
+                    <div class="text-slate-500">{{ auth()->user()->name }} &bull; {{ __('shms.doc_signature_date') }}: __________________</div>
+                </div>
+                <div class="border-t border-slate-400 pt-1.5">
+                    <div class="font-bold">{{ __('shms.report_signature_verified') }}</div>
+                    <div class="text-slate-500">{{ __('shms.doc_signature_stamp') }}: __________________</div>
+                </div>
+            </div>
+            <div class="flex items-center justify-between text-slate-500">
+                <span>{{ __('shms.report_print_footer_note') }}</span>
+                <span class="font-mono">{{ $reference }}</span>
+            </div>
+        </div>
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    document.querySelectorAll('[data-csv-link]').forEach(link => {
+        link.addEventListener('click', e => {
+            e.preventDefault();
+            const href = link.href;
+            const start = () => {
+                link.classList.add('opacity-60', 'pointer-events-none');
+                const label = link.querySelector('[data-csv-label]');
+                if (label) label.textContent = @json(__('shms.report_csv_loading'));
+                window.location.href = href;
+            };
+            if (link.dataset.csvEmpty === '1') {
+                shmsConfirmAction({
+                    title: @json(__('shms.report_csv_empty_title')),
+                    message: @json(__('shms.report_csv_empty_message')),
+                    confirmLabel: @json(__('shms.report_export_csv')),
+                }, start);
+            } else {
+                start();
+            }
+        });
+    });
+})();
+</script>
+@endpush
