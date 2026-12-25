@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserRole;
 use App\Models\Admission;
 use App\Models\Client;
 use App\Models\ClientBelonging;
@@ -11,6 +10,7 @@ use App\Models\RoomBed;
 use App\Models\SystemLookup;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +21,7 @@ class ClientController extends Controller
     public function index(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_if($user->roleEnum() === UserRole::Cook, 403);
+        abort_unless($user->hasPermission('clients.view'), 403);
 
         $scopedCentreIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
@@ -48,6 +48,7 @@ class ClientController extends Controller
 
         $baseScope = Client::query()->where(function ($query) use ($filterCentreIds) {
             $query->whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $filterCentreIds))
+                ->orWhereHas('admissionIntakes', fn ($q) => $q->whereIn('centre_id', $filterCentreIds))
                 ->orWhereHas('opdConsultations', fn ($q) => $q->whereIn('centre_id', $filterCentreIds));
         });
 
@@ -110,31 +111,26 @@ class ClientController extends Controller
                 });
             });
 
-        // Apply sorting (DB-level for name/code; balance & centre stay in default updated_at order)
+        // Apply sorting directly on the filtered query
         if ($sort === 'client_code') {
-            $baseScope->orderBy('client_code', $dir);
+            $clients->orderBy('client_code', $dir);
         } elseif ($sort === 'full_name') {
-            $baseScope->orderBy('full_name', $dir);
+            $clients->orderBy('full_name', $dir);
         } else {
-            $baseScope->orderByDesc('updated_at');
+            $clients->orderByDesc('updated_at');
         }
 
-        $clients = $baseScope
-            ->with([
-                'activeAdmission.centre',
-                'activeAdmission.bed',
-                'activeAdmission.sessionAttendances',
-                'latestAdmission.centre',
-                'latestAdmission.bed',
-                'primaryGuardian',
-                'sponsorGuardian',
-                'invoices',
-                'opdConsultations',
-            ])
+        $clients = $clients
             ->paginate($perPage)
             ->withQueryString();
 
         $substances = SystemLookup::forGroup('substance')->reject(fn ($s) => $s->code === 'polydrug')->values();
+        $authz = app(AuthorizationService::class);
+        $canViewClinicalChart = $authz->canViewClinicalChart($user);
+        $canViewBillingTab = $authz->hasPermission($user, 'finance.billing');
+        $canWriteDailyOps = $authz->hasPermission($user, 'operations.write');
+        $canOverrideDailyLock = $authz->hasPermission($user, 'operations.override');
+        $canManageAdmissions = $authz->hasPermission($user, 'admissions.manage');
 
         return view('clients.index', compact(
             'clients',
@@ -148,6 +144,9 @@ class ClientController extends Controller
             'accessibleCentres',
             'substances',
             'statusCounts',
+            'canViewClinicalChart',
+            'canViewBillingTab',
+            'canManageAdmissions',
         ));
     }
 
@@ -157,7 +156,7 @@ class ClientController extends Controller
     public function lookup(Request $request, CentreScopeService $scope)
     {
         $user = $request->user();
-        abort_if($user->roleEnum() === UserRole::Cook, 403);
+        abort_unless($user->hasPermission('clients.view'), 403);
 
         $term = trim((string) $request->input('q', ''));
         if (strlen($term) < 2) {
@@ -169,6 +168,7 @@ class ClientController extends Controller
         $clients = Client::query()
             ->where(function ($query) use ($centreIds) {
                 $query->whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $centreIds))
+                    ->orWhereHas('admissionIntakes', fn ($q) => $q->whereIn('centre_id', $centreIds))
                     ->orWhereHas('opdConsultations', fn ($q) => $q->whereIn('centre_id', $centreIds));
             })
             ->where(function ($query) use ($term) {
@@ -190,48 +190,110 @@ class ClientController extends Controller
         ])->values());
     }
 
-    public function show(Request $request, Client $client, CentreScopeService $scope): View
+    public function show(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        $role = $user->roleEnum();
-        abort_if($role === UserRole::Cook, 403);
+        abort_unless($authz->hasPermission($user, 'clients.view'), 403);
 
-        $this->assertClientScope($scope, $user, $client);
+        $clientCentreId = $this->assertClientScope($scope, $user, $client);
 
-        $client->load([
+        $canViewClinicalChart = $authz->canViewClinicalChart($user);
+        $canViewHouseOps = $authz->canViewHouseOps($user);
+        $canViewProgramItp = $authz->canViewProgramItp($user);
+        $canViewClinical = $canViewClinicalChart;
+        $canViewDoctorLabTab = $canViewClinicalChart;
+        $canViewConfidentialPsych = $authz->canViewConfidentialPsychNotes($user);
+        $canAccessDoctorWorkspace = $authz->hasPermission($user, 'clinical.doctor');
+        $canAccessNurseWorkspace = $authz->hasPermission($user, 'clinical.nurse');
+        $canAccessPsychOrCounselling = $authz->canAccessPsychologyOrCounselling($user);
+        $canEditItp = $canViewClinicalChart || $authz->canSignProgramItp($user);
+        $myItpApprovalSlot = \App\Models\TreatmentPlan::slotForUser($user, $authz);
+        $canViewBillingTab = $authz->hasPermission($user, 'finance.billing');
+        $canWriteDailyOps = $authz->hasPermission($user, 'operations.write');
+        $canOverrideDailyLock = $authz->hasPermission($user, 'operations.override');
+        $canManageAdmissions = $authz->hasPermission($user, 'admissions.manage');
+        $canApproveAdmissions = $authz->hasPermission($user, 'admissions.approve');
+        $canDispatchParentReports = $authz->hasPermission($user, 'reports.parent');
+
+        // Enforce strict clinical centre scope whenever clinical PHI is loaded (global roles cannot bypass)
+        if ($canViewClinicalChart && $clientCentreId !== null) {
+            $authz->assertClinicalCentreScope($user, $clientCentreId);
+        }
+
+        $relations = [
             'guardians',
             'admissions.centre',
             'admissions.bed',
             'admissions.belongings.logger',
-            'admissions.billingAgreement',
             'admissions.transfers.fromCentre',
             'admissions.transfers.toCentre',
+            'admissionIntakes.centre',
+            'admissionIntakes.creator',
             'opdConsultations.centre',
-            'medicalConsultations.doctor',
-            'labRecords.uploader',
-            'prescriptions.doctor',
-            'medicationAdministrations.prescription',
-            'medicationAdministrations.nurse',
-            'nursingVitals.nurse',
-            'therapySessions.psychologist',
-            'latestAssessment.clearer',
-            'latestAssessment.assessor',
-            'screeningScores.recorder',
-            'latestTreatmentPlan.leadClinician',
-            'invoices.items',
-            'invoices.adjustments',
-            'payments.receiver',
-        ]);
+        ];
+        if ($canViewProgramItp) {
+            $relations[] = 'latestTreatmentPlan.leadClinician';
+        }
+        if ($canViewClinicalChart) {
+            $relations = array_merge($relations, [
+                'prescriptions.doctor',
+                'medicationAdministrations.prescription',
+                'medicationAdministrations.nurse',
+                'nursingVitals.nurse',
+                'therapySessions.psychologist',
+                'latestAssessment.clearer',
+                'latestAssessment.assessor',
+                'screeningScores.recorder',
+                'medicalConsultations.doctor',
+                'labRecords.uploader',
+            ]);
+        }
+        if ($canViewBillingTab) {
+            $relations = array_merge($relations, [
+                'admissions.billingAgreement',
+                'invoices.items',
+                'invoices.adjustments',
+                'payments.receiver',
+            ]);
+        }
+        $client->load($relations);
+
+        // Strip confidential psychotherapy notes server-side unless user explicitly holds clinical.confidential
+        if ($canViewClinicalChart && ! $canViewConfidentialPsych) {
+            $client->therapySessions->each(function ($session) {
+                $session->confidential_clinical_notes = null;
+            });
+        }
 
         $activeAdmission = $client->activeAdmission ?? $client->latestAdmission;
+        $latestIntake = $client->admissionIntakes->first();
         $latestOpd = $client->opdConsultations->first();
 
-        $rollCalls = $client->rollCalls()->with('recorder', 'centre')->orderByDesc('roll_date')->orderByDesc('id')->get();
-        $sessionAttendances = $client->sessionAttendances()->with('session.centre')->latest('id')->get();
-        $incidents = $client->behaviorIncidents()->with(['reporter', 'reviewer', 'centre', 'maintenanceTicket'])->orderByDesc('occurred_at')->get();
+        $canSeeOpsRecords = $canViewHouseOps || $canViewClinicalChart;
+        $rollCalls = $canSeeOpsRecords
+            ? $client->rollCalls()->with('recorder', 'centre')->orderByDesc('roll_date')->orderByDesc('id')->get()
+            : collect();
+        $sessionAttendances = $canSeeOpsRecords
+            ? $client->sessionAttendances()->with('session.centre')->latest('id')->get()
+            : collect();
+        $incidents = $canSeeOpsRecords
+            ? $client->behaviorIncidents()->with(['reporter', 'reviewer', 'centre', 'maintenanceTicket'])->orderByDesc('occurred_at')->get()
+            : collect();
 
-        // Unified Chronological Timeline ("Faili Moja")
+        // Unified Chronological Timeline ("Faili Moja") — Strictly permission-separated
         $timeline = collect();
+
+        foreach ($client->admissionIntakes as $ai) {
+            $timeline->push([
+                'date' => $ai->arrival_at ?? $ai->created_at ?? now(),
+                'group' => 'ops',
+                'title' => "Admission Case Registered ({$ai->intake_ref})",
+                'meta' => ($ai->centre?->name ?? '').' • Status: '.$ai->stageLabel(),
+                'body' => 'Registered by '.($ai->creator?->name ?? 'Reception').' • Next: '.$ai->nextResponsibleDepartment(),
+                'badge' => 'Reception',
+                'color' => $ai->emergency_flag ? 'red' : 'teal',
+            ]);
+        }
 
         foreach ($client->admissions as $adm) {
             $timeline->push([
@@ -260,15 +322,15 @@ class ClientController extends Controller
             $timeline->push([
                 'date' => $opd->visit_date->startOfDay()->addHours(9),
                 'group' => 'ops',
-                'title' => "OPD Intake Visit ({$opd->visit_no})",
+                'title' => "Historical Visit ({$opd->visit_no})",
                 'meta' => ($opd->centre?->name ?? '').' • Status: '.strtoupper(str_replace('_', ' ', $opd->consultation_status)),
-                'body' => $opd->doctor_clearance_notes ?: ($opd->triage_notes ?: 'Registered at Mapokezi.'),
-                'badge' => 'Mapokezi',
+                'body' => $canViewClinical ? ($opd->doctor_clearance_notes ?: ($opd->triage_notes ?: 'Registered at Reception.')) : 'Registered at Reception.',
+                'badge' => 'Reception',
                 'color' => 'teal',
             ]);
         }
 
-        if ($role->canViewClinicalRecords()) {
+        if ($canSeeOpsRecords) {
             foreach ($sessionAttendances->take(30) as $att) {
                 if (! $att->session) {
                     continue;
@@ -297,7 +359,7 @@ class ClientController extends Controller
             }
         }
 
-        if ($role->canViewClinicalLabAndDoctorTab()) {
+        if ($canViewDoctorLabTab) {
             foreach ($client->medicalConsultations as $mc) {
                 $timeline->push([
                     'date' => $mc->consulted_at,
@@ -311,7 +373,7 @@ class ClientController extends Controller
             }
         }
 
-        if ($role->canViewClinicalRecords()) {
+        if ($canViewClinical) {
             foreach ($client->nursingVitals->take(20) as $vt) {
                 $timeline->push([
                     'date' => $vt->recorded_at,
@@ -362,7 +424,7 @@ class ClientController extends Controller
             }
         }
 
-        if ($role->canManageBilling()) {
+        if ($canViewBillingTab) {
             foreach ($client->payments as $pay) {
                 $timeline->push([
                     'date' => $pay->paid_at,
@@ -376,16 +438,18 @@ class ClientController extends Controller
             }
         }
 
-        foreach ($rollCalls->take(30) as $rc) {
-            $timeline->push([
-                'date' => $rc->roll_date->setTime($rc->shift === 'morning' ? 7 : 20, 0),
-                'group' => 'ops',
-                'title' => ucfirst($rc->shift).' Roll Call: '.strtoupper(str_replace('_', ' ', $rc->status)),
-                'meta' => 'Recorded by '.($rc->recorder?->name ?? 'Supervisor'),
-                'body' => $rc->note ?: 'Daily roll call verification.',
-                'badge' => 'Roll Call',
-                'color' => $rc->status === 'absent_missing' ? 'red' : ($rc->status === 'present' ? 'emerald' : 'amber'),
-            ]);
+        if ($canSeeOpsRecords) {
+            foreach ($rollCalls->take(30) as $rc) {
+                $timeline->push([
+                    'date' => $rc->roll_date->setTime($rc->shift === 'morning' ? 7 : 20, 0),
+                    'group' => 'ops',
+                    'title' => ucfirst($rc->shift).' Roll Call: '.strtoupper(str_replace('_', ' ', $rc->status)),
+                    'meta' => 'Recorded by '.($rc->recorder?->name ?? 'Supervisor'),
+                    'body' => $rc->note ?: 'Daily roll call verification.',
+                    'badge' => 'Roll Call',
+                    'color' => $rc->status === 'absent_missing' ? 'red' : ($rc->status === 'present' ? 'emerald' : 'amber'),
+                ]);
+            }
         }
 
         $timelineFilter = in_array($request->input('tfilter', 'all'), ['all', 'ops', 'clinical', 'billing'], true)
@@ -400,21 +464,38 @@ class ClientController extends Controller
         $totalRolls = $rollCalls->count();
         $presentRolls = $rollCalls->where('status', 'present')->count();
         $attendanceRate = $totalRolls > 0 ? (int) round(($presentRolls / $totalRolls) * 100) : 100;
-        $balanceDue = $client->outstandingBalance();
+        $balanceDue = $canViewBillingTab ? $client->outstandingBalance() : 0.0;
 
         $accessibleCentres = $scope->accessibleCentres($user);
-        $availableBedsByCentre = RoomBed::query()
-            ->with('centre')
-            ->whereIn('centre_id', $accessibleCentres->pluck('id'))
-            ->where('status', 'available')
-            ->where('is_active', true)
-            ->get()
-            ->groupBy('centre_id');
+        $availableBedsByCentre = $canApproveAdmissions
+            ? RoomBed::query()
+                ->with('centre')
+                ->whereIn('centre_id', $accessibleCentres->pluck('id'))
+                ->where('status', 'available')
+                ->where('is_active', true)
+                ->get()
+                ->groupBy('centre_id')
+            : collect();
 
-        $defaultTab = $role->isFinanceOnly() ? 'billing' : 'timeline';
+        $defaultTab = ! $canViewClinicalChart && ! $canSeeOpsRecords && $canViewBillingTab ? 'billing' : 'timeline';
         $activeTab = $request->input('tab', $defaultTab);
-        if (! $role->canViewClinicalRecords() && in_array($activeTab, ['assessment', 'itp', 'sessions', 'behavior', 'vitals', 'doctor', 'psychology'], true)) {
-            abort(403, 'Clinical and recovery records are restricted for finance accounts.');
+        if (! $canViewClinicalChart && in_array($activeTab, ['assessment', 'vitals', 'doctor', 'psychology'], true)) {
+            abort(403, 'Clinical medical, assessment, vitals and therapy records are restricted to authorized clinical staff.');
+        }
+        if ($activeTab === 'itp' && ! $canViewProgramItp) {
+            abort(403, 'Treatment & Recovery Plan access is restricted.');
+        }
+        if (! $canSeeOpsRecords && in_array($activeTab, ['sessions', 'behavior'], true)) {
+            abort(403, 'House operations attendance and incident logs are restricted.');
+        }
+        if ($activeTab === 'billing' && ! $canViewBillingTab) {
+            abort(403, 'Client billing records are restricted.');
+        }
+        if ($activeTab === 'psychology' && $canViewClinicalChart && $canViewConfidentialPsych && $client->therapySessions->isNotEmpty()) {
+            AuditLogger::record('clinical.confidential_notes_viewed', $client, $clientCentreId, null, [
+                'client_id' => $client->id,
+                'source' => 'client_360_psychology_tab',
+            ]);
         }
         $dischargeReasons = SystemLookup::forGroup('discharge_reason');
         $guardianRelationships = SystemLookup::forGroup('guardian_relationship');
@@ -434,6 +515,7 @@ class ClientController extends Controller
         return view('clients.show', compact(
             'client',
             'activeAdmission',
+            'latestIntake',
             'latestOpd',
             'timeline',
             'timelineFilter',
@@ -449,13 +531,30 @@ class ClientController extends Controller
             'guardianRelationships',
             'incidentCategories',
             'editLookups',
+            'canViewClinical',
+            'canViewClinicalChart',
+            'canViewHouseOps',
+            'canViewProgramItp',
+            'canViewDoctorLabTab',
+            'canViewConfidentialPsych',
+            'canAccessDoctorWorkspace',
+            'canAccessNurseWorkspace',
+            'canAccessPsychOrCounselling',
+            'canEditItp',
+            'myItpApprovalSlot',
+            'canViewBillingTab',
+            'canWriteDailyOps',
+            'canOverrideDailyLock',
+            'canManageAdmissions',
+            'canApproveAdmissions',
+            'canDispatchParentReports',
         ));
     }
 
     public function update(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
         $clientCentreId = $this->assertClientScope($scope, $user, $client);
 
         $data = $request->validate([
@@ -518,7 +617,7 @@ class ClientController extends Controller
         }
 
         if ($request->hasFile('photo')) {
-            $payload['photo_path'] = $request->file('photo')->store('clients', 'public');
+            $payload['photo_path'] = $request->file('photo')->store('clients', 'local');
         }
 
         $client->update($payload);
@@ -537,7 +636,7 @@ class ClientController extends Controller
     public function storeGuardian(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
         $clientCentreId = $this->assertClientScope($scope, $user, $client);
 
         $data = $request->validate([
@@ -579,7 +678,7 @@ class ClientController extends Controller
     public function toggleGuardianReports(Request $request, ClientGuardian $guardian, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions() || $user->roleEnum()->canDispatchParentReports(), 403);
+        abort_unless($user->hasAnyPermission(['admissions.manage', 'reports.parent']), 403);
         $client = $guardian->client;
         $clientCentreId = $this->assertClientScope($scope, $user, $client);
 
@@ -600,7 +699,7 @@ class ClientController extends Controller
     public function storeBelonging(Request $request, Admission $admission, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
 
         $data = $request->validate([
@@ -626,7 +725,7 @@ class ClientController extends Controller
     public function updateBelongingStatus(Request $request, ClientBelonging $belonging, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
         $admission = $belonging->admission;
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
 

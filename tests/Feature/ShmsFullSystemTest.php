@@ -148,8 +148,11 @@ class ShmsFullSystemTest extends TestCase
             ->assertSee('Demonstrating strong accountability')
             ->assertDontSee($secretPhrase);
 
-        // Top Director & Psychologist CAN see confidential notes in Psychologist workspace / EMR
+        // Top Director (Option A) CANNOT open psychologist workspace or see confidential notes without clinical role;
+        // Psychologist CAN see confidential notes in Psychologist workspace
         $this->actingAs($director)->get(route('clinical.psychologist', ['client_id' => $juma->id]))
+            ->assertForbidden();
+        $this->actingAs($psych)->get(route('clinical.psychologist', ['client_id' => $juma->id]))
             ->assertOk()
             ->assertSee($secretPhrase);
 
@@ -204,8 +207,19 @@ class ShmsFullSystemTest extends TestCase
         $this->assertEquals('approved', $pendingAdj->fresh()->status);
 
         // Rule 5.4: Juma still has unpaid balance (770k - 420k - 150k = 200k), so discharge MUST be blocked!
+        // Approved Authority Matrix: Assistant Supervisor lacks admissions.approve (403); Head Supervisor is blocked by Rule 5.4 unpaid balance
         $this->assertGreaterThan(0, $juma->fresh()->outstandingBalance());
+        $asstSup = User::where('role_key', 'assistant_supervisor')->firstOrFail();
+        $this->actingAs($asstSup)->post(route('admissions.discharge', $adm), [
+            'discharge_type' => 'graduated',
+            'discharge_notes' => 'Assistant supervisor lacks admissions.approve.',
+        ])->assertForbidden();
         $this->actingAs($sup)->post(route('admissions.discharge', $adm), [
+            'discharge_type' => 'graduated',
+            'discharge_notes' => 'Attempting discharge while owing balance.',
+        ])->assertSessionHasErrors('discharge');
+
+        $this->actingAs($manager)->post(route('admissions.discharge', $adm), [
             'discharge_type' => 'graduated',
             'discharge_notes' => 'Attempting discharge while owing balance.',
         ])->assertSessionHasErrors('discharge');
@@ -228,7 +242,7 @@ class ShmsFullSystemTest extends TestCase
             'credit_due_date' => now()->addDays(14)->toDateString(),
         ])->assertRedirect();
 
-        $this->actingAs($sup)->post(route('admissions.discharge', $adm), [
+        $this->actingAs($manager)->post(route('admissions.discharge', $adm), [
             'discharge_type' => 'graduated',
             'discharge_notes' => 'Graduated cleanly with HQ credit clearance.',
         ])->assertRedirect();
@@ -343,11 +357,20 @@ class ShmsFullSystemTest extends TestCase
         $this->actingAs($cook)->get(route('reports.show', 'RPT-08'))->assertForbidden();
         $this->actingAs($cook)->get(route('reports.show', 'RPT-16'))->assertOk();
 
-        // Director accesses all new workspaces + all 20 reports cleanly without 500 errors
+        // Top Director Option A: non-clinical executive blocked from clinical workspaces & RPT-08/09/10
         foreach ([
             route('clinical.doctor'),
             route('clinical.nurse'),
             route('clinical.psychologist'),
+            route('reports.show', 'RPT-08'),
+            route('reports.show', 'RPT-09'),
+            route('reports.show', 'RPT-10'),
+        ] as $clinicalUrl) {
+            $this->actingAs($director)->get($clinicalUrl)->assertForbidden();
+        }
+
+        // Director accesses all authorized non-clinical workspaces & reports cleanly without 500 errors
+        foreach ([
             route('billing.index'),
             route('billing.tariffs'),
             route('kitchen.meals'),
@@ -360,8 +383,11 @@ class ShmsFullSystemTest extends TestCase
             $this->actingAs($director)->get($url)->assertOk();
         }
 
-        foreach (['RPT-02', 'RPT-03', 'RPT-04', 'RPT-05', 'RPT-06', 'RPT-07', 'RPT-08', 'RPT-09', 'RPT-10', 'RPT-11', 'RPT-12', 'RPT-13', 'RPT-14', 'RPT-15', 'RPT-16', 'RPT-17', 'RPT-18', 'RPT-19', 'RPT-20'] as $code) {
+        foreach (['RPT-02', 'RPT-03', 'RPT-04', 'RPT-05', 'RPT-06', 'RPT-07', 'RPT-11', 'RPT-12', 'RPT-13', 'RPT-14', 'RPT-15', 'RPT-16', 'RPT-17', 'RPT-18', 'RPT-19', 'RPT-20'] as $code) {
             $this->actingAs($director)->get(route('reports.show', $code))->assertOk();
+        }
+        foreach (['RPT-08', 'RPT-09', 'RPT-10'] as $clinCode) {
+            $this->actingAs($doctor)->get(route('reports.show', $clinCode))->assertOk();
         }
 
         // CSV Export works
@@ -658,8 +684,8 @@ class ShmsFullSystemTest extends TestCase
             'credit_due_date' => now()->addDays(10)->toDateString(),
         ])->assertRedirect();
 
-        // Missing checklist ticks -> blocked!
-        $this->actingAs($supKig)->post(route('admissions.discharge', $splitAdm), [
+        // Missing checklist ticks -> blocked! (General Manager executes discharge under Phase 1.2)
+        $this->actingAs($manager)->post(route('admissions.discharge', $splitAdm), [
             'discharge_type' => 'graduated',
             'confirm_belongings_checklist' => '1',
             'returned_belonging_ids' => [],
@@ -667,7 +693,7 @@ class ShmsFullSystemTest extends TestCase
 
         // All belongings checked -> succeeds!
         $allBelongingIds = $splitAdm->belongings()->pluck('id')->all();
-        $this->actingAs($supKig)->post(route('admissions.discharge', $splitAdm), [
+        $this->actingAs($manager)->post(route('admissions.discharge', $splitAdm), [
             'discharge_type' => 'graduated',
             'confirm_belongings_checklist' => '1',
             'returned_belonging_ids' => $allBelongingIds,
@@ -681,10 +707,10 @@ class ShmsFullSystemTest extends TestCase
         $doctor = User::where('email', 'doctor@shms.local')->firstOrFail();
         $kigMen = Centre::where('code', 'KIG-ME')->firstOrFail();
 
-        // Both tabs render cleanly
+        // Both tabs render cleanly (Screen B Residential Arrival + Screen A Main Workspace)
         $this->actingAs($sup)->get(route('reception.index', ['tab' => 'intake']))
             ->assertOk()
-            ->assertSee('substances_used');
+            ->assertSee('primary_substance');
         $this->actingAs($sup)->get(route('reception.index', ['tab' => 'queue']))->assertOk();
 
         // Client arrives using BOTH Cannabis (Bangi) AND Cocaine with individual routes & durations
@@ -708,7 +734,8 @@ class ShmsFullSystemTest extends TestCase
             'emergency_contact_relation' => 'Brother',
             'consent_signed' => '1',
             'prior_rehab_history' => 'Attended outpatient clinic in 2024',
-            'consultation_fee_amount' => 0,
+            'consultation_fee_amount' => 50000,
+            'collect_fee_now' => '1',
             'push_to_doctor' => '1',
             'doctor_push_reason' => 'Dual stimulant & cannabis craving management',
         ])->assertRedirect(route('reception.index'))->assertSessionHas('active_tab', 'queue');
@@ -720,8 +747,13 @@ class ShmsFullSystemTest extends TestCase
         $this->assertCount(2, $client->substance_profile);
         $this->assertEquals('Cocaine + Cannabis (Bangi)', $client->substancesSummary());
 
-        // Visible in Queue Tab AND Doctor pushed OPD view with full profile
-        $this->actingAs($sup)->get(route('reception.index', ['tab' => 'queue']))
+        // Supervisor sees client identity on Client 360 (clinical substance profile shielded from non-clinical Ops);
+        // Doctor sees full multi-substance clinical profile in Client 360 AND Doctor workspace
+        $this->actingAs($sup)->get(route('clients.show', $client))
+            ->assertOk()
+            ->assertSee('Salim Juma Dual');
+
+        $this->actingAs($doctor)->get(route('clients.show', $client))
             ->assertOk()
             ->assertSee('Salim Juma Dual')
             ->assertSee('Cocaine + Cannabis (Bangi)');

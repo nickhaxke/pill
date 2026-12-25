@@ -5,7 +5,7 @@
 @section('content')
 @php
     $sw = app()->getLocale() === 'sw';
-    $canEdit = auth()->user()->roleEnum()->canEditStaffAndRoles();
+    $canEdit = auth()->user()->hasPermission('settings.users');
     $tierFilter = request('tier', 'all');
     $filteredStaff = $tierFilter === 'all'
         ? $staff
@@ -49,7 +49,7 @@
             @if($canEdit)
                 <button type="button" onclick="openShmsDrawer('addStaffDrawer')"
                         class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold transition cursor-pointer">
-                    + {{ __('shms.add_staff') }}
+                    {{ __('shms.add_staff') }}
                 </button>
             @endif
         </div>

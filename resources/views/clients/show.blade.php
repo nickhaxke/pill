@@ -6,10 +6,23 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $locale = app()->getLocale();
-    $role = auth()->user()->roleEnum();
-    $canClinical = $role->canViewClinicalRecords();
-    $assessment = $client->latestAssessment;
-    $itp = $client->latestTreatmentPlan;
+    $user = auth()->user();
+    $canClinical = $canViewClinicalChart ?? false;
+    $canOps = ($canViewHouseOps ?? false) || $canClinical;
+    $canItp = $canViewProgramItp ?? $canClinical;
+    $canDoctorTab = $canViewDoctorLabTab ?? $canClinical;
+    $canConfidentialPsych = $canViewConfidentialPsych ?? false;
+    $canDoctorWorkspace = $canAccessDoctorWorkspace ?? false;
+    $canNurseWorkspace = $canAccessNurseWorkspace ?? false;
+    $canPsychWorkspace = $canAccessPsychOrCounselling ?? false;
+    $canWriteOps = $canWriteDailyOps ?? false;
+    $canOverrideOps = $canOverrideDailyLock ?? false;
+    $canBilling = $canViewBillingTab ?? false;
+    $canManageAdm = $canManageAdmissions ?? false;
+    $canApproveAdm = $canApproveAdmissions ?? false;
+    $canParentReport = $canDispatchParentReports ?? false;
+    $assessment = $canClinical ? $client->latestAssessment : null;
+    $itp = $canItp ? $client->latestTreatmentPlan : null;
     $isActiveStay = $activeAdmission && $activeAdmission->admission_status === 'active';
     $inProbation = $isActiveStay && $activeAdmission->isInProbation();
     $aaCount = $isActiveStay ? $activeAdmission->aaNaAttendedCount() : 0;
@@ -37,13 +50,16 @@
     $statusLabel = $statusLabels[$client->status] ?? ucfirst(str_replace('_', ' ', (string) $client->status));
     $visibleTabs = [];
     foreach ($tabs as $key => $label) {
-        if (! $canClinical && in_array($key, ['assessment', 'itp', 'sessions', 'behavior', 'vitals', 'doctor', 'psychology'], true)) {
+        if (! $canClinical && in_array($key, ['assessment', 'vitals', 'doctor', 'psychology'], true)) {
             continue;
         }
-        if ($key === 'doctor' && ! $role->canViewClinicalLabAndDoctorTab()) {
+        if ($key === 'itp' && ! $canItp) {
             continue;
         }
-        if ($key === 'billing' && ! $role->canManageBilling()) {
+        if (! $canOps && in_array($key, ['sessions', 'behavior'], true)) {
+            continue;
+        }
+        if ($key === 'billing' && ! $canBilling) {
             continue;
         }
         $visibleTabs[$key] = $label;
@@ -91,26 +107,26 @@
 
             {{-- Compact Top-Right Actions: one primary action per state --}}
             <div class="flex flex-wrap items-center gap-1.5">
-                @if($role->canManageAdmissions() && !$isActiveStay)
-                    <a href="{{ route('admissions.create', $latestOpd ? ['opd_id' => $latestOpd->id] : []) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                @if($canManageAdm && !$isActiveStay)
+                    <a href="{{ route('admissions.create', isset($latestIntake) && $latestIntake && $latestIntake->intake_stage === 'ready_for_bed' ? ['intake_id' => $latestIntake->id] : ($latestOpd ? ['opd_id' => $latestOpd->id] : [])) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
                         + {{ __('shms.admit_to_bed') }}
                     </a>
-                @elseif($isActiveStay && $role->canApproveTransfersAndDischarges())
+                @elseif($isActiveStay && $canApproveAdm)
                     <button type="button" onclick="openShmsDrawer('transferDischargeDrawer')" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
                         {{ __('shms.transfer') }} / {{ __('shms.discharge') }}
                     </button>
                 @endif
-                @if($role->canManageAdmissions())
+                @if($canManageAdm)
                     <button type="button" onclick="openShmsDrawer('editClientDrawer')" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
                         {{ __('shms.edit') }}
                     </button>
                 @endif
-                @if($role->canManageBilling())
-                    <a href="{{ route('billing.index', ['client_id' => $client->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold">
+                @if($canBilling)
+                    <a href="{{ route('cashier.payments.create', isset($latestIntake) && $latestIntake ? ['intake_id' => $latestIntake->id] : ['q' => $client->client_code]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold">
                         {{ __('shms.open_cashier') }}
                     </a>
                 @endif
-                @if($role->canDispatchParentReports())
+                @if($canParentReport)
                     <a href="{{ route('reports.parent', $client) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0F766E] text-xs font-semibold">
                         {{ __('shms.parent_report') }}
                     </a>
@@ -122,7 +138,7 @@
         <div class="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
             <div class="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80">
                 <div class="text-[11px] font-semibold text-slate-500">{{ __('shms.centre') }} &amp; {{ __('shms.bed') }}</div>
-                <div class="font-bold text-slate-900 mt-0.5 truncate">{{ $activeAdmission?->centre?->code ?? ($latestOpd?->centre?->code ?? 'OPD') }} &bull; {{ $activeAdmission?->bed?->displayLabel() ?? '—' }}</div>
+                <div class="font-bold text-slate-900 mt-0.5 truncate">{{ $activeAdmission?->centre?->code ?? ($latestIntake?->centre?->code ?? ($latestOpd?->centre?->code ?? '—')) }} &bull; {{ $activeAdmission?->bed?->displayLabel() ?? ($latestIntake?->intake_ref ?? '—') }}</div>
             </div>
             <div class="px-3 py-2 rounded-lg border {{ $inProbation ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200/80' }}">
                 <div class="text-[11px] font-semibold text-slate-500">{{ __('shms.stage') }}</div>
@@ -143,7 +159,7 @@
                     </div>
                 </div>
             @endif
-            @if($role->canManageBilling())
+            @if($canBilling)
                 <div class="px-3 py-2 rounded-lg border {{ $balanceDue > 0 ? 'bg-red-50/50 border-red-200' : 'bg-emerald-50/40 border-emerald-200' }}">
                     <div class="text-[11px] font-semibold text-slate-500">{{ __('shms.balance') }}</div>
                     <div class="font-mono font-bold mt-0.5 {{ $balanceDue > 0 ? 'text-red-700' : 'text-emerald-700' }}">
@@ -195,7 +211,7 @@
                         <h2 class="text-sm font-bold text-slate-900">{{ __('shms.activity_timeline') }}</h2>
                         <div class="flex gap-1 text-[11px]">
                             @foreach(['all' => __('shms.filter_all'), 'ops' => __('shms.timeline_ops'), 'clinical' => __('shms.timeline_clinical'), 'billing' => __('shms.timeline_billing')] as $tfKey => $tfLbl)
-                                @if($tfKey === 'billing' && !$role->canManageBilling()) @continue @endif
+                                @if($tfKey === 'billing' && !$canBilling) @continue @endif
                                 @if($tfKey === 'clinical' && !$canClinical) @continue @endif
                                 <a href="{{ route('clients.show', ['client' => $client->id, 'tab' => 'timeline', 'tfilter' => $tfKey]) }}"
                                    class="px-2.5 py-1 rounded-md font-semibold border {{ $timelineFilter === $tfKey ? 'bg-teal-50 text-[#0F766E] border-teal-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
@@ -263,7 +279,7 @@
                     <div class="p-3.5 rounded-xl border border-slate-200 space-y-2">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
                             <span class="font-bold text-slate-900">{{ __('shms.next_of_kin_sponsor') }}</span>
-                            @if($role->canManageAdmissions())
+                            @if($canManageAdm)
                                 <button type="button" onclick="openShmsDrawer('addGuardianDrawer')" class="px-2.5 py-1 rounded-lg border border-teal-300 bg-teal-50 text-teal-800 text-[11px] font-bold hover:bg-teal-100 cursor-pointer">+ {{ __('shms.add_kin') }}</button>
                             @endif
                         </div>
@@ -277,7 +293,7 @@
                                 @if($g->formattedAddress())
                                     <div class="text-[11px] text-slate-500">{{ $g->formattedAddress() }}</div>
                                 @endif
-                                @if($role->canManageAdmissions() || $role->canDispatchParentReports())
+                                @if($canManageAdm || $canParentReport)
                                     <div class="flex items-center justify-between pt-1">
                                         <span class="text-[11px] font-semibold {{ $g->can_receive_reports ? 'text-emerald-700' : 'text-amber-700' }}">
                                             {{ $g->can_receive_reports ? __('shms.reports_enabled') : __('shms.reports_restricted') }}
@@ -314,7 +330,7 @@
                 <div class="border border-slate-200 rounded-xl overflow-hidden">
                     <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                         <span class="font-bold text-slate-800">{{ __('shms.clishow_12step_sessions') }}</span>
-                        @if($role->canWriteDailyOps())
+                        @if($canWriteOps)
                             <a href="{{ route('operations.roll-call') }}" class="text-xs font-semibold text-[#0D9488] hover:underline">{{ __('shms.clishow_view_roll_call') }} &rarr;</a>
                         @endif
                     </div>
@@ -354,7 +370,7 @@
             <div class="space-y-3 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.behavior_incidents') }}</h2>
-                    @if($activeAdmission && $role->canWriteDailyOps())
+                    @if($activeAdmission && $canWriteOps)
                         <button type="button" onclick="openShmsDrawer('logIncidentDrawer')" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
                             + {{ __('shms.log_incident') }}
                         </button>
@@ -385,7 +401,7 @@
                                 <span class="px-2 py-0.5 rounded text-[11px] font-bold {{ $sevClass }}">{{ $sevLabel }}</span>
                                 @if($inc->reviewed_at)
                                     <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">{{ __('shms.reviewed') }}</span>
-                                @elseif($role->canOverrideDailyLock())
+                                @elseif($canOverrideOps)
                                     <form method="POST" action="{{ route('operations.incidents.review', $inc) }}"
                                           data-confirm="{{ __('shms.confirm_acknowledge_message') }}"
                                           data-confirm-title="{{ __('shms.confirm_acknowledge_title') }}"
@@ -422,7 +438,7 @@
             <div class="space-y-4 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.tab_vitals_mar') }}</h2>
-                    @if($role->canAccessNurseWorkspace() && $activeAdmission)
+                    @if($canNurseWorkspace && $activeAdmission)
                         <a href="{{ route('clinical.nurse', ['centre_id' => $activeAdmission->centre_id]) }}" class="font-semibold text-[#0D9488] hover:underline">{{ __('shms.nav_nurse') }} &rarr;</a>
                     @endif
                 </div>
@@ -522,7 +538,7 @@
             <div class="space-y-4 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.tab_medical_labs') }}</h2>
-                    @if($role->canAccessDoctorWorkspace())
+                    @if($canDoctorWorkspace)
                         <a href="{{ route('clinical.doctor', ['client_id' => $client->id]) }}" class="font-semibold text-[#0D9488] hover:underline">{{ __('shms.clishow_doctor_workspace') }} &rarr;</a>
                     @endif
                 </div>
@@ -543,7 +559,7 @@
                     @if($client->prescriptions->isEmpty() && $client->labRecords->isEmpty())
                         <div class="py-10 text-center text-slate-500">
                             <p class="text-xs font-medium">{{ __('shms.no_consultations') }}</p>
-                            @if($role->canAccessDoctorWorkspace())
+                            @if($canDoctorWorkspace)
                                 <a href="{{ route('clinical.doctor', ['client_id' => $client->id]) }}" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold">{{ __('shms.clishow_record_consultation') }}</a>
                             @endif
                         </div>
@@ -586,7 +602,7 @@
                         <div class="font-bold text-slate-900">{{ strtoupper($lab->test_type) }} ({{ $lab->facility_name }}) — {{ $lab->tested_at->format('d M Y') }}</div>
                         <p class="text-slate-600 mt-0.5">{{ $lab->result_summary }}</p>
                         @if($lab->attachment_path)
-                            <a href="{{ asset('storage/' . $lab->attachment_path) }}" target="_blank" class="text-[#0D9488] font-semibold underline mt-1 inline-block">{{ __('shms.attachment') }}</a>
+                            <a href="{{ route('files.lab', $lab) }}" target="_blank" class="text-[#0D9488] font-semibold underline mt-1 inline-block">{{ __('shms.attachment') }}</a>
                         @endif
                     </div>
                 @endforeach
@@ -605,7 +621,7 @@
             <div class="space-y-3 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.psychotherapy_sessions') }}</h2>
-                    @if($role->canAccessPsychologistWorkspace())
+                    @if($canPsychWorkspace)
                         <a href="{{ route('clinical.psychologist', ['client_id' => $client->id]) }}" class="font-semibold text-[#0D9488] hover:underline">+ {{ __('shms.clishow_record_session') }} &rarr;</a>
                     @endif
                 </div>
@@ -627,7 +643,7 @@
                         <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-900">
                             <strong>{{ __('shms.parent_safe_summary') }}:</strong> {{ $ts->parent_safe_summary }}
                         </div>
-                        @if($role->canViewConfidentialPsychologyNotes())
+                        @if($canConfidentialPsych && trim((string) $ts->confidential_clinical_notes) !== '')
                             <div class="p-2.5 rounded-lg bg-purple-50 border border-purple-200 text-purple-900">
                                 <strong class="inline-flex items-center gap-1.5">{!! $lockIcon !!} {{ __('shms.confidential_note') }}:</strong>
                                 <p class="mt-1">{{ $ts->confidential_clinical_notes }}</p>
@@ -642,7 +658,7 @@
                 @empty
                     <div class="py-10 text-center text-slate-500">
                         <p class="text-xs font-medium">{{ __('shms.no_data') }}</p>
-                        @if($role->canAccessPsychologistWorkspace())
+                        @if($canPsychWorkspace)
                             <a href="{{ route('clinical.psychologist', ['client_id' => $client->id]) }}" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold">{{ __('shms.therapy_empty_cta') }}</a>
                         @endif
                     </div>
@@ -756,7 +772,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.contract_stays') }}</h2>
                     <div class="flex flex-wrap gap-1.5">
-                        @if($activeAdmission && $role->canManageAdmissions())
+                        @if($activeAdmission && $canManageAdm)
                             <button type="button" onclick="openShmsDrawer('addBelongingDrawer')" class="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">+ {{ __('shms.add_item') }}</button>
                         @endif
                         @if($activeAdmission)
@@ -807,7 +823,7 @@
                                         <td class="px-3 py-2 text-slate-500">{{ $b->condition_notes ?: '—' }}</td>
                                         <td class="px-3 py-2"><span class="px-2 py-0.5 rounded border text-[11px] font-semibold {{ $custClass }}">{{ $custLabel }}</span></td>
                                         <td class="px-4 py-2 text-right">
-                                            @if($role->canManageAdmissions())
+                                            @if($canManageAdm)
                                                 <form method="POST" action="{{ route('belongings.status', $b) }}" class="inline-flex items-center gap-1.5"
                                                       data-confirm="{{ __('shms.confirm_belonging_message') }}"
                                                       data-confirm-title="{{ __('shms.confirm_belonging_title') }}"

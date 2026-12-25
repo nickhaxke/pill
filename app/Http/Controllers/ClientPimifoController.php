@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\ClientAssessment;
 use App\Models\ClientScreeningScore;
-use App\Models\SystemNotification;
 use App\Models\TreatmentPlan;
-use App\Models\User;
+use App\Services\AlertService;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,16 +16,13 @@ use Illuminate\Validation\Rule;
 
 class ClientPimifoController extends Controller
 {
-    public function saveAssessment(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    public function saveAssessment(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
-        abort_unless($role->canViewClinicalLabAndDoctorTab(), 403);
+        abort_unless($authz->canViewClinicalChart($user), 403, 'PIMIFO clinical assessment is restricted to authorized clinical staff.');
 
         $centreId = $client->currentCentreId();
-        if ($centreId !== null) {
-            $scope->assertCanAccessCentre($user, $centreId);
-        }
+        $authz->assertClinicalCentreScope($user, $centreId);
 
         $data = $request->validate([
             'section_group' => ['nullable', 'string', 'max:40'],
@@ -103,12 +100,12 @@ class ClientPimifoController extends Controller
             ]);
 
             if (! empty($data['medical_clearance_decision']) && $data['medical_clearance_decision'] !== $assessment->medical_clearance_decision) {
-                abort_unless($role->canAccessDoctorWorkspace(), 403, 'Only a Doctor or Top Director can issue Medical Clearance decisions.');
+                abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403, 'Only an authorized Doctor (clinical.doctor) can issue Medical Clearance decisions.');
                 $assessment->medical_clearance_decision = $data['medical_clearance_decision'];
                 $assessment->cleared_by = $user->id;
                 $assessment->cleared_at = now();
             }
-            if (array_key_exists('medical_officer_comments', $data) && $role->canAccessDoctorWorkspace()) {
+            if (array_key_exists('medical_officer_comments', $data) && $authz->hasPermission($user, 'clinical.doctor')) {
                 $assessment->medical_officer_comments = $data['medical_officer_comments'];
             }
         }
@@ -157,25 +154,16 @@ class ClientPimifoController extends Controller
 
         $assessment->save();
 
-        if ($assessment->isHighSuicideRisk()) {
-            $recipients = User::query()
-                ->where('is_active', true)
-                ->whereIn('role_key', ['top_director', 'manager', 'program_manager', 'doctor', 'psychologist'])
-                ->get();
-
-            foreach ($recipients as $recipient) {
-                if (! $recipient->isGlobalRole() && $centreId && ! $recipient->canAccessCentre($centreId)) {
-                    continue;
-                }
-                SystemNotification::create([
-                    'user_id' => $recipient->id,
-                    'centre_id' => $centreId,
-                    'severity' => 'critical',
-                    'category' => 'suicide_risk_alert',
-                    'title' => "URGENT Safety Alert: {$client->full_name}",
-                    'message' => 'High suicide/safety risk flagged on PIMIFO assessment. Immediate Safety Plan supervision required.',
-                ]);
-            }
+        if ($assessment->isHighSuicideRisk() && $centreId !== null) {
+            AlertService::notifyCentreByPermissions(
+                $centreId,
+                ['clinical.doctor', 'clinical.psychology', 'clinical.counselling', 'clinical.nurse'],
+                'critical',
+                'suicide_risk_alert',
+                "URGENT Clinical Safety Alert: {$client->client_code}",
+                'High suicide/safety risk flagged on PIMIFO assessment. Immediate clinical Safety Plan review required.',
+                route('clients.show', ['client' => $client->id, 'tab' => 'assessment'])
+            );
         }
 
         AuditLogger::record('pimifo.assessment_saved', $assessment, $centreId, null, [
@@ -190,15 +178,13 @@ class ClientPimifoController extends Controller
             ->with('success', 'PIMIFO assessment updated.');
     }
 
-    public function storeScore(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    public function storeScore(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canViewClinicalLabAndDoctorTab(), 403);
+        abort_unless($authz->canViewClinicalChart($user), 403, 'Standardized clinical screening scores are restricted to authorized clinical staff.');
 
         $centreId = $client->currentCentreId();
-        if ($centreId !== null) {
-            $scope->assertCanAccessCentre($user, $centreId);
-        }
+        $authz->assertClinicalCentreScope($user, $centreId);
 
         $data = $request->validate([
             'tool_code' => ['required', Rule::in(array_keys(ClientScreeningScore::TOOLS))],
@@ -232,15 +218,19 @@ class ClientPimifoController extends Controller
             ->with('success', "{$scoreRow->tool_code} score recorded.");
     }
 
-    public function saveTreatmentPlan(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    public function saveTreatmentPlan(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
-        abort_unless($role->canViewClinicalLabAndDoctorTab() || $role->canApproveTransfersAndDischarges(), 403);
+        $canEditItp = $authz->canViewClinicalChart($user) || $authz->canSignProgramItp($user);
+        abort_unless($canEditItp, 403, 'Treatment & Recovery Plan editing is restricted.');
 
         $centreId = $client->currentCentreId();
-        if ($centreId !== null) {
+        if ($authz->canViewClinicalChart($user)) {
+            $authz->assertClinicalCentreScope($user, $centreId);
+        } elseif ($centreId !== null) {
             $scope->assertCanAccessCentre($user, $centreId);
+        } elseif (! $user->isGlobalRole()) {
+            abort(403, 'Client is outside your centre scope.');
         }
 
         $data = $request->validate([
@@ -301,16 +291,19 @@ class ClientPimifoController extends Controller
             ->with('success', 'Treatment & Recovery Plan updated.');
     }
 
-    public function signApproval(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    public function signApproval(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
-        $slot = TreatmentPlan::slotForRole($role);
+        $slot = TreatmentPlan::slotForUser($user, $authz);
         abort_if($slot === null, 403, 'Your role is not an authorized PIMIFO clinical/program signatory.');
 
         $centreId = $client->currentCentreId();
-        if ($centreId !== null) {
+        if ($authz->canViewClinicalChart($user)) {
+            $authz->assertClinicalCentreScope($user, $centreId);
+        } elseif ($centreId !== null) {
             $scope->assertCanAccessCentre($user, $centreId);
+        } elseif (! $user->isGlobalRole()) {
+            abort(403, 'Client is outside your centre scope.');
         }
 
         $activeAdmission = $client->activeAdmission ?? $client->latestAdmission;
@@ -328,7 +321,7 @@ class ClientPimifoController extends Controller
         $approvals[$slot] = [
             'user_id' => $user->id,
             'name' => $user->name,
-            'role' => $role->label('en'),
+            'role' => TreatmentPlan::APPROVAL_SLOTS[$slot] ?? $user->roleLabel('en'),
             'signed_at' => now()->format('Y-m-d H:i'),
         ];
 

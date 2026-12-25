@@ -20,6 +20,9 @@ use App\Models\InventoryMovement;
 use App\Models\MaintenanceTicket;
 use App\Models\MedicationAdministration;
 use App\Models\TherapySession;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -27,10 +30,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportHubController extends Controller
 {
-    public function index(Request $request, CentreScopeService $scope): View
+    public function index(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         $scopedIds = $scope->activeScopeCentreIds($user);
         $today = today()->toDateString();
 
@@ -62,7 +64,10 @@ class ReportHubController extends Controller
                 ->pluck('total', 'primary_substance'),
         ];
 
-        $catalogue = $this->buildCatalogue($role, $firstClient?->id);
+        $catalogue = $this->buildCatalogue($user, $authz, $firstClient?->id);
+        $canManageBilling = $authz->hasPermission($user, 'finance.billing');
+        $canAccessInventory = $authz->hasPermission($user, 'inventory.manage');
+        $canDispatchParentReports = $authz->hasPermission($user, 'reports.parent');
         $csvCounts = [
             'RPT-12' => ClientInvoice::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['voided', 'waived', 'paid'])->get()->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0)->count(),
             'RPT-16' => $stockItems->count(),
@@ -85,25 +90,57 @@ class ReportHubController extends Controller
             'dceaStats',
             'today',
             'csvCounts',
+            'canManageBilling',
+            'canAccessInventory',
+            'canDispatchParentReports',
         ));
     }
 
-    public function show(Request $request, string $code, CentreScopeService $scope): View
+    public function show(Request $request, string $code, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         $scopedIds = $scope->activeScopeCentreIds($user);
         $code = strtoupper($code);
 
-        // Enforce strict privacy boundaries by report category
-        if (in_array($code, ['RPT-08', 'RPT-09', 'RPT-10'], true)) {
-            abort_unless($role->canViewClinicalLabAndDoctorTab(), 403, 'Clinical reports are restricted.');
+        $canViewClinicalChart = $authz->canViewClinicalChart($user);
+        $canViewHouseOps = $authz->canViewHouseOps($user);
+        $canViewOpsOrClinical = $canViewHouseOps || $canViewClinicalChart;
+        $canViewComplianceScorecard = $authz->hasAnyPermission($user, ['operations.override', 'reports.executive', 'admissions.approve']);
+        $canViewRequisitionsReport = $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']);
+
+        // Enforce strict privacy boundaries by report category (zero legacy enum fallback)
+        if (in_array($code, ['RPT-02', 'RPT-03', 'RPT-04', 'RPT-06', 'RPT-07', 'RPT-18'], true)) {
+            abort_unless($authz->hasPermission($user, 'clients.view'), 403, 'This report is restricted.');
         }
-        if (in_array($code, ['RPT-11', 'RPT-12', 'RPT-13', 'RPT-14'], true)) {
-            abort_unless($role->canManageBilling(), 403, 'Billing & revenue reports are restricted.');
+        if (in_array($code, ['RPT-06', 'RPT-07'], true)) {
+            abort_unless($canViewOpsOrClinical, 403, 'Operations and behavioral reports are restricted.');
+        }
+        if ($code === 'RPT-05') {
+            abort_unless($canViewComplianceScorecard, 403, 'Compliance scorecard is restricted.');
+        }
+        if (in_array($code, ['RPT-08', 'RPT-09', 'RPT-10'], true)) {
+            abort_unless($canViewClinicalChart, 403, 'Clinical reports are restricted to authorized clinical staff.');
+            $scopedIds = $authz->accessibleClinicalCentreIds($user);
+            abort_if(empty($scopedIds), 403, 'No clinical centre assigned to your account.');
+            AuditLogger::record('report.clinical_viewed', Client::class, null, null, ['code' => $code]);
+        }
+        if (in_array($code, ['RPT-11', 'RPT-12', 'RPT-13'], true)) {
+            abort_unless($authz->hasPermission($user, 'finance.billing'), 403, 'Billing & revenue reports are restricted.');
+        }
+        if ($code === 'RPT-14') {
+            abort_unless($authz->hasPermission($user, 'finance.approve'), 403, 'Waivers & adjustments audit is restricted.');
+        }
+        if ($code === 'RPT-15') {
+            abort_unless($authz->hasPermission($user, 'kitchen.manage'), 403, 'Kitchen meal reports are restricted.');
+        }
+        if (in_array($code, ['RPT-16', 'RPT-17'], true)) {
+            abort_unless($authz->hasPermission($user, 'inventory.manage'), 403, 'Inventory reports are restricted.');
+        }
+        if ($code === 'RPT-19') {
+            abort_unless($canViewRequisitionsReport, 403, 'Requisition reports are restricted.');
         }
         if ($code === 'RPT-20') {
-            abort_unless($role->canApproveBillingAdjustments(), 403, 'Executive DCEA summary is restricted to Manager & Top Director.');
+            abort_unless($authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive'), 403, 'Executive DCEA summary is restricted to Manager & Top Director.');
         }
 
         $request->validate([
@@ -140,35 +177,33 @@ class ReportHubController extends Controller
         $clientIdsForCentres = fn () => Admission::whereIn('centre_id', $effectiveCentreIds)->select('client_id');
 
         $payload = match ($code) {
-            'RPT-02', 'RPT-03' => $applyDate($applyCentre(Admission::with(['client', 'centre', 'bed', 'belongings'])->whereIn('centre_id', $scopedIds)->latest('id')), 'admitted_at')->get(),
-            'RPT-04', 'RPT-05' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->get(),
-            'RPT-06' => $applyDate($applyCentre(DailyRollCall::with(['client', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('roll_date')), 'roll_date')->limit(100)->get(),
-            'RPT-07' => $applyDate($applyCentre(BehaviorIncident::with(['client', 'centre', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('occurred_at')), 'occurred_at')->limit(100)->get(),
-            'RPT-08' => $applyDate($applyCentre(MedicationAdministration::with(['client', 'prescription', 'nurse'])->whereIn('centre_id', $scopedIds)->latest('administered_at')), 'scheduled_date')->limit(100)->get(),
-            'RPT-09' => $applyDate($applyCentre(ClinicalLabRecord::with(['client', 'uploader'])->whereIn('centre_id', $scopedIds)->latest('tested_at')), 'tested_at')->limit(100)->get(),
-            'RPT-10' => $applyDate($applyCentre(TherapySession::with(['client', 'centre', 'psychologist'])->whereIn('centre_id', $scopedIds)->latest('session_date')), 'session_date')->limit(100)->get(),
-            'RPT-11' => $applyDate($applyCentre(ClientInvoice::with(['client', 'centre', 'payments'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
+            'RPT-02', 'RPT-03' => $applyDate($applyCentre(Admission::with(['client', 'centre', 'bed', 'belongings'])->whereIn('centre_id', $scopedIds)->latest('id')), 'admitted_at')->paginate(50),
+            'RPT-04', 'RPT-05' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->paginate(25),
+            'RPT-06' => $applyDate($applyCentre(DailyRollCall::with(['client', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('roll_date')), 'roll_date')->paginate(100),
+            'RPT-07' => $applyDate($applyCentre(BehaviorIncident::with(['client', 'centre', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('occurred_at')), 'occurred_at')->paginate(100),
+            'RPT-08' => $applyDate($applyCentre(MedicationAdministration::with(['client', 'prescription', 'nurse'])->whereIn('centre_id', $scopedIds)->latest('administered_at')), 'scheduled_date')->paginate(100),
+            'RPT-09' => $applyDate($applyCentre(ClinicalLabRecord::with(['client', 'uploader'])->whereIn('centre_id', $scopedIds)->latest('tested_at')), 'tested_at')->paginate(100),
+            'RPT-10' => $applyDate($applyCentre(TherapySession::with(['client', 'centre', 'psychologist'])->select(['id', 'centre_id', 'admission_id', 'client_id', 'psychologist_id', 'session_date', 'mode', 'mood_state', 'relapse_risk', 'progress_score', 'triggers_noted', 'parent_safe_summary', 'next_goal'])->whereIn('centre_id', $scopedIds)->latest('session_date')), 'session_date')->paginate(100),
+            'RPT-11' => $applyDate($applyCentre(ClientInvoice::with(['client', 'centre', 'payments'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->paginate(50),
             'RPT-12' => $applyDate($applyCentre(ClientInvoice::with(['client', 'centre', 'payments'])
                 ->whereIn('centre_id', $scopedIds)
                 ->whereNotIn('status', ['voided', 'waived', 'paid'])
                 ->latest('id')), 'created_at')
-                ->get()
-                ->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0)
-                ->values(),
+                ->paginate(50),
             'RPT-13' => $applyDate(
                 CashierShift::with(['centre', 'cashier', 'verifier'])
-                    ->where(function ($q) use ($scopedIds, $role, $centreFilter) {
+                    ->where(function ($q) use ($scopedIds, $user, $centreFilter) {
                         if ($centreFilter !== null) {
                             $q->where('centre_id', $centreFilter);
                         } else {
                             $q->whereIn('centre_id', $scopedIds);
-                            if ($role->isGlobal()) {
+                            if ($user->isGlobalRole()) {
                                 $q->orWhereNull('centre_id');
                             }
                         }
                     }),
                 'created_at'
-            )->latest('id')->get(),
+            )->paginate(50),
             'RPT-14' => $applyDate(BillAdjustment::with(['client', 'invoice.centre', 'requester', 'approver'])
                 ->whereHas('invoice', function ($q) use ($scopedIds, $centreFilter) {
                     $q->whereIn('centre_id', $scopedIds);
@@ -176,15 +211,15 @@ class ReportHubController extends Controller
                         $q->where('centre_id', $centreFilter);
                     }
                 })
-                ->latest('id'), 'created_at')->get(),
-            'RPT-15' => $applyDate($applyCentre(DailyMealLog::with(['centre', 'logger'])->whereIn('centre_id', $scopedIds)->latest('meal_date')), 'meal_date')->limit(100)->get(),
-            'RPT-16' => $applyCentre(InventoryItem::with(['centre', 'batches'])->whereIn('centre_id', $scopedIds)->orderBy('store_category'))->get(),
-            'RPT-17' => $applyDate($applyCentre(InventoryMovement::with(['item', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('moved_at')), 'moved_at')->limit(100)->get(),
-            'RPT-18' => $applyDate($applyCentre(MaintenanceTicket::with(['centre', 'asset', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
-            'RPT-19' => $applyDate($applyCentre(ExpenseRequisition::with(['centre', 'requester', 'disbursement.retirement'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->get(),
+                ->latest('id'), 'created_at')->paginate(50),
+            'RPT-15' => $applyDate($applyCentre(DailyMealLog::with(['centre', 'logger'])->whereIn('centre_id', $scopedIds)->latest('meal_date')), 'meal_date')->paginate(100),
+            'RPT-16' => $applyCentre(InventoryItem::with(['centre', 'batches'])->whereIn('centre_id', $scopedIds)->orderBy('store_category'))->paginate(50),
+            'RPT-17' => $applyDate($applyCentre(InventoryMovement::with(['item', 'centre', 'recorder'])->whereIn('centre_id', $scopedIds)->latest('moved_at')), 'moved_at')->paginate(100),
+            'RPT-18' => $applyDate($applyCentre(MaintenanceTicket::with(['centre', 'asset', 'reporter'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->paginate(50),
+            'RPT-19' => $applyDate($applyCentre(ExpenseRequisition::with(['centre', 'requester', 'disbursement.retirement'])->whereIn('centre_id', $scopedIds)->latest('id')), 'created_at')->paginate(50),
             'RPT-20' => [
-                'centres' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->get(),
-                'admissions' => $applyDate($applyCentre(Admission::with('client')->whereIn('centre_id', $scopedIds)), 'created_at')->get(),
+                'centres' => Centre::whereIn('id', $effectiveCentreIds)->withCount('activeAdmissions')->paginate(25),
+                'admissions' => $applyDate($applyCentre(Admission::with('client')->whereIn('centre_id', $scopedIds)), 'created_at')->paginate(50),
                 'male_count' => Client::whereIn('id', $clientIdsForCentres())->where('gender', 'Male')->count(),
                 'female_count' => Client::whereIn('id', $clientIdsForCentres())->where('gender', 'Female')->count(),
                 'substances' => Client::whereIn('id', $clientIdsForCentres())
@@ -213,27 +248,51 @@ class ReportHubController extends Controller
         return view('reports.show', compact('code', 'payload', 'centres', 'filters', 'csvCount'));
     }
 
-    public function exportCsv(Request $request, string $code, CentreScopeService $scope): StreamedResponse
+    public function exportCsv(Request $request, string $code, CentreScopeService $scope, AuthorizationService $authz): StreamedResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         $scopedIds = $scope->activeScopeCentreIds($user);
         $code = strtoupper($code);
 
         if (in_array($code, ['RPT-08', 'RPT-09', 'RPT-10'], true)) {
-            abort_unless($role->canViewClinicalLabAndDoctorTab(), 403, 'Clinical CSV exports are restricted.');
+            abort_unless($authz->canViewClinicalChart($user), 403, 'Clinical CSV exports are restricted.');
+            $scopedIds = $authz->accessibleClinicalCentreIds($user);
+            abort_if(empty($scopedIds), 403, 'No clinical centre assigned to your account.');
         }
         if (in_array($code, ['RPT-11', 'RPT-12', 'RPT-13', 'RPT-14'], true)) {
-            abort_unless($role->canManageBilling(), 403, 'Billing CSV exports are restricted.');
+            abort_unless($authz->hasPermission($user, 'finance.billing'), 403, 'Billing CSV exports are restricted.');
+        }
+        if ($code === 'RPT-16') {
+            abort_unless($authz->hasPermission($user, 'inventory.manage'), 403, 'Inventory CSV exports are restricted.');
         }
         if ($code === 'RPT-19') {
-            abort_unless($role->canManageBilling() || $role === UserRole::AssistantSupervisor, 403, 'Requisition CSV exports are restricted.');
+            abort_unless($authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']), 403, 'Requisition CSV exports are restricted.');
         }
         if ($code === 'RPT-20') {
-            abort_unless($role->canApproveBillingAdjustments(), 403, 'DCEA CSV exports are restricted.');
+            abort_unless($authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive'), 403, 'DCEA CSV exports are restricted.');
         }
 
-        return response()->streamDownload(function () use ($code, $scopedIds) {
+        AuditLogger::record('report.csv_exported', Client::class, null, null, ['code' => $code]);
+
+        $safeCsv = static function (mixed $v): string {
+            $str = (string) ($v ?? '');
+            if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                return "'".$str;
+            }
+
+            return $str;
+        };
+
+        $allowedInventoryCategories = ['kitchen_food', 'pharmacy_medical', 'housekeeping_supplies', 'maintenance_spares'];
+        if (! $authz->hasAnyPermission($user, ['operations.write', 'admissions.manage', 'settings.inventory'])) {
+            if ($authz->hasPermission($user, 'kitchen.manage') && ! $authz->hasPermission($user, 'clinical.nurse')) {
+                $allowedInventoryCategories = ['kitchen_food'];
+            } elseif ($authz->hasPermission($user, 'clinical.nurse') && ! $authz->hasPermission($user, 'kitchen.manage')) {
+                $allowedInventoryCategories = ['pharmacy_medical'];
+            }
+        }
+
+        return response()->streamDownload(function () use ($code, $scopedIds, $safeCsv, $allowedInventoryCategories) {
             $out = fopen('php://output', 'w');
             if ($code === 'RPT-12') {
                 fputcsv($out, ['Invoice No', 'Client Code', 'Client Name', 'Centre', 'Due Date', 'Net Total (TZS)', 'Paid (TZS)', 'Balance Due (TZS)', 'Status']);
@@ -243,7 +302,7 @@ class ReportHubController extends Controller
                     ->get()
                     ->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0);
                 foreach ($overdueInvoices as $inv) {
-                    fputcsv($out, [
+                    fputcsv($out, array_map($safeCsv, [
                         $inv->invoice_no,
                         $inv->client?->client_code,
                         $inv->client?->full_name,
@@ -253,22 +312,22 @@ class ReportHubController extends Controller
                         $inv->amount_paid,
                         $inv->balanceDue(),
                         $inv->status,
-                    ]);
+                    ]));
                 }
             } elseif ($code === 'RPT-16') {
                 fputcsv($out, ['SKU', 'Centre', 'Store Category', 'Item Name', 'Unit', 'Current Stock', 'Reorder Level', 'Unit Cost', 'Valuation (TZS)']);
-                foreach (InventoryItem::with('centre')->whereIn('centre_id', $scopedIds)->get() as $it) {
-                    fputcsv($out, [$it->sku, $it->centre?->name, $it->store_category, $it->item_name, $it->unit, $it->current_stock, $it->reorder_level, $it->unit_avg_cost, $it->stockValue()]);
+                foreach (InventoryItem::with('centre')->whereIn('centre_id', $scopedIds)->whereIn('store_category', $allowedInventoryCategories)->get() as $it) {
+                    fputcsv($out, array_map($safeCsv, [$it->sku, $it->centre?->name, $it->store_category, $it->item_name, $it->unit, $it->current_stock, $it->reorder_level, $it->unit_avg_cost, $it->stockValue()]));
                 }
             } elseif ($code === 'RPT-19') {
                 fputcsv($out, ['Req No', 'Centre', 'Category', 'Title', 'Status', 'Disbursed (TZS)', 'Actual Spent (TZS)', 'Change Returned (TZS)']);
                 foreach (ExpenseRequisition::with(['centre', 'disbursement.retirement'])->whereIn('centre_id', $scopedIds)->get() as $r) {
-                    fputcsv($out, [$r->req_no, $r->centre?->name, $r->category, $r->title, $r->status, $r->disbursement?->disbursed_amount ?? 0, $r->disbursement?->retirement?->actual_spent ?? 0, $r->disbursement?->retirement?->change_returned ?? 0]);
+                    fputcsv($out, array_map($safeCsv, [$r->req_no, $r->centre?->name, $r->category, $r->title, $r->status, $r->disbursement?->disbursed_amount ?? 0, $r->disbursement?->retirement?->actual_spent ?? 0, $r->disbursement?->retirement?->change_returned ?? 0]));
                 }
             } elseif ($code === 'RPT-20') {
                 fputcsv($out, ['Section', 'Code / Key', 'Label', 'Region / Detail', 'Count / Value', 'Capacity / Extra']);
                 foreach (Centre::whereIn('id', $scopedIds)->withCount('activeAdmissions')->get() as $c) {
-                    fputcsv($out, ['CENTRE', $c->code, $c->name, $c->region, $c->active_admissions_count, $c->bed_capacity]);
+                    fputcsv($out, array_map($safeCsv, ['CENTRE', $c->code, $c->name, $c->region, $c->active_admissions_count, $c->bed_capacity]));
                 }
                 $male = Client::whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $scopedIds))->where('gender', 'Male')->count();
                 $female = Client::whereHas('admissions', fn ($q) => $q->whereIn('centre_id', $scopedIds))->where('gender', 'Female')->count();
@@ -279,7 +338,7 @@ class ReportHubController extends Controller
                     ->groupBy('primary_substance')
                     ->pluck('total', 'primary_substance');
                 foreach ($substances as $sub => $cnt) {
-                    fputcsv($out, ['SUBSTANCE', strtoupper((string) $sub), (string) $sub, 'Primary Substance', $cnt, '']);
+                    fputcsv($out, array_map($safeCsv, ['SUBSTANCE', strtoupper((string) $sub), (string) $sub, 'Primary Substance', $cnt, '']));
                 }
                 $rev = (float) ClientPayment::whereIn('centre_id', $scopedIds)->sum('amount');
                 $exp = (float) ExpenseRequisition::whereIn('centre_id', $scopedIds)->whereIn('status', ['disbursed', 'retired_pending_verify', 'closed'])->sum('approved_total');
@@ -288,7 +347,7 @@ class ReportHubController extends Controller
             } else {
                 fputcsv($out, ['Centre Code', 'Centre Name', 'Region', 'Active Residents', 'Bed Capacity']);
                 foreach (Centre::whereIn('id', $scopedIds)->withCount('activeAdmissions')->get() as $c) {
-                    fputcsv($out, [$c->code, $c->name, $c->region, $c->active_admissions_count, $c->bed_capacity]);
+                    fputcsv($out, array_map($safeCsv, [$c->code, $c->name, $c->region, $c->active_admissions_count, $c->bed_capacity]));
                 }
             }
             fclose($out);
@@ -298,7 +357,7 @@ class ReportHubController extends Controller
     public function clientStatement(Request $request, Client $client, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403, 'Client financial statements are restricted.');
+        abort_unless($user->hasPermission('finance.billing'), 403, 'Client financial statements are restricted.');
 
         $scopedIds = $scope->activeScopeCentreIds($user);
         $hasAccess = $client->admissions()->whereIn('centre_id', $scopedIds)->exists()
@@ -327,7 +386,7 @@ class ReportHubController extends Controller
     public function clientIntakeSheet(Request $request, Admission $admission, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum() !== UserRole::Cook, 403);
+        abort_unless($user->hasPermission('clients.view'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
 
         $admission->load([
@@ -350,7 +409,7 @@ class ReportHubController extends Controller
     public function clientClearanceCert(Request $request, Admission $admission, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum() !== UserRole::Cook, 403);
+        abort_unless($user->hasPermission('clients.view'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
 
         $admission->load([
@@ -370,29 +429,34 @@ class ReportHubController extends Controller
         ]);
     }
 
-    private function buildCatalogue(UserRole $role, ?int $sampleClientId): array
+    private function buildCatalogue(User $user, AuthorizationService $authz, ?int $sampleClientId): array
     {
+        $canViewClients = $authz->hasPermission($user, 'clients.view');
+        $canViewClinicalChart = $authz->canViewClinicalChart($user);
+        $canViewOpsOrClinical = $authz->canViewHouseOps($user) || $canViewClinicalChart;
+        $canViewComplianceScorecard = $authz->hasAnyPermission($user, ['operations.override', 'reports.executive', 'admissions.approve']);
+
         $all = [
-            ['code' => 'RPT-01', 'cat' => '1. Client & Guardian', 'title' => 'Unified Client Master Progress Report', 'allowed' => $role->canDispatchParentReports(), 'url' => $sampleClientId ? route('reports.parent', $sampleClientId) : route('clients.index')],
-            ['code' => 'RPT-02', 'cat' => '1. Client & Guardian', 'title' => 'Client Intake & Belongings Custody Sheet', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-03', 'cat' => '1. Client & Guardian', 'title' => 'Graduation & Discharge Clearance Certificate', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-04', 'cat' => '2. Daily Centre Operations', 'title' => 'Daily Centre Operations Digest (WhatsApp Replacement)', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-05', 'cat' => '2. Daily Centre Operations', 'title' => 'Multi-Centre Daily Compliance Scorecard', 'allowed' => $role->isGlobal() || $role === UserRole::HeadSupervisor],
-            ['code' => 'RPT-06', 'cat' => '2. Daily Centre Operations', 'title' => 'Roll Call Attendance & Absence Alert Log', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-07', 'cat' => '2. Daily Centre Operations', 'title' => 'Behavior, Incidents & Milestones Report', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-08', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Nurse Medication Administration Report (MAR)', 'allowed' => $role->canViewClinicalLabAndDoctorTab()],
-            ['code' => 'RPT-09', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Doctor Clinical & Hospital Screening Register', 'allowed' => $role->canViewClinicalLabAndDoctorTab()],
-            ['code' => 'RPT-10', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Psychologist Caseload & Relapse Risk Report', 'allowed' => $role->canViewClinicalLabAndDoctorTab()],
-            ['code' => 'RPT-11', 'cat' => '4. Client Billing & Revenue', 'title' => 'Client Financial Statement, Official Invoice & Receipt', 'allowed' => $role->canManageBilling()],
-            ['code' => 'RPT-12', 'cat' => '4. Client Billing & Revenue', 'title' => 'Fee Arrears & Overdue Balances Report', 'allowed' => $role->canManageBilling(), 'csv' => true],
-            ['code' => 'RPT-13', 'cat' => '4. Client Billing & Revenue', 'title' => 'Daily Cashier Shift & Collections Summary', 'allowed' => $role->canManageBilling()],
-            ['code' => 'RPT-14', 'cat' => '4. Client Billing & Revenue', 'title' => 'Sponsorships, Waivers & Bill Adjustments Audit', 'allowed' => $role->canApproveBillingAdjustments()],
-            ['code' => 'RPT-15', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Kitchen Daily Meals & Food Consumption Report', 'allowed' => $role->canManageKitchen()],
-            ['code' => 'RPT-16', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Multi-Store Stock Balance, Valuation & Reorder Report', 'allowed' => true, 'csv' => true],
-            ['code' => 'RPT-17', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Stock Movement (Bin Card), Expiry & Physical Audit Variance', 'allowed' => true],
-            ['code' => 'RPT-18', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Facility Maintenance & Asset Condition Report', 'allowed' => $role !== UserRole::Cook],
-            ['code' => 'RPT-19', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Expense Requisitions & Petty Cash Retirement (Marejesho)', 'allowed' => $role->canManageBilling() || $role === UserRole::AssistantSupervisor, 'csv' => true],
-            ['code' => 'RPT-20', 'cat' => '6. Executive & DCEA Statutory', 'title' => 'Executive & DCEA Statutory Impact Summary', 'allowed' => $role->canApproveBillingAdjustments(), 'csv' => true],
+            ['code' => 'RPT-01', 'cat' => '1. Client & Guardian', 'title' => 'Unified Client Master Progress Report', 'allowed' => $authz->hasPermission($user, 'reports.parent'), 'url' => $sampleClientId ? route('reports.parent', $sampleClientId) : route('clients.index')],
+            ['code' => 'RPT-02', 'cat' => '1. Client & Guardian', 'title' => 'Client Intake & Belongings Custody Sheet', 'allowed' => $canViewClients],
+            ['code' => 'RPT-03', 'cat' => '1. Client & Guardian', 'title' => 'Graduation & Discharge Clearance Certificate', 'allowed' => $canViewClients],
+            ['code' => 'RPT-04', 'cat' => '2. Daily Centre Operations', 'title' => 'Daily Centre Operations Digest (WhatsApp Replacement)', 'allowed' => $canViewClients],
+            ['code' => 'RPT-05', 'cat' => '2. Daily Centre Operations', 'title' => 'Multi-Centre Daily Compliance Scorecard', 'allowed' => $canViewComplianceScorecard],
+            ['code' => 'RPT-06', 'cat' => '2. Daily Centre Operations', 'title' => 'Roll Call Attendance & Absence Alert Log', 'allowed' => $canViewClients && $canViewOpsOrClinical],
+            ['code' => 'RPT-07', 'cat' => '2. Daily Centre Operations', 'title' => 'Behavior, Incidents & Milestones Report', 'allowed' => $canViewClients && $canViewOpsOrClinical],
+            ['code' => 'RPT-08', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Nurse Medication Administration Report (MAR)', 'allowed' => $canViewClinicalChart],
+            ['code' => 'RPT-09', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Doctor Clinical & Hospital Screening Register', 'allowed' => $canViewClinicalChart],
+            ['code' => 'RPT-10', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Non-Confidential Recovery & Therapy Summary Report', 'allowed' => $canViewClinicalChart],
+            ['code' => 'RPT-11', 'cat' => '4. Client Billing & Revenue', 'title' => 'Client Financial Statement, Official Invoice & Receipt', 'allowed' => $authz->hasPermission($user, 'finance.billing')],
+            ['code' => 'RPT-12', 'cat' => '4. Client Billing & Revenue', 'title' => 'Fee Arrears & Overdue Balances Report', 'allowed' => $authz->hasPermission($user, 'finance.billing'), 'csv' => true],
+            ['code' => 'RPT-13', 'cat' => '4. Client Billing & Revenue', 'title' => 'Daily Cashier Shift & Collections Summary', 'allowed' => $authz->hasPermission($user, 'finance.billing')],
+            ['code' => 'RPT-14', 'cat' => '4. Client Billing & Revenue', 'title' => 'Sponsorships, Waivers & Bill Adjustments Audit', 'allowed' => $authz->hasPermission($user, 'finance.approve')],
+            ['code' => 'RPT-15', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Kitchen Daily Meals & Food Consumption Report', 'allowed' => $authz->hasPermission($user, 'kitchen.manage')],
+            ['code' => 'RPT-16', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Multi-Store Stock Balance, Valuation & Reorder Report', 'allowed' => $authz->hasPermission($user, 'inventory.manage'), 'csv' => true],
+            ['code' => 'RPT-17', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Stock Movement (Bin Card), Expiry & Physical Audit Variance', 'allowed' => $authz->hasPermission($user, 'inventory.manage')],
+            ['code' => 'RPT-18', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Facility Maintenance & Asset Condition Report', 'allowed' => $canViewClients],
+            ['code' => 'RPT-19', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Expense Requisitions & Petty Cash Retirement (Marejesho)', 'allowed' => $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']), 'csv' => true],
+            ['code' => 'RPT-20', 'cat' => '6. Executive & DCEA Statutory', 'title' => 'Executive & DCEA Statutory Impact Summary', 'allowed' => $authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive'), 'csv' => true],
         ];
 
         return array_values(array_filter($all, fn ($r) => $r['allowed']));

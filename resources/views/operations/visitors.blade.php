@@ -6,7 +6,7 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $role = auth()->user()->roleEnum();
-    $canOverrideProbation = $role->canOverrideDailyLock();
+    $canOverrideProbation = auth()->user()->hasPermission('operations.override');
     $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
     $filterType = $filterType ?? 'all';
 @endphp
@@ -262,7 +262,7 @@
 </div>
 
 {{-- Printable Visitor Pass Modal --}}
-<div id="visitorPassPrintModal" data-shms-drawer class="fixed inset-0 z-[70] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="visitorPassModal-title" aria-hidden="true">
+<div id="visitorPassPrintModal" data-shms-drawer class="fixed inset-0 z-[70] hidden" role="dialog" aria-modal="true" aria-labelledby="visitorPassModal-title" aria-hidden="true">
     <div onclick="closeShmsDrawer('visitorPassPrintModal')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
     <div class="fixed inset-0 flex items-center justify-center p-4">
         <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">

@@ -10,6 +10,7 @@ use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -20,7 +21,7 @@ class GovernanceController extends Controller
     public function users(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        abort_unless($user->hasPermission('settings.users') || $user->roleEnum()->canManageGovernance(), 403);
 
         $staff = User::query()
             ->with('centres')
@@ -36,7 +37,7 @@ class GovernanceController extends Controller
     public function storeUser(Request $request): RedirectResponse
     {
         $actor = $request->user();
-        abort_unless($actor->roleEnum()->canEditStaffAndRoles(), 403, 'Only Top Director can create staff accounts.');
+        abort_unless($actor->hasPermission('settings.users'), 403, 'Only authorized administrators can create staff accounts.');
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:191'],
@@ -79,6 +80,17 @@ class GovernanceController extends Controller
             $newUser->centres()->sync($pivot);
         }
 
+        $dbRole = \App\Models\Role::where('slug', $role->value)->where('is_active', true)->first();
+        if ($dbRole) {
+            $newUser->roles()->syncWithoutDetaching([
+                $dbRole->id => [
+                    'centre_id' => $newUser->primaryCentreId(),
+                    'is_primary' => true,
+                    'assigned_by' => $actor->id,
+                ],
+            ]);
+        }
+
         AuditLogger::record('user.created', $newUser, null, null, [
             'role' => $role->value,
             'centres' => $centreIds,
@@ -90,7 +102,7 @@ class GovernanceController extends Controller
     public function updateUserCentres(Request $request, User $staffMember): RedirectResponse
     {
         $actor = $request->user();
-        abort_unless($actor->roleEnum()->canEditStaffAndRoles(), 403, 'Only Top Director can update centre assignments.');
+        abort_unless($actor->hasPermission('settings.users'), 403, 'Only authorized administrators can update centre assignments.');
 
         $data = $request->validate([
             'centre_ids' => ['nullable', 'array'],
@@ -121,7 +133,11 @@ class GovernanceController extends Controller
         }
 
         if ($request->has('is_active') && $staffMember->id !== $actor->id) {
-            $staffMember->update(['is_active' => $request->boolean('is_active')]);
+            $newActive = $request->boolean('is_active');
+            $staffMember->update(['is_active' => $newActive]);
+            if (! $newActive) {
+                DB::table('sessions')->where('user_id', $staffMember->id)->delete();
+            }
         }
 
         AuditLogger::record(
@@ -138,7 +154,7 @@ class GovernanceController extends Controller
     public function updateUser(Request $request, User $staffMember): RedirectResponse
     {
         $actor = $request->user();
-        abort_unless($actor->roleEnum()->canEditStaffAndRoles(), 403, 'Only Top Director can update staff profiles.');
+        abort_unless($actor->hasPermission('settings.users'), 403, 'Only authorized administrators can update staff profiles.');
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:191'],
@@ -150,6 +166,10 @@ class GovernanceController extends Controller
 
         $newRole = UserRole::from($data['role_key']);
         $oldRole = $staffMember->roleEnum()->value;
+
+        if ($staffMember->id === $actor->id && ! $newRole->canEditStaffAndRoles()) {
+            return back()->withErrors(['role_key' => 'You cannot demote your own Top Director account.']);
+        }
 
         $updatePayload = [
             'name' => $data['name'],
@@ -165,12 +185,39 @@ class GovernanceController extends Controller
 
         $staffMember->update($updatePayload);
 
+        if (! empty($data['password']) && $staffMember->id !== $actor->id) {
+            DB::table('sessions')->where('user_id', $staffMember->id)->delete();
+        }
+
         if ($newRole->isGlobal()) {
             $staffMember->centres()->sync([]);
         } elseif ($newRole->scopeMode() === 'single') {
-            $firstCentreId = $staffMember->centres()->orderByPivot('is_primary', 'desc')->value('centres.id');
+            $firstCentreId = $staffMember->centres()->orderByPivot('is_primary', 'desc')->value('centres.id')
+                ?? Centre::where('is_active', true)->orderBy('id')->value('id');
             if ($firstCentreId) {
                 $staffMember->centres()->sync([$firstCentreId => ['is_primary' => true]]);
+            }
+        } elseif ($staffMember->centres()->count() === 0) {
+            $firstCentreId = Centre::where('is_active', true)->orderBy('id')->value('id');
+            if ($firstCentreId) {
+                $staffMember->centres()->sync([$firstCentreId => ['is_primary' => true]]);
+            }
+        }
+
+        if ($oldRole !== $newRole->value) {
+            $newDbRole = \App\Models\Role::where('slug', $newRole->value)->where('is_active', true)->first();
+            $oldDbRole = \App\Models\Role::where('slug', $oldRole)->first();
+            if ($oldDbRole) {
+                $staffMember->roles()->wherePivot('is_primary', true)->detach($oldDbRole->id);
+            }
+            if ($newDbRole) {
+                $staffMember->roles()->syncWithoutDetaching([
+                    $newDbRole->id => [
+                        'centre_id' => $staffMember->primaryCentreId(),
+                        'is_primary' => true,
+                        'assigned_by' => $actor->id,
+                    ],
+                ]);
             }
         }
 
@@ -186,7 +233,7 @@ class GovernanceController extends Controller
     public function auditLogs(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        abort_unless($user->hasPermission('settings.security'), 403);
 
         $q = trim((string) $request->input('q', ''));
         $actionFilter = trim((string) $request->input('action', ''));
@@ -204,7 +251,7 @@ class GovernanceController extends Controller
             ->withQueryString();
 
         $centres = Centre::query()->where('is_active', true)->orderBy('id')->get();
-        $actionPrefixes = ['auth', 'reception', 'admission', 'client', 'clinical', 'operations', 'billing', 'inventory', 'maintenance', 'expense', 'report', 'settings', 'user'];
+        $actionPrefixes = ['user', 'inquiry', 'opd', 'admission', 'client', 'guardian', 'belonging', 'pimifo', 'roll_call', 'session', 'incident', 'handover', 'visitor', 'clinical', 'billing', 'kitchen', 'inventory', 'maintenance', 'requisition', 'report', 'settings', 'hr', 'aftercare'];
 
         return view('admin.audit-logs', compact(
             'logs', 'centres', 'actionPrefixes', 'q', 'actionFilter', 'centreFilter', 'dateFrom', 'dateTo', 'perPage'
@@ -214,7 +261,7 @@ class GovernanceController extends Controller
     public function exportAuditLogs(Request $request): StreamedResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        abort_unless($user->hasPermission('settings.security'), 403);
 
         $q = trim((string) $request->input('q', ''));
         $actionFilter = trim((string) $request->input('action', ''));
@@ -227,22 +274,33 @@ class GovernanceController extends Controller
             ->limit(5000)
             ->get();
 
+        AuditLogger::record('report.audit_logs_exported', AuditLog::class, null, null, ['rows' => $logs->count()]);
+
+        $safeCsv = static function (mixed $v): string {
+            $str = (string) ($v ?? '');
+            if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                return "'".$str;
+            }
+
+            return $str;
+        };
+
         $filename = 'shms-audit-logs-'.now()->format('Ymd-His').'.csv';
 
-        return response()->streamDownload(function () use ($logs) {
+        return response()->streamDownload(function () use ($logs, $safeCsv) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, ['Timestamp', 'User', 'Role', 'Centre', 'Action', 'Reason', 'Old Values', 'New Values']);
             foreach ($logs as $log) {
                 fputcsv($out, [
-                    $log->created_at?->format('Y-m-d H:i:s'),
-                    $log->user?->name ?? 'System',
-                    $log->role_key,
-                    $log->centre?->code ?? 'GLOBAL',
-                    $log->action,
-                    $log->reason,
-                    $log->old_values ? json_encode($log->old_values) : '',
-                    $log->new_values ? json_encode($log->new_values) : '',
+                    $safeCsv($log->created_at?->format('Y-m-d H:i:s')),
+                    $safeCsv($log->user?->name ?? 'System'),
+                    $safeCsv($log->role_key),
+                    $safeCsv($log->centre?->code ?? 'GLOBAL'),
+                    $safeCsv($log->action),
+                    $safeCsv($log->reason),
+                    $safeCsv($log->old_values ? json_encode($log->old_values) : ''),
+                    $safeCsv($log->new_values ? json_encode($log->new_values) : ''),
                 ]);
             }
             fclose($out);

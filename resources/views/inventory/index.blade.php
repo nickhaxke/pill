@@ -68,7 +68,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
-            @if(auth()->user()->roleEnum()->canManageBilling() && $items->where('current_stock', '>', 0)->isNotEmpty())
+            @if(auth()->user()->hasPermission('finance.billing') && $items->where('current_stock', '>', 0)->isNotEmpty())
                 <button type="button" onclick="openShmsDrawer('transferStockDrawer')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold cursor-pointer">
                     {{ __('shms.inv_transfer_stock') }}
                 </button>
@@ -236,7 +236,10 @@
                                 <div class="font-bold {{ $isLow ? 'text-amber-700' : 'text-[#0F766E]' }}">
                                     {{ number_format($item->current_stock, 1) }} {{ $item->unit }}
                                 </div>
-                                <div class="text-[10px] text-slate-400">{{ __('shms.inv_min_2') }} {{ number_format($item->reorder_level, 1) }}</div>
+                            </td>
+
+                            <td class="py-3 px-4 text-right font-mono text-slate-500 whitespace-nowrap">
+                                {{ number_format($item->reorder_level, 1) }} {{ $item->unit }}
                             </td>
 
                             <td class="py-3 px-4 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
@@ -280,7 +283,7 @@
         @if($items->hasPages())
             <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
                 <span class="text-[11px] text-slate-500">
-                    {{ __('shms.inv_showing') }} {{ $items->first() }}-{{ $items->last() }} {{ __('shms.inv_of') }} {{ $items->total() }}
+                    {{ __('shms.inv_showing') }} {{ $items->firstItem() ?? 0 }}-{{ $items->lastItem() ?? 0 }} {{ __('shms.inv_of') }} {{ $items->total() }}
                 </span>
                 {{ $items->links() }}
             </div>
@@ -330,7 +333,15 @@
                                     <div class="text-[11px] text-slate-500">{{ $st->reason }}</div>
                                 </td>
                                 <td class="py-2 px-3 text-right font-mono font-bold {{ (float)$st->variance_qty < 0 ? 'text-rose-600' : 'text-emerald-700' }}">
-                                    {{ (float)$st->variance_qty >= 0 ? '+' : '' }}{{ number_format($st->variance_qty, 1) }}
+                                    <div>{{ (float)$st->variance_qty >= 0 ? '+' : '' }}{{ number_format($st->variance_qty, 1) }}</div>
+                                    @if($st->status === 'submitted' && auth()->user()->hasPermission('finance.requisitions.approve'))
+                                        <form method="POST" action="{{ route('inventory.stock-take.approve', $st) }}" class="mt-1">
+                                            @csrf
+                                            <button type="submit" class="px-2 py-0.5 rounded bg-[#0D9488] text-white text-[10px] font-bold cursor-pointer">Approve</button>
+                                        </form>
+                                    @else
+                                        <span class="text-[10px] uppercase text-slate-400">{{ $st->status }}</span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -339,6 +350,52 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+    </div>
+
+    {{-- Inter-Centre Stock Transfers --}}
+    <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
+            Inter-Centre Stock Transfers
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+                <caption class="sr-only">Inter-Centre Stock Transfers</caption>
+                <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase border-b border-slate-200">
+                    <tr>
+                        <th scope="col" class="px-4 py-2">Transfer No &amp; Item</th>
+                        <th scope="col" class="px-3 py-2">Route</th>
+                        <th scope="col" class="px-3 py-2 text-right">Qty</th>
+                        <th scope="col" class="px-3 py-2">Status</th>
+                        <th scope="col" class="px-3 py-2 text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($transfers as $tr)
+                        <tr>
+                            <td class="px-4 py-2">
+                                <div class="font-mono font-bold text-slate-900">{{ $tr->transfer_no }}</div>
+                                <div class="text-[11px] text-slate-600">{{ $tr->item?->item_name }}</div>
+                            </td>
+                            <td class="px-3 py-2 text-slate-600">{{ $tr->fromCentre?->code ?? 'HQ' }} &rarr; {{ $tr->toCentre?->code }}</td>
+                            <td class="px-3 py-2 text-right font-mono font-bold">{{ number_format((float) $tr->quantity, 1) }}</td>
+                            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase {{ $tr->status === 'received_verified' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">{{ $tr->status }}</span></td>
+                            <td class="px-3 py-2 text-right">
+                                @if($tr->status === 'dispatched' && auth()->user()->canAccessCentre((int) $tr->to_centre_id))
+                                    <form method="POST" action="{{ route('inventory.transfers.receive', $tr) }}">
+                                        @csrf
+                                        <button type="submit" class="px-2.5 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-[11px] font-bold cursor-pointer">Receive &amp; Verify</button>
+                                    </form>
+                                @else
+                                    <span class="text-slate-400">&mdash;</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-6 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -492,7 +549,7 @@
     </div>
 </div>
 
-@if(auth()->user()->roleEnum()->canManageBilling() && $items->where('current_stock', '>', 0)->isNotEmpty())
+@if(auth()->user()->hasPermission('finance.billing') && $items->where('current_stock', '>', 0)->isNotEmpty())
     <div id="transferStockDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="transferStockDrawer-title">
         <div onclick="closeShmsDrawer('transferStockDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">

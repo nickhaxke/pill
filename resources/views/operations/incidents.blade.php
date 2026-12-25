@@ -84,7 +84,7 @@
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                         {{ __('shms.reviewed') }}
                                     </span>
-                                @elseif($role->canOverrideDailyLock())
+                                @elseif(auth()->user()->hasPermission('operations.override'))
                                     <form method="POST" action="{{ route('operations.incidents.review', $inc) }}"
                                           data-confirm="{{ __('shms.confirm_ack_incident_message') }}"
                                           data-confirm-title="{{ __('shms.confirm_ack_incident_title') }}"

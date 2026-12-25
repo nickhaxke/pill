@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $canApprove = auth()->user()->roleEnum()->canApproveBillingAdjustments();
+    $canApprove = auth()->user()->hasPermission('finance.approve');
     $shiftStatusMap = [
         'open' => ['tar_shift_open', 'border-sky-200 bg-sky-50 text-sky-800'],
         'closed_pending_verify' => ['tar_shift_pending', 'border-amber-200 bg-amber-50 text-amber-800'],
@@ -89,14 +89,14 @@
                                         @csrf
                                         <button type="submit" name="decision" value="approved"
                                                 data-confirm-title="{{ __('shms.tar_approve_adjustment') }}"
-                                                data-confirm-message="{{ __('shms.tar_approve_adjustment_msg', ['amount' => number_format((float) $adj->amount)]) }}"
+                                                data-confirm="{{ __('shms.tar_approve_adjustment_msg', ['amount' => number_format((float) $adj->amount)]) }}"
                                                 data-confirm-label="{{ __('shms.tar_approve') }}" data-confirm-variant="primary"
                                                 class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
                                             {{ __('shms.tar_approve') }}
                                         </button>
                                         <button type="submit" name="decision" value="rejected"
                                                 data-confirm-title="{{ __('shms.tar_reject_adjustment') }}"
-                                                data-confirm-message="{{ __('shms.tar_reject_adjustment_msg') }}"
+                                                data-confirm="{{ __('shms.tar_reject_adjustment_msg') }}"
                                                 data-confirm-label="{{ __('shms.tar_reject') }}" data-confirm-variant="danger"
                                                 class="px-2.5 py-1 min-h-[32px] rounded bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">
                                             {{ __('shms.tar_reject') }}
@@ -160,7 +160,7 @@
                                         @csrf
                                         <button type="submit"
                                                 data-confirm-title="{{ __('shms.tar_verify_shift') }}"
-                                                data-confirm-message="{{ __('shms.tar_verify_shift_msg', ['no' => $sh->shift_no]) }}"
+                                                data-confirm="{{ __('shms.tar_verify_shift_msg', ['no' => $sh->shift_no]) }}"
                                                 data-confirm-label="{{ __('shms.tar_verify') }}" data-confirm-variant="primary"
                                                 class="px-2 py-1 min-h-[32px] rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-[10px] font-bold cursor-pointer">
                                             {{ __('shms.tar_verify') }}
@@ -264,7 +264,7 @@
                     <button type="button" onclick="closeShmsDrawer('cashierShiftDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
                     <button type="submit"
                             data-confirm-title="{{ __('shms.tar_close_shift') }}"
-                            data-confirm-message="{{ __('shms.tar_close_shift_confirm') }}"
+                            data-confirm="{{ __('shms.tar_close_shift_confirm') }}"
                             data-confirm-label="{{ __('shms.tar_close_reconcile') }}" data-confirm-variant="warning"
                             class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.tar_close_reconcile') }}</button>
                 </div>

@@ -122,14 +122,14 @@
                             </td>
                             <td class="py-2.5 px-3 align-top text-right">
                                 <div class="flex flex-wrap items-center justify-end gap-1">
-                                    @if($req->status === 'submitted' && $role->canEndorseRequisition())
+                                    @if($req->status === 'submitted' && auth()->user()->hasPermission('finance.requisitions.endorse'))
                                         <form method="POST" action="{{ route('requisitions.endorse', $req) }}" class="inline">
                                             @csrf
-                                            <button type="submit" data-confirm-title="{{ __('shms.req_endorse') }}" data-confirm-message="{{ __('shms.req_endorse_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_endorse') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.req_endorse') }}</button>
+                                            <button type="submit" data-confirm-title="{{ __('shms.req_endorse') }}" data-confirm="{{ __('shms.req_endorse_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_endorse') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.req_endorse') }}</button>
                                         </form>
                                     @endif
-                                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition())
-                                        @php $needsDirector = (float)$req->estimated_total > $managerLimit && !$role->canEditStaffAndRoles(); @endphp
+                                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && auth()->user()->hasPermission('finance.requisitions.approve'))
+                                        @php $needsDirector = (float)$req->estimated_total > $managerLimit && !auth()->user()->hasPermission('settings.users'); @endphp
                                         @if($needsDirector)
                                             <span class="text-[11px] font-semibold text-amber-700">{{ __('shms.req_director_only') }}</span>
                                         @else
@@ -139,10 +139,10 @@
                                     @if($req->status === 'disbursed' && $disb)
                                         <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
                                     @endif
-                                    @if($req->status === 'retired_pending_verify' && $role->canApproveRequisition())
+                                    @if($req->status === 'retired_pending_verify' && auth()->user()->hasPermission('finance.requisitions.approve'))
                                         <form method="POST" action="{{ route('requisitions.verify', $req) }}" class="inline">
                                             @csrf
-                                            <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm-message="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
+                                            <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
                                         </form>
                                     @endif
                                     <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 min-h-[32px] rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
@@ -180,11 +180,23 @@
                     @if($req->approved_total)<span class="text-[#0F766E]">{{ __('shms.req_col_approved') }}: <strong>{{ number_format((float) $req->approved_total) }}</strong></span>@endif
                 </div>
                 <div class="flex flex-wrap gap-1.5">
+                    @if($req->status === 'submitted' && auth()->user()->hasPermission('finance.requisitions.endorse'))
+                        <form method="POST" action="{{ route('requisitions.endorse', $req) }}">
+                            @csrf
+                            <button type="submit" data-confirm-title="{{ __('shms.req_endorse') }}" data-confirm="{{ __('shms.req_endorse_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_endorse') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[34px] rounded bg-[#0B1F3A] text-white font-semibold cursor-pointer">{{ __('shms.req_endorse') }}</button>
+                        </form>
+                    @endif
                     @if($req->status === 'disbursed' && $disb)
                         <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded bg-amber-500 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
                     @endif
-                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition() && (float)$req->estimated_total <= $managerLimit)
+                    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && auth()->user()->hasPermission('finance.requisitions.approve') && ((float)$req->estimated_total <= $managerLimit || auth()->user()->hasPermission('settings.users')))
                         <button type="button" onclick="openShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
+                    @endif
+                    @if($req->status === 'retired_pending_verify' && auth()->user()->hasPermission('finance.requisitions.approve'))
+                        <form method="POST" action="{{ route('requisitions.verify', $req) }}">
+                            @csrf
+                            <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[34px] rounded bg-emerald-600 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
+                        </form>
                     @endif
                     <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[34px] rounded border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
                 </div>
@@ -237,8 +249,8 @@
                 @if($req->quote_photo_path ?? false)
                     <div>
                         <div class="font-semibold text-slate-500 uppercase text-[10px] mb-1">{{ __('shms.req_proforma_photo') }}</div>
-                        <a href="{{ asset('storage/' . $req->quote_photo_path) }}" target="_blank" rel="noopener" class="block rounded-lg border border-slate-200 overflow-hidden">
-                            <img src="{{ asset('storage/' . $req->quote_photo_path) }}" alt="{{ __('shms.req_proforma_photo') }}" class="max-h-48 w-full object-contain bg-slate-50" loading="lazy">
+                        <a href="{{ route('files.requisition.quote', $req) }}" target="_blank" rel="noopener" class="block rounded-lg border border-slate-200 overflow-hidden">
+                            <img src="{{ route('files.requisition.quote', $req) }}" alt="{{ __('shms.req_proforma_photo') }}" class="max-h-48 w-full object-contain bg-slate-50" loading="lazy">
                         </a>
                     </div>
                 @endif
@@ -266,19 +278,19 @@
                         @endphp
                         @if($photos->isNotEmpty())
                             <div class="flex flex-wrap gap-2 pt-1">
-                                @foreach($photos as $rp)
-                                    <a href="{{ asset('storage/' . $rp) }}" target="_blank" rel="noopener" class="block w-20 h-20 rounded-lg border border-emerald-200 overflow-hidden bg-white">
-                                        <img src="{{ asset('storage/' . $rp) }}" alt="{{ __('shms.req_receipt_photo') }}" class="w-full h-full object-cover" loading="lazy">
+                                @foreach($photos as $rpIdx => $rp)
+                                    <a href="{{ route('files.retirement.receipt', [$ret, $rpIdx]) }}" target="_blank" rel="noopener" class="block w-20 h-20 rounded-lg border border-emerald-200 overflow-hidden bg-white">
+                                        <img src="{{ route('files.retirement.receipt', [$ret, $rpIdx]) }}" alt="{{ __('shms.req_receipt_photo') }}" class="w-full h-full object-cover" loading="lazy">
                                     </a>
                                 @endforeach
                             </div>
                         @endif
                         <div class="flex flex-wrap gap-2 pt-1">
-                            @foreach($receipts as $rp)
-                                <a href="{{ asset('storage/' . $rp) }}" target="_blank" rel="noopener" class="underline font-semibold text-slate-900">{{ __('shms.req_receipt') }}</a>
+                            @foreach($receipts as $rpIdx => $rp)
+                                <a href="{{ route('files.retirement.receipt', [$ret, $rpIdx]) }}" target="_blank" rel="noopener" class="underline font-semibold text-slate-900">{{ __('shms.req_receipt') }}</a>
                             @endforeach
                             @if($ret->after_work_photo_path)
-                                <a href="{{ asset('storage/' . $ret->after_work_photo_path) }}" target="_blank" rel="noopener" class="underline font-semibold text-emerald-700">{{ __('shms.req_after_photo') }}</a>
+                                <a href="{{ route('files.retirement.after', $ret) }}" target="_blank" rel="noopener" class="underline font-semibold text-emerald-700">{{ __('shms.req_after_photo') }}</a>
                             @endif
                         </div>
                     </div>
@@ -294,7 +306,7 @@
     </div>
 
     {{-- Approve / reject drawer --}}
-    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && $role->canApproveRequisition())
+    @if(in_array($req->status, ['submitted', 'endorsed_centre'], true) && auth()->user()->hasPermission('finance.requisitions.approve'))
         <div id="decideReqDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="decideReqDrawer-{{ $req->id }}-title">
             <div onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
             <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -322,8 +334,8 @@
                     </div>
                     <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
                         <button type="button" onclick="closeShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
-                        <button type="submit" name="decision" value="reject" data-confirm-title="{{ __('shms.req_reject') }}" data-confirm-message="{{ __('shms.req_reject_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_reject') }}" data-confirm-variant="danger" class="px-4 py-2 min-h-[40px] rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">{{ __('shms.req_reject') }}</button>
-                        <button type="submit" name="decision" value="approve_disburse" data-confirm-title="{{ __('shms.req_approve_pay') }}" data-confirm-message="{{ __('shms.req_approve_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_approve_pay') }}" data-confirm-variant="primary" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
+                        <button type="submit" name="decision" value="reject" data-confirm-title="{{ __('shms.req_reject') }}" data-confirm="{{ __('shms.req_reject_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_reject') }}" data-confirm-variant="danger" class="px-4 py-2 min-h-[40px] rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">{{ __('shms.req_reject') }}</button>
+                        <button type="submit" name="decision" value="approve_disburse" data-confirm-title="{{ __('shms.req_approve_pay') }}" data-confirm="{{ __('shms.req_approve_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_approve_pay') }}" data-confirm-variant="primary" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
                     </div>
                 </form>
             </div>
@@ -366,7 +378,7 @@
                     </div>
                     <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
                         <button type="button" onclick="closeShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
-                        <button type="submit" data-confirm-title="{{ __('shms.req_retire') }}" data-confirm-message="{{ __('shms.req_retire_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_retire') }}" data-confirm-variant="warning" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">{{ __('shms.req_retire') }}</button>
+                        <button type="submit" data-confirm-title="{{ __('shms.req_retire') }}" data-confirm="{{ __('shms.req_retire_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_retire') }}" data-confirm-variant="warning" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">{{ __('shms.req_retire') }}</button>
                     </div>
                 </form>
             </div>

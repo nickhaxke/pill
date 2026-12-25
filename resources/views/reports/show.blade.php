@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    $canSeePsychNotes = auth()->user()->roleEnum()->canViewConfidentialPsychologyNotes();
     $reportTitle = __('shms.report_title_' . str_replace('-', '_', $code));
     $isCsv = in_array($code, ['RPT-12', 'RPT-16', 'RPT-19', 'RPT-20'], true);
     $reference = 'SHMS-' . $code . '-' . now()->format('Ymd-His') . '-' . auth()->id();
@@ -177,6 +176,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-06')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -230,6 +235,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-08')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -256,6 +267,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-09')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -280,6 +297,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-10')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -299,9 +322,6 @@
                                 <td class="py-2 px-3 font-bold">{{ __('shms.report_risk_progress', ['risk' => $statusLabel($ts->relapse_risk), 'score' => $ts->progress_score]) }}</td>
                                 <td class="py-2 px-3">
                                     {{ $ts->parent_safe_summary }}
-                                    @if($canSeePsychNotes)
-                                        <div class="text-[11px] text-red-800 mt-1"><strong>{{ __('shms.report_confidential_note') }}</strong> {{ $ts->confidential_clinical_notes }}</div>
-                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -309,6 +329,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif(in_array($code, ['RPT-11', 'RPT-12'], true))
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -381,6 +407,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-14')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -407,6 +439,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-15')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -431,6 +469,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-16')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -479,6 +523,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-18')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -503,6 +553,12 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-19')
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
@@ -529,12 +585,18 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($payload->hasPages())
+                <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload->firstItem() }}–{{ $payload->lastItem() }} {{ __('shms.set_of') }} {{ $payload->total() }}</span>
+                    {{ $payload->appends(request()->query())->links() }}
+                </div>
+                @endif
             @elseif($code === 'RPT-20')
                 <div class="space-y-4">
                     <div class="grid sm:grid-cols-3 gap-3">
                         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                             <div class="text-[11px] text-slate-500 font-semibold uppercase">{{ __('shms.report_dcea_admissions') }}</div>
-                            <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['admissions']->count() }}</div>
+                            <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['admissions']->total() }}</div>
                         </div>
                         <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
                             <div class="text-[11px] text-emerald-800 font-semibold uppercase">{{ __('shms.report_dcea_revenue') }}</div>
@@ -568,6 +630,46 @@
                                 @endforeach
                             </tbody>
                         </table>
+                    @if($payload['centres']->hasPages())
+                    <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                        <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload['centres']->firstItem() }}–{{ $payload['centres']->lastItem() }} {{ __('shms.set_of') }} {{ $payload['centres']->total() }}</span>
+                        {{ $payload['centres']->appends(request()->query())->links() }}
+                    </div>
+                    @endif
+                    </div>
+
+                    {{-- Admissions pagination --}}
+                    @if($payload['admissions']->hasPages())
+                    <div>
+                        <h2 class="text-xs font-bold uppercase text-slate-500 mb-2">{{ __('shms.report_dcea_admissions_list') }}</h2>
+                        <table class="report-table w-full text-left border border-slate-200">
+                            <caption class="sr-only">{{ __('shms.report_dcea_admissions_list') }}</caption>
+                            <thead class="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <tr>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_admission_no') }}</th>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_client') }}</th>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_centre') }}</th>
+                                    <th scope="col" class="py-2 px-3">{{ __('shms.col_status') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse($payload['admissions'] as $adm)
+                                    <tr>
+                                        <td class="py-2 px-3 font-mono font-bold">{{ $adm->admission_code }}</td>
+                                        <td class="py-2 px-3">{{ $adm->client?->full_name }}</td>
+                                        <td class="py-2 px-3">{{ $adm->centre?->name }}</td>
+                                        <td class="py-2 px-3 uppercase font-bold">{{ $statusLabel($adm->admission_status) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="py-6 text-center text-slate-400">{{ __('shms.report_empty') }}</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                        <div class="no-print px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                            <span class="text-slate-500">{{ __('shms.set_showing') }} {{ $payload['admissions']->firstItem() }}–{{ $payload['admissions']->lastItem() }} {{ __('shms.set_of') }} {{ $payload['admissions']->total() }}</span>
+                            {{ $payload['admissions']->appends(request()->query())->links() }}
+                        </div>
+                    @endif
                     </div>
 
                     <div class="grid sm:grid-cols-2 gap-4">

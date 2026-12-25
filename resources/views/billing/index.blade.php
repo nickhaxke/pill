@@ -1,10 +1,10 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', __('shms.nav_billing') . ' — SHMS')
 
 @section('content')
 @php
-    $canApprove = auth()->user()->roleEnum()->canApproveBillingAdjustments();
+    $canApprove = auth()->user()->hasPermission('finance.approve');
     $cautionToneMap = ['held' => 'border-amber-200 text-amber-800 bg-amber-50', 'refunded' => 'border-emerald-200 text-emerald-700 bg-emerald-50', 'forfeited' => 'border-rose-200 text-rose-700 bg-rose-50'];
     $cautionKeyMap = ['held' => 'caution_held', 'refunded' => 'caution_refunded', 'forfeited' => 'caution_forfeited'];
     $payerKeyMap = ['family' => 'status_family', 'sponsor' => 'status_sponsor'];
@@ -136,7 +136,7 @@
 
             @if($clients->hasPages())
                 <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <span class="text-slate-500">{{ __('shms.showing_range', ['from' => $clients->first(), 'to' => $clients->last(), 'total' => $clients->total()]) }}</span>
+                    <span class="text-slate-500">{{ __('shms.showing_range', ['from' => $clients->firstItem() ?? 0, 'to' => $clients->lastItem() ?? 0, 'total' => $clients->total()]) }}</span>
                     {{ $clients->links() }}
                 </div>
             @endif
@@ -158,7 +158,7 @@
                     $pocketBalance = $selectedClient->pocketMoneyBalance();
                     $cautionAmount = $adm?->caution_money_amount ?? 0;
                     $cautionStatus = $adm?->caution_money_status ?? 'held';
-                    $cautionLabel = __('shms.caution_deposit') . ' — ' . __($cautionKeyMap[$cautionStatus] ?? 'caution_held');
+                    $cautionLabel = __('shms.caution_deposit') . ' — ' . __('shms.' . ($cautionKeyMap[$cautionStatus] ?? 'caution_held'));
                 @endphp
 
                 {{-- Header card + action hierarchy --}}

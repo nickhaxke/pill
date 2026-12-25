@@ -6,9 +6,9 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $locale = app()->getLocale();
-    $role = auth()->user()->roleEnum();
-    $canClinical = $role->canViewClinicalRecords();
-    $canBill = $role->canManageBilling();
+    $canClinical = $canViewClinicalChart ?? false;
+    $canBill = $canViewBillingTab ?? false;
+    $canManageAdm = $canManageAdmissions ?? false;
     $perPage = $perPage ?? $clients->perPage();
 
     $stageTabs = [
@@ -56,7 +56,7 @@
             </span>
         </div>
 
-        @if($role->canManageAdmissions())
+        @if($canManageAdm)
             <div class="flex items-center gap-2 shrink-0">
                 <a href="{{ route('reception.index', ['tab' => 'intake']) }}"
                    class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">
@@ -349,7 +349,7 @@
         @if($clients->hasPages() || $clients->total() > 0)
             <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-slate-500">
-                    {{ __('shms.showing_range', ['from' => $clients->first() ?? 0, 'to' => $clients->last() ?? 0, 'total' => $clients->total()]) }}
+                    {{ __('shms.showing_range', ['from' => $clients->firstItem() ?? 0, 'to' => $clients->lastItem() ?? 0, 'total' => $clients->total()]) }}
                 </span>
                 {{ $clients->links() }}
             </div>

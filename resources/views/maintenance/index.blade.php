@@ -5,8 +5,8 @@
 @section('content')
 @php
     $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-    $canAddAsset = auth()->user()->roleEnum()->canManageAdmissions();
-    $canResolve = auth()->user()->roleEnum()->canOverrideDailyLock();
+    $canAddAsset = auth()->user()->hasPermission('admissions.manage');
+    $canResolve = auth()->user()->hasPermission('operations.override');
     $urgencyTone = fn ($u) => match ($u) {
         'critical' => 'bg-red-600 text-white',
         'medium' => 'bg-amber-100 text-amber-800 border border-amber-200',
@@ -69,16 +69,16 @@
 
                     <div class="flex flex-wrap items-center gap-2 pt-1">
                         @if($t->before_photo_path)
-                            <button type="button" onclick="openMntPhoto(@js(asset('storage/' . $t->before_photo_path)), @js($t->ticket_no . ' — ' . __('shms.mnt_before_photo')))"
+                            <button type="button" onclick="openMntPhoto(@js(route('files.maintenance.photo', [$t, 'before'])), @js($t->ticket_no . ' — ' . __('shms.mnt_before_photo')))"
                                     class="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1F3A] font-semibold cursor-pointer">
-                                <img src="{{ asset('storage/' . $t->before_photo_path) }}" alt="{{ __('shms.mnt_before_photo') }}" class="w-7 h-7 rounded object-cover" loading="lazy">
+                                <img src="{{ route('files.maintenance.photo', [$t, 'before']) }}" alt="{{ __('shms.mnt_before_photo') }}" class="w-7 h-7 rounded object-cover" loading="lazy">
                                 {{ __('shms.mnt_before_photo') }}
                             </button>
                         @endif
                         @if($t->after_photo_path)
-                            <button type="button" onclick="openMntPhoto(@js(asset('storage/' . $t->after_photo_path)), @js($t->ticket_no . ' — ' . __('shms.mnt_after_photo')))"
+                            <button type="button" onclick="openMntPhoto(@js(route('files.maintenance.photo', [$t, 'after'])), @js($t->ticket_no . ' — ' . __('shms.mnt_after_photo')))"
                                     class="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 min-h-[36px] rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold cursor-pointer">
-                                <img src="{{ asset('storage/' . $t->after_photo_path) }}" alt="{{ __('shms.mnt_after_photo') }}" class="w-7 h-7 rounded object-cover" loading="lazy">
+                                <img src="{{ route('files.maintenance.photo', [$t, 'after']) }}" alt="{{ __('shms.mnt_after_photo') }}" class="w-7 h-7 rounded object-cover" loading="lazy">
                                 {{ __('shms.mnt_after_photo') }}
                             </button>
                         @endif

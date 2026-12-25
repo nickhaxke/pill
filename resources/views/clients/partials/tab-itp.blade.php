@@ -1,7 +1,7 @@
 @php
     $plan = $client->latestTreatmentPlan;
-    $canEditItp = $role->canViewClinicalLabAndDoctorTab() || $role->canApproveTransfersAndDischarges();
-    $myApprovalSlot = \App\Models\TreatmentPlan::slotForRole($role);
+    $canEditItp = $canEditItp ?? false;
+    $myApprovalSlot = $myItpApprovalSlot ?? null;
     $domainGoals = $plan?->domain_goals ?? [];
     $outcomes = $plan?->outcome_measurements ?? [];
     $discharge = $plan?->discharge_plan ?? [];

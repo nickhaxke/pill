@@ -21,6 +21,7 @@ class ShmsAllPagesAuditTest extends TestCase
     public function test_every_route_and_tab_renders_cleanly_in_english_and_kiswahili_with_mobile_drawer(): void
     {
         $director = User::where('email', 'director@shms.local')->firstOrFail();
+        $doctor = User::where('email', 'doctor@shms.local')->firstOrFail();
         $client = Client::where('client_code', 'SH-KIG-2026-014')->firstOrFail();
         $admission = $client->activeAdmission()->firstOrFail();
         $payment = ClientPayment::first();
@@ -36,13 +37,8 @@ class ShmsAllPagesAuditTest extends TestCase
             route('admissions.create'),
             route('clients.index'),
             route('clients.show', ['client' => $client->id, 'tab' => 'timeline']),
-            route('clients.show', ['client' => $client->id, 'tab' => 'assessment']),
-            route('clients.show', ['client' => $client->id, 'tab' => 'itp']),
             route('clients.show', ['client' => $client->id, 'tab' => 'sessions']),
             route('clients.show', ['client' => $client->id, 'tab' => 'behavior']),
-            route('clients.show', ['client' => $client->id, 'tab' => 'vitals']),
-            route('clients.show', ['client' => $client->id, 'tab' => 'doctor']),
-            route('clients.show', ['client' => $client->id, 'tab' => 'psychology']),
             route('clients.show', ['client' => $client->id, 'tab' => 'billing']),
             route('clients.show', ['client' => $client->id, 'tab' => 'belongings']),
             route('operations.roll-call'),
@@ -50,9 +46,6 @@ class ShmsAllPagesAuditTest extends TestCase
             route('operations.incidents'),
             route('operations.visitors'),
             route('operations.handover'),
-            route('clinical.doctor'),
-            route('clinical.nurse'),
-            route('clinical.psychologist'),
             route('billing.index', ['client_id' => $client->id]),
             route('billing.tariffs'),
             route('kitchen.meals'),
@@ -78,7 +71,59 @@ class ShmsAllPagesAuditTest extends TestCase
         }
 
         foreach (range(2, 20) as $rptNum) {
+            if (in_array($rptNum, [8, 9, 10], true)) {
+                continue;
+            }
             $urls[] = route('reports.show', 'RPT-'.str_pad((string) $rptNum, 2, '0', STR_PAD_LEFT));
+        }
+
+        // Top Director Option A: non-clinical executive receives 403 on clinical workspaces, clinical client tabs & clinical reports
+        $clinicalUrls = [
+            route('clients.show', ['client' => $client->id, 'tab' => 'assessment']),
+            route('clients.show', ['client' => $client->id, 'tab' => 'vitals']),
+            route('clients.show', ['client' => $client->id, 'tab' => 'doctor']),
+            route('clients.show', ['client' => $client->id, 'tab' => 'psychology']),
+            route('clinical.doctor'),
+            route('clinical.nurse'),
+            route('clinical.psychologist'),
+            route('reports.show', 'RPT-08'),
+            route('reports.show', 'RPT-09'),
+            route('reports.show', 'RPT-10'),
+        ];
+        foreach ($clinicalUrls as $cUrl) {
+            $this->actingAs($director)->get($cUrl)->assertForbidden();
+        }
+
+        // Each clinical specialist renders their own authorized workspace & clinical reports cleanly in EN & SW
+        $nurse = User::where('email', 'nurse.mwanza@shms.local')->firstOrFail();
+        $psych = User::where('email', 'psych@shms.local')->firstOrFail();
+        $clinicalSpecialistPages = [
+            [$doctor, [
+                route('clients.show', ['client' => $client->id, 'tab' => 'assessment']),
+                route('clients.show', ['client' => $client->id, 'tab' => 'itp']),
+                route('clients.show', ['client' => $client->id, 'tab' => 'vitals']),
+                route('clients.show', ['client' => $client->id, 'tab' => 'doctor']),
+                route('clients.show', ['client' => $client->id, 'tab' => 'psychology']),
+                route('clinical.doctor'),
+                route('reports.show', 'RPT-08'),
+                route('reports.show', 'RPT-09'),
+                route('reports.show', 'RPT-10'),
+            ]],
+            [$nurse, [route('clinical.nurse')]],
+            [$psych, [route('clinical.psychologist')]],
+        ];
+        foreach (['en', 'sw'] as $locale) {
+            foreach ($clinicalSpecialistPages as [$clinUser, $clinUrls]) {
+                $this->actingAs($clinUser)->post(route('context.locale'), ['locale' => $locale])->assertRedirect();
+                foreach ($clinUrls as $cUrl) {
+                    $res = $this->actingAs($clinUser)->get($cUrl)->assertOk();
+                    $this->assertDoesNotMatchRegularExpression(
+                        '/\bshms\.(?!local\b)[a-z0-9_]+/',
+                        $res->getContent(),
+                        "Missing translation key detected on {$cUrl} ({$locale})"
+                    );
+                }
+            }
         }
 
         foreach (['en', 'sw'] as $locale) {
@@ -129,7 +174,7 @@ class ShmsAllPagesAuditTest extends TestCase
             'doctor@shms.local' => ['allow' => ['clinical.doctor', 'clients.index'], 'deny' => ['billing.index', 'admin.users']],
             'psych@shms.local' => ['allow' => ['clinical.psychologist', 'clients.index'], 'deny' => ['billing.index', 'settings.index']],
             'counsellor@shms.local' => ['allow' => ['clinical.psychologist', 'operations.sessions', 'clients.index'], 'deny' => ['billing.index', 'settings.index', 'admin.users']],
-            'program@shms.local' => ['allow' => ['clinical.psychologist', 'operations.sessions', 'clients.index', 'reports.hub'], 'deny' => ['billing.index', 'admin.users']],
+            'program@shms.local' => ['allow' => ['operations.sessions', 'clients.index', 'reports.hub'], 'deny' => ['clinical.doctor', 'clinical.nurse', 'clinical.psychologist', 'billing.index', 'admin.users']],
             'accountant@shms.local' => ['allow' => ['billing.index', 'billing.tariffs', 'requisitions.index', 'reports.hub', 'clients.index'], 'deny' => ['clinical.doctor', 'clinical.nurse', 'clinical.psychologist', 'operations.roll-call', 'kitchen.meals', 'inventory.index', 'admin.users']],
             'sup.kigmen@shms.local' => ['allow' => ['reception.index', 'operations.roll-call', 'operations.handover'], 'deny' => ['admin.users', 'settings.index']],
             'manager@shms.local' => ['allow' => ['billing.index', 'billing.tariffs', 'reports.hub', 'requisitions.index'], 'deny' => []],

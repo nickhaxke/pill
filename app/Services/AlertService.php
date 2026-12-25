@@ -50,7 +50,8 @@ class AlertService
     }
 
     /**
-     * Notify Doctors assigned to a centre (plus Top Director) when Reception pushes an intake patient.
+     * Notify Doctors assigned to a centre (users with clinical.doctor permission) when Reception pushes an intake patient.
+     * Non-clinical executive accounts (e.g., Top Director without clinical.doctor) are excluded under Option A.
      */
     public static function notifyCentreDoctors(
         int $centreId,
@@ -60,21 +61,70 @@ class AlertService
     ): void {
         $doctors = User::query()
             ->where('is_active', true)
-            ->where('role_key', UserRole::Doctor->value)
-            ->whereHas('centres', fn ($q) => $q->where('centres.id', $centreId))
+            ->where(function ($q) {
+                $q->where('role_key', UserRole::Doctor->value)
+                    ->orWhereHas('roles', fn ($rq) => $rq
+                        ->where('roles.is_active', true)
+                        ->whereHas('permissions', fn ($pq) => $pq->where('slug', 'clinical.doctor')));
+            })
+            ->where(function ($q) use ($centreId) {
+                $q->whereHas('centres', fn ($cq) => $cq->where('centres.id', $centreId))
+                    ->orWhere('scope_mode', 'global');
+            })
             ->pluck('id');
 
-        $directors = User::query()
-            ->where('is_active', true)
-            ->where('role_key', UserRole::TopDirector->value)
-            ->pluck('id');
-
-        foreach ($doctors->merge($directors)->unique() as $recipientId) {
+        foreach ($doctors->unique() as $recipientId) {
             SystemNotification::create([
                 'user_id' => $recipientId,
                 'centre_id' => $centreId,
                 'severity' => 'warning',
                 'category' => 'doctor_push',
+                'title' => $title,
+                'message' => $message,
+                'action_url' => $actionUrl,
+            ]);
+        }
+    }
+
+    /**
+     * Notify assigned Clinical Team (Doctor, Nurse, Psychologist/Counsellor) for a centre.
+     * Excludes non-clinical executives (Option A).
+     *
+     * @param  array<int, string>  $permissionSlugs
+     */
+    public static function notifyCentreByPermissions(
+        int $centreId,
+        array $permissionSlugs,
+        string $severity,
+        string $category,
+        string $title,
+        string $message,
+        ?string $actionUrl = null,
+        ?int $excludeUserId = null,
+    ): void {
+        $isClinicalAlert = ! empty(array_intersect($permissionSlugs, AuthorizationService::CLINICAL_CHART_PERMISSIONS));
+
+        $recipients = User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($rq) => $rq
+                ->where('roles.is_active', true)
+                ->whereHas('permissions', fn ($pq) => $pq->whereIn('slug', $permissionSlugs)))
+            ->where(function ($q) use ($centreId, $isClinicalAlert) {
+                $q->whereHas('centres', fn ($cq) => $cq->where('centres.id', $centreId))
+                    ->orWhereHas('roles', fn ($rq) => $rq->where('roles.is_active', true)->where('user_role.centre_id', $centreId));
+                if (! $isClinicalAlert) {
+                    $q->orWhere('scope_mode', 'global');
+                }
+            })
+            ->when($excludeUserId !== null, fn ($q) => $q->where('id', '!=', $excludeUserId))
+            ->pluck('id');
+
+        foreach ($recipients->unique() as $recipientId) {
+            SystemNotification::create([
+                'user_id' => $recipientId,
+                'centre_id' => $centreId,
+                'severity' => $severity,
+                'category' => $category,
                 'title' => $title,
                 'message' => $message,
                 'action_url' => $actionUrl,

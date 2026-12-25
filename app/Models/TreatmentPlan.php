@@ -106,8 +106,34 @@ class TreatmentPlan extends Model
             UserRole::Psychologist => 'clinical_psychologist',
             UserRole::Doctor => 'medical_officer',
             UserRole::HeadSupervisor => 'house_manager',
-            UserRole::ProgramManager, UserRole::TopDirector, UserRole::Manager => 'program_manager',
+            UserRole::ProgramManager, UserRole::Manager => 'program_manager',
             default => null,
         };
+    }
+
+    public static function slotForUser(User $user, \App\Services\AuthorizationService $authz): ?string
+    {
+        if (! $authz->canSignProgramItp($user)) {
+            return null;
+        }
+        if ($authz->hasPermission($user, 'clinical.doctor')) {
+            return 'medical_officer';
+        }
+        if ($authz->hasPermission($user, 'clinical.psychology') && $authz->hasPermission($user, 'clinical.confidential')) {
+            return 'clinical_psychologist';
+        }
+        if ($authz->hasPermission($user, 'clinical.counselling')) {
+            return 'counsellor';
+        }
+
+        $activeRoleSlugs = $user->roles()->where('roles.is_active', true)->pluck('roles.slug')->all();
+        if (in_array('program_manager', $activeRoleSlugs, true) || in_array('manager', $activeRoleSlugs, true)) {
+            return 'program_manager';
+        }
+        if (in_array('head_supervisor', $activeRoleSlugs, true) || in_array('centre_manager', $activeRoleSlugs, true)) {
+            return 'house_manager';
+        }
+
+        return null;
     }
 }

@@ -1,7 +1,7 @@
 @php
     $assessment = $client->latestAssessment;
-    $canAssess = $role->canViewClinicalLabAndDoctorTab();
-    $canClear = $role->canAccessDoctorWorkspace();
+    $canAssess = $canViewClinicalChart ?? false;
+    $canClear = $canAccessDoctorWorkspace ?? false;
     $mseFields = [
         'appearance' => __('shms.mse_appearance'),
         'behaviour' => __('shms.mse_behaviour'),

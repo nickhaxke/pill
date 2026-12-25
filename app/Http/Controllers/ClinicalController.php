@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\AdmissionIntake;
 use App\Models\Client;
 use App\Models\ClinicalLabRecord;
 use App\Models\InventoryBatch;
@@ -17,9 +18,11 @@ use App\Models\SystemLookup;
 use App\Models\TherapySession;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
 use App\Services\InventoryService;
+use App\Services\ResidentialIntakeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,13 +30,24 @@ use Illuminate\View\View;
 
 class ClinicalController extends Controller
 {
-    public function doctor(Request $request, CentreScopeService $scope): View
+    public function doctor(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
 
-        $accessibleCentres = $scope->accessibleCentres($user);
-        $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
+        $clinicalCentreIds = $authz->accessibleClinicalCentreIds($user);
+        abort_if(empty($clinicalCentreIds), 403, 'No clinical centre assigned to your account.');
+        $accessibleCentres = $scope->accessibleCentres($user)->whereIn('id', $clinicalCentreIds)->values();
+        $requestedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($requestedCentreId !== null) {
+            $authz->assertClinicalCentreScope($user, $requestedCentreId);
+            $centreId = $requestedCentreId;
+        } else {
+            $sessionCentre = session('active_centre_id');
+            $centreId = (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true))
+                ? (int) $sessionCentre
+                : $clinicalCentreIds[0];
+        }
 
         $pushedOpdVisits = OpdConsultation::query()
             ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
@@ -42,6 +56,19 @@ class ClinicalController extends Controller
             ->whereNotIn('consultation_status', ['waiting_payment', 'converted_to_admission'])
             ->orderByRaw('CASE WHEN doctor_reviewed_at IS NULL THEN 0 ELSE 1 END')
             ->orderByDesc('pushed_to_doctor_at')
+            ->get();
+
+        $pendingResidentialIntakes = AdmissionIntake::query()
+            ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
+            ->where('centre_id', $centreId)
+            ->whereIn('intake_stage', [
+                AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                AdmissionIntake::STAGE_CLINICAL_COMPLETED,
+                AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+            ])
+            ->orderByDesc('emergency_flag')
+            ->orderByDesc('arrival_at')
             ->get();
 
         $activeAdmissions = Admission::query()
@@ -57,16 +84,14 @@ class ClinicalController extends Controller
 
         if ($request->filled('opd_id')) {
             $selectedOpdVisit = OpdConsultation::with('client')->findOrFail((int) $request->input('opd_id'));
-            $scope->assertCanAccessCentre($user, (int) $selectedOpdVisit->centre_id);
+            $authz->assertClinicalCentreScope($user, (int) $selectedOpdVisit->centre_id);
             $selectedClient = Client::with($clientRelations)
                 ->findOrFail($selectedOpdVisit->client_id);
         } elseif ($request->filled('client_id')) {
             $selectedClient = Client::with($clientRelations)
                 ->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
-            if ($cCentre) {
-                $scope->assertCanAccessCentre($user, $cCentre);
-            }
+            $authz->assertClinicalCentreScope($user, $cCentre);
         } elseif ($pushedOpdVisits->whereNull('doctor_reviewed_at')->isNotEmpty()) {
             $selectedOpdVisit = $pushedOpdVisits->whereNull('doctor_reviewed_at')->first();
             $selectedClient = Client::with($clientRelations)
@@ -102,6 +127,7 @@ class ClinicalController extends Controller
             'accessibleCentres',
             'centreId',
             'pushedOpdVisits',
+            'pendingResidentialIntakes',
             'activeAdmissions',
             'selectedOpdVisit',
             'selectedClient',
@@ -113,11 +139,11 @@ class ClinicalController extends Controller
         ));
     }
 
-    public function reviewOpd(Request $request, OpdConsultation $consultation, CentreScopeService $scope): RedirectResponse
+    public function reviewOpd(Request $request, OpdConsultation $consultation, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
-        $scope->assertCanAccessCentre($user, (int) $consultation->centre_id);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
+        $authz->assertClinicalCentreScope($user, (int) $consultation->centre_id);
 
         $data = $request->validate([
             'chief_complaint' => ['required', 'string'],
@@ -165,10 +191,10 @@ class ClinicalController extends Controller
         return back()->with('success', "Doctor assessment completed for {$consultation->visit_no}.");
     }
 
-    public function storeConsultation(Request $request, CentreScopeService $scope): RedirectResponse
+    public function storeConsultation(Request $request, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
 
         $data = $request->validate([
             'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
@@ -185,7 +211,7 @@ class ClinicalController extends Controller
         $opd = ! empty($data['opd_consultation_id']) ? OpdConsultation::findOrFail((int) $data['opd_consultation_id']) : null;
         $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
         $clientId = (int) ($admission?->client_id ?? $opd->client_id);
-        $scope->assertCanAccessCentre($user, $centreId);
+        $authz->assertClinicalCentreScope($user, $centreId);
 
         $consult = MedicalConsultation::create([
             'centre_id' => $centreId,
@@ -210,10 +236,10 @@ class ClinicalController extends Controller
         return back()->with('success', 'Doctor consultation recorded cleanly.');
     }
 
-    public function storeLabRecord(Request $request, CentreScopeService $scope, BillingService $billing): RedirectResponse
+    public function storeLabRecord(Request $request, CentreScopeService $scope, BillingService $billing, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
 
         $data = $request->validate([
             'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
@@ -230,10 +256,10 @@ class ClinicalController extends Controller
         $opd = ! empty($data['opd_consultation_id']) ? OpdConsultation::with('client')->findOrFail((int) $data['opd_consultation_id']) : null;
         $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
         $client = $admission?->client ?? $opd->client;
-        $scope->assertCanAccessCentre($user, $centreId);
+        $authz->assertClinicalCentreScope($user, $centreId);
 
         $path = $request->hasFile('attachment')
-            ? $request->file('attachment')->store('labs', 'public')
+            ? $request->file('attachment')->store('labs', 'local')
             : null;
 
         $lab = ClinicalLabRecord::create([
@@ -250,13 +276,13 @@ class ClinicalController extends Controller
         ]);
 
         if (! empty($data['post_charge_tariff_id'])) {
-            $tariff = ServiceTariff::findOrFail((int) $data['post_charge_tariff_id']);
+            $tariff = ServiceTariff::with('centreOverrides')->findOrFail((int) $data['post_charge_tariff_id']);
             $billing->postBillItem(
                 $client,
                 $centreId,
                 "{$tariff->name} (Ordered by {$user->name})",
                 1,
-                (float) $tariff->default_price,
+                $tariff->priceForCentre($centreId),
                 'lab_order',
                 $lab->id,
                 $tariff
@@ -271,10 +297,10 @@ class ClinicalController extends Controller
         return back()->with('success', 'Lab screening record saved.');
     }
 
-    public function storePrescription(Request $request, CentreScopeService $scope, BillingService $billing): RedirectResponse
+    public function storePrescription(Request $request, CentreScopeService $scope, BillingService $billing, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
 
         $data = $request->validate([
             'admission_id' => ['required', 'integer', 'exists:admissions,id'],
@@ -299,7 +325,15 @@ class ClinicalController extends Controller
         }
 
         $admission = Admission::with('client')->findOrFail((int) $data['admission_id']);
-        $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+        $authz->assertClinicalCentreScope($user, (int) $admission->centre_id);
+
+        if (! empty($data['inventory_item_id'])) {
+            $invItem = InventoryItem::findOrFail((int) $data['inventory_item_id']);
+            abort_unless($invItem->store_category === 'pharmacy_medical', 422, 'Prescription item must belong to Pharmacy/Medical store.');
+            if ($invItem->centre_id !== null) {
+                abort_unless((int) $invItem->centre_id === (int) $admission->centre_id, 403, 'Pharmacy item does not belong to this centre.');
+            }
+        }
 
         $safetyWarnings = $this->prescriptionSafetyWarnings($admission->client, (string) $data['drug_name'], $admission->id);
         if ($safetyWarnings !== [] && ! $request->boolean('interaction_acknowledge')) {
@@ -329,13 +363,13 @@ class ClinicalController extends Controller
         ]);
 
         if (! empty($data['post_charge_tariff_id'])) {
-            $tariff = ServiceTariff::findOrFail((int) $data['post_charge_tariff_id']);
+            $tariff = ServiceTariff::with('centreOverrides')->findOrFail((int) $data['post_charge_tariff_id']);
             $billing->postBillItem(
                 $admission->client,
                 (int) $admission->centre_id,
                 "{$rx->drug_name} ({$rx->dosage}) — Rx by {$user->name}",
                 1,
-                (float) $tariff->default_price,
+                $tariff->priceForCentre((int) $admission->centre_id),
                 'prescription',
                 $rx->id,
                 $tariff
@@ -350,11 +384,11 @@ class ClinicalController extends Controller
         return back()->with('success', "Prescription '{$rx->drug_name}' activated and sent to Nurse MAR Queue.");
     }
 
-    public function discontinuePrescription(Request $request, Prescription $prescription, CentreScopeService $scope): RedirectResponse
+    public function discontinuePrescription(Request $request, Prescription $prescription, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessDoctorWorkspace(), 403);
-        $scope->assertCanAccessCentre($user, (int) $prescription->centre_id);
+        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
+        $authz->assertClinicalCentreScope($user, (int) $prescription->centre_id);
 
         $prescription->update(['status' => 'discontinued']);
         AuditLogger::record('clinical.prescription_discontinued', $prescription, (int) $prescription->centre_id);
@@ -362,13 +396,24 @@ class ClinicalController extends Controller
         return back()->with('success', 'Prescription discontinued.');
     }
 
-    public function nurse(Request $request, CentreScopeService $scope): View
+    public function nurse(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessNurseWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.nurse'), 403);
 
-        $accessibleCentres = $scope->accessibleCentres($user);
-        $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
+        $clinicalCentreIds = $authz->accessibleClinicalCentreIds($user);
+        abort_if(empty($clinicalCentreIds), 403, 'No clinical centre assigned to your account.');
+        $accessibleCentres = $scope->accessibleCentres($user)->whereIn('id', $clinicalCentreIds)->values();
+        $requestedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($requestedCentreId !== null) {
+            $authz->assertClinicalCentreScope($user, $requestedCentreId);
+            $centreId = $requestedCentreId;
+        } else {
+            $sessionCentre = session('active_centre_id');
+            $centreId = (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true))
+                ? (int) $sessionCentre
+                : $clinicalCentreIds[0];
+        }
         $date = $request->input('date', today()->toDateString());
         $slot = in_array($request->input('slot'), ['morning', 'noon', 'evening', 'night'], true)
             ? $request->input('slot')
@@ -407,6 +452,18 @@ class ClinicalController extends Controller
             ->limit(25)
             ->get();
 
+        $pendingResidentialIntakes = AdmissionIntake::query()
+            ->with(['client', 'centre'])
+            ->where('centre_id', $centreId)
+            ->whereIn('intake_stage', [
+                AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+            ])
+            ->orderByDesc('emergency_flag')
+            ->orderByDesc('arrival_at')
+            ->get();
+
         $recentVitals = NursingVital::query()
             ->with(['client', 'nurse'])
             ->where('centre_id', $centreId)
@@ -442,16 +499,17 @@ class ClinicalController extends Controller
             'administered',
             'activeAdmissions',
             'triageOpdVisits',
+            'pendingResidentialIntakes',
             'recentVitals',
             'lowStockPharmacy',
             'expiringPharmacy',
         ));
     }
 
-    public function storeMar(Request $request, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
+    public function storeMar(Request $request, CentreScopeService $scope, InventoryService $invSvc, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessNurseWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.nurse'), 403);
 
         $data = $request->validate([
             'prescription_id' => ['required', 'integer', 'exists:prescriptions,id'],
@@ -462,7 +520,7 @@ class ClinicalController extends Controller
         ]);
 
         $rx = Prescription::with(['client', 'inventoryItem'])->findOrFail((int) $data['prescription_id']);
-        $scope->assertCanAccessCentre($user, (int) $rx->centre_id);
+        $authz->assertClinicalCentreScope($user, (int) $rx->centre_id);
 
         $mar = DB::transaction(function () use ($rx, $data, $user, $invSvc) {
             $existing = MedicationAdministration::query()
@@ -523,10 +581,10 @@ class ClinicalController extends Controller
         return back()->with('success', "MAR updated: {$rx->drug_name} marked as {$data['status']}.");
     }
 
-    public function storeVitals(Request $request, CentreScopeService $scope): RedirectResponse
+    public function storeVitals(Request $request, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessNurseWorkspace(), 403);
+        abort_unless($authz->hasPermission($user, 'clinical.nurse'), 403);
 
         $data = $request->validate([
             'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
@@ -545,7 +603,7 @@ class ClinicalController extends Controller
 
         $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
         $clientId = (int) ($admission?->client_id ?? $opd->client_id);
-        $scope->assertCanAccessCentre($user, $centreId);
+        $authz->assertClinicalCentreScope($user, $centreId);
 
         $vital = NursingVital::create([
             'centre_id' => $centreId,
@@ -568,13 +626,24 @@ class ClinicalController extends Controller
         return back()->with('success', 'Client vitals recorded cleanly.');
     }
 
-    public function psychologist(Request $request, CentreScopeService $scope): View
+    public function psychologist(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessPsychologistWorkspace(), 403);
+        abort_unless($authz->canAccessPsychologyOrCounselling($user), 403);
 
-        $accessibleCentres = $scope->accessibleCentres($user);
-        $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
+        $clinicalCentreIds = $authz->accessibleClinicalCentreIds($user);
+        abort_if(empty($clinicalCentreIds), 403, 'No clinical centre assigned to your account.');
+        $accessibleCentres = $scope->accessibleCentres($user)->whereIn('id', $clinicalCentreIds)->values();
+        $requestedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($requestedCentreId !== null) {
+            $authz->assertClinicalCentreScope($user, $requestedCentreId);
+            $centreId = $requestedCentreId;
+        } else {
+            $sessionCentre = session('active_centre_id');
+            $centreId = (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true))
+                ? (int) $sessionCentre
+                : $clinicalCentreIds[0];
+        }
 
         $activeAdmissions = Admission::query()
             ->with(['client.latestAssessment', 'bed'])
@@ -588,11 +657,23 @@ class ClinicalController extends Controller
         if ($request->filled('client_id')) {
             $selectedClient = Client::with($clientRelations)->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
-            if ($cCentre) {
-                $scope->assertCanAccessCentre($user, $cCentre);
-            }
+            $authz->assertClinicalCentreScope($user, $cCentre);
         } elseif ($activeAdmissions->isNotEmpty()) {
             $selectedClient = Client::with($clientRelations)->find($activeAdmissions->first()->client_id);
+        }
+
+        $canConfidential = $authz->canViewConfidentialPsychNotes($user);
+        $isCounsellor = ! $canConfidential && ! $authz->hasPermission($user, 'clinical.psychology');
+
+        if ($selectedClient && ! $canConfidential) {
+            $selectedClient->therapySessions->each(function ($session) {
+                $session->confidential_clinical_notes = null;
+            });
+        } elseif ($selectedClient && $canConfidential && $selectedClient->therapySessions->isNotEmpty()) {
+            AuditLogger::record('clinical.confidential_notes_viewed', $selectedClient, $centreId, null, [
+                'client_id' => $selectedClient->id,
+                'source' => 'psychology_workspace',
+            ]);
         }
 
         $selectedAdmission = $selectedClient
@@ -605,13 +686,17 @@ class ClinicalController extends Controller
             'activeAdmissions',
             'selectedClient',
             'selectedAdmission',
+            'canConfidential',
+            'isCounsellor',
         ));
     }
 
-    public function storeTherapy(Request $request, CentreScopeService $scope): RedirectResponse
+    public function storeTherapy(Request $request, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canAccessPsychologistWorkspace(), 403);
+        abort_unless($authz->canAccessPsychologyOrCounselling($user), 403);
+
+        $canConfidential = $authz->canViewConfidentialPsychNotes($user);
 
         $data = $request->validate([
             'admission_id' => ['required', 'integer', 'exists:admissions,id'],
@@ -621,13 +706,17 @@ class ClinicalController extends Controller
             'relapse_risk' => ['required', 'in:low,medium,high'],
             'progress_score' => ['required', 'integer', 'min:1', 'max:5'],
             'triggers_noted' => ['nullable', 'string', 'max:255'],
-            'confidential_clinical_notes' => ['required', 'string'],
+            'confidential_clinical_notes' => $canConfidential ? ['required', 'string'] : ['nullable', 'string'],
             'parent_safe_summary' => ['required', 'string'],
             'next_goal' => ['nullable', 'string', 'max:255'],
         ]);
 
         $admission = Admission::with('client')->findOrFail((int) $data['admission_id']);
-        $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+        $authz->assertClinicalCentreScope($user, (int) $admission->centre_id);
+
+        // Phase 2A Confidentiality Boundary: Only users with explicit clinical.confidential may author
+        // confidential psychotherapy notes. Counsellors save non-confidential sessions cleanly.
+        $confidentialNotes = $canConfidential ? (string) ($data['confidential_clinical_notes'] ?? '') : '';
 
         $session = TherapySession::create([
             'centre_id' => $admission->centre_id,
@@ -640,19 +729,20 @@ class ClinicalController extends Controller
             'relapse_risk' => $data['relapse_risk'],
             'progress_score' => (int) $data['progress_score'],
             'triggers_noted' => $data['triggers_noted'] ?? null,
-            'confidential_clinical_notes' => $data['confidential_clinical_notes'],
+            'confidential_clinical_notes' => $confidentialNotes,
             'parent_safe_summary' => $data['parent_safe_summary'],
             'next_goal' => $data['next_goal'] ?? null,
         ]);
 
         if ($session->relapse_risk === 'high') {
-            AlertService::notifyLeadershipAndCentreHead(
+            AlertService::notifyCentreByPermissions(
                 (int) $admission->centre_id,
+                ['clinical.doctor', 'clinical.psychology', 'clinical.counselling'],
                 'warning',
                 'high_relapse_risk',
-                "High Relapse Risk Flag: {$admission->client->displayName()}",
-                "Psychologist flagged High Relapse Risk on {$session->session_date->format('Y-m-d')}. Follow up recommended.",
-                route('clients.show', $admission->client_id)
+                "High Relapse Risk Flag: {$admission->client->client_code}",
+                "Clinician flagged High Relapse Risk on {$session->session_date->format('Y-m-d')}. Clinical follow-up recommended.",
+                route('clients.show', ['client' => $admission->client_id, 'tab' => 'psychology'])
             );
         }
 
@@ -713,5 +803,38 @@ class ClinicalController extends Controller
         }
 
         return array_values(array_unique($warnings));
+    }
+
+    /**
+     * Stage 4A: Clinical Team (Nurse / Psychologist / Counsellor / Doctor) intake assessment & emergency acknowledgement.
+     */
+    public function assessIntake(Request $request, AdmissionIntake $intake, ResidentialIntakeService $svc): RedirectResponse
+    {
+        $data = $request->validate([
+            'withdrawal_risk_level' => ['nullable', 'in:low,moderate,high,severe'],
+            'suicide_risk_level' => ['nullable', 'in:none,monitor,high_urgent,incomplete'],
+            'clinical_recommendation' => ['required', 'string', 'max:64'],
+            'clinical_impression' => ['nullable', 'string', 'max:1000'],
+            'emergency_action_status' => ['nullable', 'in:stabilized,external_referral,escalated'],
+        ]);
+
+        $svc->recordClinicalAssessment($request->user(), $intake, $data);
+
+        return back()->with('success', "Clinical assessment recorded for {$intake->intake_ref}.");
+    }
+
+    /**
+     * Stage 4B: SOLE DOCTOR AUTHORITY for Section R Medical Clearance.
+     */
+    public function doctorClearIntake(Request $request, AdmissionIntake $intake, ResidentialIntakeService $svc): RedirectResponse
+    {
+        $data = $request->validate([
+            'clearance_status' => ['required', 'in:cleared,detox_supervision,special_observation,hospital_referral,further_assessment'],
+            'clearance_summary' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $svc->recordDoctorClearance($request->user(), $intake, $data['clearance_status'], $data['clearance_summary']);
+
+        return back()->with('success', "Doctor Section R medical clearance recorded for {$intake->intake_ref}.");
     }
 }

@@ -27,7 +27,7 @@
         </div>
     </div>
 
-    {{-- Consistent Executive Snapshot KPIs --}}
+    {{-- Consistent Executive Snapshot KPIs (Permission-Scoped) --}}
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="flex items-center gap-1.5 text-[11px] uppercase text-slate-500 font-semibold">
@@ -43,6 +43,7 @@
                 ({{ __('shms.male') }}: {{ $dceaStats['male_count'] }} · {{ __('shms.female') }}: {{ $dceaStats['female_count'] }})
             </div>
         </div>
+        @if($canManageBilling ?? false)
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="flex items-center gap-1.5 text-[11px] uppercase text-slate-500 font-semibold">
                 <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
@@ -51,6 +52,8 @@
             <div class="text-xl font-extrabold font-mono text-emerald-700 mt-1"><span class="text-xs">TZS</span> {{ number_format($totalCollected) }}</div>
             <div class="text-xs font-mono text-red-600 mt-0.5">{{ __('shms.doc_balance_due') }}: TZS {{ number_format($arrearsBalance) }}</div>
         </div>
+        @endif
+        @if($canAccessInventory ?? false)
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="flex items-center gap-1.5 text-[11px] uppercase text-slate-500 font-semibold">
                 <span class="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true"></span>
@@ -59,6 +62,8 @@
             <div class="text-xl font-extrabold font-mono text-slate-900 mt-1"><span class="text-xs">TZS</span> {{ number_format($totalStockValue) }}</div>
             <div class="text-xs text-amber-700 font-semibold mt-0.5">{{ __('shms.low_stock_count', ['count' => $lowStockCount]) }}</div>
         </div>
+        @endif
+        @if($canManageBilling ?? false)
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="flex items-center gap-1.5 text-[11px] uppercase text-slate-500 font-semibold">
                 <span class="w-2 h-2 rounded-full bg-sky-500" aria-hidden="true"></span>
@@ -67,10 +72,11 @@
             <div class="text-xl font-extrabold font-mono text-slate-900 mt-1"><span class="text-xs">TZS</span> {{ number_format($totalDisbursed) }}</div>
             <div class="text-xs font-mono text-teal-700 mt-0.5">{{ __('shms.col_actual_spent') }}: TZS {{ number_format($totalRetiredSpent) }}</div>
         </div>
+        @endif
     </div>
 
     {{-- Compact RPT-01 Parent Report Launcher --}}
-    @if(auth()->user()->roleEnum()->canDispatchParentReports() && $clients->isNotEmpty())
+    @if(($canDispatchParentReports ?? false) && $clients->isNotEmpty())
         <form onsubmit="event.preventDefault(); window.location.href = '{{ url('/reports/parent') }}/' + this.client_id.value;"
               class="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">

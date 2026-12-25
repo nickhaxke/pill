@@ -93,7 +93,7 @@ enum UserRole: string
 
     public function canViewClinicalRecords(): bool
     {
-        return ! in_array($this, [self::Cook, self::Accountant], true);
+        return $this->isClinical();
     }
 
     public function canManageAdmissions(): bool
@@ -153,12 +153,12 @@ enum UserRole: string
 
     public function canAccessDoctorWorkspace(): bool
     {
-        return in_array($this, [self::Doctor, self::TopDirector], true);
+        return $this === self::Doctor;
     }
 
     public function canAccessNurseWorkspace(): bool
     {
-        return in_array($this, [self::Nurse, self::Doctor, self::TopDirector], true);
+        return $this === self::Nurse;
     }
 
     public function canAccessPsychologistWorkspace(): bool
@@ -166,27 +166,17 @@ enum UserRole: string
         return in_array($this, [
             self::Psychologist,
             self::Counsellor,
-            self::ProgramManager,
-            self::Doctor,
-            self::TopDirector,
         ], true);
     }
 
     public function canViewConfidentialPsychologyNotes(): bool
     {
-        return in_array($this, [self::Psychologist, self::Doctor, self::TopDirector], true);
+        return $this === self::Psychologist;
     }
 
     public function canViewClinicalLabAndDoctorTab(): bool
     {
-        return in_array($this, [
-            self::Doctor,
-            self::Nurse,
-            self::Psychologist,
-            self::Counsellor,
-            self::ProgramManager,
-            self::TopDirector,
-        ], true);
+        return $this->isClinical();
     }
 
     public function canManageBilling(): bool

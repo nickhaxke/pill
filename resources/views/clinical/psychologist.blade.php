@@ -5,9 +5,8 @@
 @section('content')
 @php
     $sw = app()->getLocale() === 'sw';
-    $role = auth()->user()->roleEnum();
-    $isCounsellor = $role === \App\Enums\UserRole::Counsellor || $role === \App\Enums\UserRole::ProgramManager;
-    $canConfidential = $role->canViewConfidentialPsychologyNotes();
+    $canConfidential = $canConfidential ?? false;
+    $isCounsellor = $isCounsellor ?? (! $canConfidential);
     $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
     $lockIcon = '<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>';
     $riskLabels = ['low' => __('shms.risk_low'), 'medium' => __('shms.risk_medium'), 'high' => __('shms.risk_high')];
@@ -211,7 +210,7 @@
                                     <strong>{{ __('shms.parent_safe_summary') }}:</strong> {{ $ts->parent_safe_summary }}
                                 </div>
 
-                                @if($canConfidential)
+                                @if($canConfidential && trim((string) $ts->confidential_clinical_notes) !== '')
                                     <div class="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 flex items-start gap-2">
                                         {!! $lockIcon !!}
                                         <div>
@@ -297,13 +296,15 @@
                         <label for="triggers_noted" class="block font-semibold text-slate-700 mb-1">{{ __('shms.triggers_noted') }}</label>
                         <input id="triggers_noted" type="text" name="triggers_noted" value="{{ old('triggers_noted') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
                     </div>
-                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-300 space-y-1.5">
-                        <label for="confidential_clinical_notes" class="flex items-center gap-1.5 font-bold text-slate-800">
-                            {!! $lockIcon !!} {{ __('shms.confidential_note') }} *
-                        </label>
-                        <textarea id="confidential_clinical_notes" name="confidential_clinical_notes" rows="3" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">{{ old('confidential_clinical_notes') }}</textarea>
-                        <p class="text-[10.5px] text-slate-500">{{ __('shms.access_note') }}</p>
-                    </div>
+                    @if($canConfidential)
+                        <div class="p-3 rounded-lg bg-slate-50 border border-slate-300 space-y-1.5">
+                            <label for="confidential_clinical_notes" class="flex items-center gap-1.5 font-bold text-slate-800">
+                                {!! $lockIcon !!} {{ __('shms.confidential_note') }} *
+                            </label>
+                            <textarea id="confidential_clinical_notes" name="confidential_clinical_notes" rows="3" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">{{ old('confidential_clinical_notes') }}</textarea>
+                            <p class="text-[10.5px] text-slate-500">{{ __('shms.access_note') }}</p>
+                        </div>
+                    @endif
                     <div class="p-3 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-1.5">
                         <label for="parent_safe_summary" class="block font-bold text-emerald-800">{{ __('shms.parent_safe_summary') }} *</label>
                         <textarea id="parent_safe_summary" name="parent_safe_summary" rows="2" required class="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2">{{ old('parent_safe_summary') }}</textarea>
@@ -343,7 +344,8 @@
     const banner = document.getElementById('therapyDraftBanner');
     const discard = document.getElementById('therapyDraftDiscard');
     const stamp = document.getElementById('therapyDraftStamp');
-    const fields = ['session_date', 'mode', 'mood_state', 'relapse_risk', 'progress_score', 'triggers_noted', 'confidential_clinical_notes', 'parent_safe_summary', 'next_goal'];
+    // Confidentiality shield: never persist confidential_clinical_notes to browser localStorage
+    const fields = ['session_date', 'mode', 'mood_state', 'relapse_risk', 'progress_score', 'triggers_noted', 'parent_safe_summary', 'next_goal'];
     let timer = null;
 
     function serialize() {
@@ -358,7 +360,7 @@
     function saveDraft() {
         try {
             const payload = { data: serialize(), savedAt: new Date().toISOString() };
-            localStorage.setItem(key, JSON.stringify(payload));
+            sessionStorage.setItem(key, JSON.stringify(payload));
             if (stamp) {
                 const t = new Date(payload.savedAt);
                 stamp.textContent = @json(__('shms.draft_saved', ['time' => ':time'])).replace(':time', t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -367,7 +369,7 @@
     }
 
     function clearDraft() {
-        try { localStorage.removeItem(key); } catch (e) {}
+        try { sessionStorage.removeItem(key); localStorage.removeItem(key); } catch (e) {}
         if (banner) banner.classList.add('hidden');
         if (stamp) stamp.textContent = '';
     }

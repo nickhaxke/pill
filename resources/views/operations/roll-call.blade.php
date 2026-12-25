@@ -1,11 +1,11 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', __('shms.nav_roll_call') . ' — SHMS')
 
 @section('content')
 @php
     $userRole = auth()->user()->roleEnum();
-    $canOverride = $userRole->canOverrideDailyLock();
+    $canOverride = auth()->user()->hasPermission('operations.override');
     $isLocked = (bool) $isTimeLocked;
     $ic = fn (string $path, string $extra = '') => '<svg class="w-3.5 h-3.5 mx-auto ' . $extra . '" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="' . $path . '"/></svg>';
     $statuses = [
@@ -225,9 +225,9 @@
                     <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg></span>
                 </div>
             @endif
-            <x-button :disabled="$isLocked && !$canOverride" variant="primary" size="sm" form="rollCallForm">
+            <button type="submit" form="rollCallForm" @disabled($isLocked && !$canOverride) class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
                 {{ __('shms.save_roll_call') }}
-            </x-button>
+            </button>
         </div>
     </div>
 </form>

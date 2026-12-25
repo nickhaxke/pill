@@ -4,7 +4,7 @@
     $errorSummary = $errors->any() ? $errors->all() : [];
 @endphp
 
-@if($role->canManageAdmissions())
+@if($canManageAdm ?? false)
     <div id="editClientDrawer" data-shms-drawer class="fixed inset-0 z-[60] {{ request()->boolean('edit') ? '' : 'hidden' }} no-print" role="dialog" aria-modal="true" aria-labelledby="editClientDrawer-title" aria-hidden="{{ request()->boolean('edit') ? 'false' : 'true' }}">
         <div onclick="closeShmsDrawer('editClientDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-lg bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -188,7 +188,7 @@
     @endif
 @endif
 
-@if($activeAdmission && $role->canWriteDailyOps())
+@if($activeAdmission && ($canWriteOps ?? false))
     <div id="logIncidentDrawer" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="logIncidentDrawer-title" aria-hidden="true">
         <div onclick="closeShmsDrawer('logIncidentDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
@@ -251,7 +251,7 @@
     </div>
 @endif
 
-@if($activeAdmission && $activeAdmission->admission_status === 'active' && $role->canApproveTransfersAndDischarges())
+@if($activeAdmission && $activeAdmission->admission_status === 'active' && ($canApproveAdm ?? false))
     <div id="transferDischargeDrawer" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="transferDischargeDrawer-title" aria-hidden="true">
         <div onclick="closeShmsDrawer('transferDischargeDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
         <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">

@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', __('shms.nav_settings') . ' — SHMS')
 
@@ -36,6 +36,12 @@
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 {{ __('shms.set_audit_trail') }}
             </a>
+            @if(auth()->user()?->hasPermission('settings.general'))
+            <button type="button" class="px-3 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer" onclick="openShmsDrawer('passwordGeneratorDrawer'); generateNewPassword();">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253a5.75 5.75 0 01-2.544 1.063A5.258 5.258 0 015.5 8.785a5.262 5.262 0 010-5.06 5.75 5.75 0 011.06-.252 5.258 5.258 0 015.388-.095 5.262 5.262 0 015.308.182 5.75 5.75 0 011.028 1.045 5.258 5.258 0 01.206 3.968 5.258 5.258 0 01-.158 4.318 5.258 5.258 0 01-.182.198zM12 17.25a3 3 0 110-5.25 3 3 0 010 5.25zM12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                {{ __('shms.set_password_generator') }}
+            </button>
+            @endif
         </div>
     </div>
 
@@ -88,7 +94,7 @@
                         <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         <input id="lookupQ" type="search" name="lookup_q" value="{{ $lookupSearch }}" placeholder="{{ __('shms.set_search_lookups') }}" class="w-full pl-8 pr-3 py-2 min-h-[38px] rounded-lg border border-slate-300 bg-white text-xs">
                     </div>
-                    <button type="submit" class="px-3 py-2 min-h-[38px] rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.search') }}</button>
+                    <button type="submit" class="px-3 py-2 min-h-[38px] rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ app()->getLocale() === 'sw' ? 'Tafuta' : 'Search' }}</button>
                     @if($lookupSearch !== '')
                         <a href="{{ route('settings.index', ['tab' => 'lookups', 'group' => $activeGroup]) }}" class="px-2 py-2 min-h-[38px] inline-flex items-center text-slate-600 underline font-semibold">{{ __('shms.clear') }}</a>
                     @endif
@@ -517,6 +523,39 @@
         </form>
     </div>
 </div>
+
+{{-- Drawer: Password Generator --}}
+<div id="passwordGeneratorDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="passwordGeneratorDrawer-title">
+    <div onclick="closeShmsDrawer('passwordGeneratorDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <h2 id="passwordGeneratorDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.set_password_generator') }}</h2>
+            <button type="button" onclick="closeShmsDrawer('passwordGeneratorDrawer')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-slate-700 font-medium mb-2">{{ __('shms.set_password_generator') }}</label>
+                <div class="flex items-center gap-3">
+                    <input type="text" id="generatedPassword" readonly class="w-full rounded-lg border border-slate-300 px-4 py-3 text-2xl font-mono bg-slate-50 select-none" value="{{ session('generated_password', '') }}" aria-label="Generated password">
+                    <button id="copyPasswordBtn" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-medium hover:bg-[#0F766E] transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.087a2 2 0 011.972 2.021m0 0H4a2 2 0 01-2-2m2 2a2 2 0 012 2m7-10v10a2 2 0 002 2h.086a2 2 0 002-2M6.253 9a5.75 5.75 0 012.544 1.063A5.258 5.258 0 0115.5 8.785a5.262 5.262 0 01-5.06 0 5.258 5.258 0 01.182-4.318 5.262 5.262 0 01-.158-4.318zM12 6.253a5.75 5.75 0 01-2.544 1.063A5.258 5.258 0 015.5 8.785a5.262 5.262 0 010-5.06 5.75 5.75 0 011.06-.252 5.258 5.258 0 015.388-.095 5.262 5.262 0 015.308.182 5.75 5.75 0 011.028 1.045 5.258 5.258 0 01.206 3.968 5.258 5.258 0 01-.158 4.318 5.258 5.258 0 01-.182.198zM12 17.25a3 3 0 110-5.25 3 3 0 010 5.25zM12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                        Copy
+                    </button>
+                </div>
+                <p class="text-xs text-slate-500" id="passwordStrengthNote">Password is 12 characters with uppercase, lowercase, numbers, and special characters.</p>
+            </div>
+            <div>
+                <button onclick="generateNewPassword()" class="w-full px-6 py-2.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold cursor-pointer">
+                    {{ __('shms.set_generate_another') }}
+                </button>
+            </div>
+        </div>
+        <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
+            <button type="button" onclick="closeShmsDrawer('passwordGeneratorDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -554,5 +593,48 @@ function openAddBedDrawer(btn) {
     form.reset();
     openShmsDrawer('addBedDrawer');
 }
+
+// Password Generator (cryptographically secure)
+function generateNewPassword() {
+    const chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*';
+    const bytes = new Uint32Array(12);
+    let password = '';
+    do {
+        password = '';
+        window.crypto.getRandomValues(bytes);
+        for (let i = 0; i < 12; i++) {
+            password += chars[bytes[i] % chars.length];
+        }
+    } while (!(/[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[!@#$%^&*]/.test(password)));
+
+    const input = document.getElementById('generatedPassword');
+    if (input) input.value = password;
+}
+
+function copyToClipboard() {
+    const passwordInput = document.getElementById('generatedPassword');
+    if (!passwordInput) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(passwordInput.value);
+    } else {
+        passwordInput.select();
+        document.execCommand('copy');
+    }
+
+    const btn = document.getElementById('copyPasswordBtn');
+    if (!btn) return;
+    const originalText = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => {
+        btn.textContent = originalText;
+    }, 2000);
+}
+
+window.addEventListener('click', function(e) {
+    const drawer = document.getElementById('passwordGeneratorDrawer');
+    if (e.target === drawer) {
+        closeShmsDrawer('passwordGeneratorDrawer');
+    }
+});
 </script>
 @endpush
