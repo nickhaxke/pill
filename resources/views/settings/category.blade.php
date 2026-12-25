@@ -363,8 +363,8 @@
                         <div class="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
                             @foreach($permissions as $mod => $modPerms)
                                 @foreach($modPerms as $perm)
-                                    @php $optionABlocked = $roleObj->slug === 'top_director' && str_starts_with($perm->slug, 'clinical.'); @endphp
-                                    <label class="inline-flex items-center gap-1.5 text-[11px] {{ $optionABlocked ? 'text-slate-400 cursor-not-allowed' : 'text-slate-700' }}" @if($optionABlocked) title="Blocked by Option A governance policy" @endif>
+                                    @php $optionABlocked = (in_array($roleObj->slug, \App\Http\Controllers\SettingsCenterController::NON_CLINICAL_SYSTEM_ROLE_SLUGS, true) || $roleObj->scope_mode === 'global') && str_starts_with($perm->slug, 'clinical.'); @endphp
+                                    <label class="inline-flex items-center gap-1.5 text-[11px] {{ $optionABlocked ? 'text-slate-400 cursor-not-allowed' : 'text-slate-700' }}" @if($optionABlocked) title="Blocked by clinical separation &amp; Option A governance policy" @endif>
                                         <input type="checkbox" name="permission_ids[]" value="{{ $perm->id }}" @checked(in_array($perm->id, $assignedPermIds, true)) @disabled($optionABlocked)>
                                         <span class="truncate" title="{{ $perm->slug }}">{{ $perm->slug }}</span>
                                     </label>

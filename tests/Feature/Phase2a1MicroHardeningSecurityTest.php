@@ -638,4 +638,83 @@ class Phase2a1MicroHardeningSecurityTest extends TestCase
                 ->assertSee('37.8');
         }
     }
+
+    public function test_sec05_remediation_blocks_manager_program_manager_and_global_clinical_escalation(): void
+    {
+        $director = User::where('email', 'director@shms.local')->firstOrFail();
+        $clinicalDoctorPermId = Permission::where('slug', 'clinical.doctor')->value('id');
+        $clinicalConfPermId = Permission::where('slug', 'clinical.confidential')->value('id');
+
+        // 1. Direct POST to attach clinical.* permissions onto manager, program_manager, receptionist, cashier, aftercare_coordinator MUST return 403
+        foreach (['manager', 'program_manager', 'receptionist', 'cashier', 'aftercare_coordinator'] as $nonClinicalSlug) {
+            $role = Role::where('slug', $nonClinicalSlug)->firstOrFail();
+            $existing = $role->permissions()->pluck('permissions.id')->all();
+
+            $this->actingAs($director)->post(route('settings.center.roles.permissions', $role), [
+                'permission_ids' => array_merge($existing, [$clinicalDoctorPermId]),
+            ])->assertForbidden();
+
+            $this->actingAs($director)->post(route('settings.center.roles.permissions', $role), [
+                'permission_ids' => array_merge($existing, [$clinicalConfPermId]),
+            ])->assertForbidden();
+
+            $this->assertSame(
+                0,
+                $role->fresh()->permissions()->where('slug', 'like', 'clinical.%')->count(),
+                "Role {$nonClinicalSlug} must not hold clinical.* permissions."
+            );
+        }
+
+        // 2. Creating a global-scope custom role carrying clinical.* permissions MUST return 403
+        $this->actingAs($director)->post(route('settings.center.roles.store'), [
+            'name' => 'Global Clinical Escalation Attempt',
+            'tier_group' => 'hq',
+            'scope_mode' => 'global',
+            'permission_ids' => [$clinicalDoctorPermId],
+        ])->assertForbidden();
+
+        // 3. Attaching a clinical role onto Top Director via assignUserRolesAndOrg MUST return 403
+        $topDirectorRole = Role::where('slug', 'top_director')->firstOrFail();
+        $psychRole = Role::where('slug', 'psychologist')->firstOrFail();
+        $doctorRole = Role::where('slug', 'doctor')->firstOrFail();
+
+        $this->actingAs($director)->post(route('settings.center.users.assign', $director), [
+            'role_ids_submitted' => '1',
+            'role_ids' => [$topDirectorRole->id, $psychRole->id],
+        ])->assertForbidden();
+
+        $this->actingAs($director)->post(route('settings.center.users.assign', $director), [
+            'role_ids_submitted' => '1',
+            'role_ids' => [$topDirectorRole->id, $doctorRole->id],
+        ])->assertForbidden();
+
+        // 4. Promoting a user holding an active secondary clinical role into Top Director via updateUser MUST return 403
+        $kigMen = Centre::where('code', 'KIG-ME')->firstOrFail();
+        $programMgr = User::where('email', 'program@shms.local')->firstOrFail();
+        $programMgr->roles()->syncWithoutDetaching([$psychRole->id => ['centre_id' => $kigMen->id, 'is_primary' => false]]);
+
+        $this->actingAs($director)->put(route('admin.users.update', $programMgr), [
+            'name' => $programMgr->name,
+            'role_key' => UserRole::TopDirector->value,
+            'preferred_lang' => 'en',
+        ])->assertForbidden();
+    }
+
+    public function test_client_side_storage_never_persists_clinical_phi_in_local_storage(): void
+    {
+        $headSup = User::where('email', 'sup.kigmen@shms.local')->firstOrFail();
+        $psych = User::where('email', 'psych@shms.local')->firstOrFail();
+
+        $admRes = $this->actingAs($headSup)->get(route('admissions.create'))->assertOk();
+        $admRes->assertSee('ADM_PHI_EXCLUDED_FIELDS', false)
+            ->assertSee("'screening_hiv'", false)
+            ->assertSee("'screening_hep_b'", false)
+            ->assertSee("'screening_tb_general'", false)
+            ->assertSee('sessionStorage.setItem(ADM_DRAFT_KEY', false)
+            ->assertDontSee('localStorage.setItem(ADM_DRAFT_KEY', false);
+
+        $psychRes = $this->actingAs($psych)->get(route('clinical.psychologist'))->assertOk();
+        $psychRes->assertSee('sessionStorage.getItem(key)', false)
+            ->assertDontSee('localStorage.getItem(key)', false);
+    }
 }

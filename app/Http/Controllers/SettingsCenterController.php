@@ -23,6 +23,28 @@ use Illuminate\View\View;
 class SettingsCenterController extends Controller
 {
     /**
+     * System roles that are strictly non-clinical under PIMIFO governance (Option A + role separation).
+     * Clinical permissions must NEVER be attached directly to these roles.
+     *
+     * @var array<int, string>
+     */
+    public const NON_CLINICAL_SYSTEM_ROLE_SLUGS = [
+        'top_director',
+        'manager',
+        'program_manager',
+        'assistant_manager',
+        'accountant',
+        'head_supervisor',
+        'assistant_supervisor',
+        'centre_manager',
+        'receptionist',
+        'cashier',
+        'aftercare_coordinator',
+        'hr_manager',
+        'storekeeper',
+        'cook',
+    ];
+    /**
      * @return array<string, array{title: string, desc: string, permission: string, icon: string, accent: string}>
      */
     public static function categories(): array
@@ -482,6 +504,15 @@ class SettingsCenterController extends Controller
             abort(403, 'System-defined roles cannot be overwritten.');
         }
 
+        $permissionIds = array_values(array_unique(array_map('intval', $data['permission_ids'] ?? [])));
+
+        if ($data['scope_mode'] === 'global' && ! empty($permissionIds)) {
+            $hasClinicalPerms = Permission::whereIn('id', $permissionIds)
+                ->where('slug', 'like', 'clinical.%')
+                ->exists();
+            abort_if($hasClinicalPerms, 403, 'Clinical permissions cannot be assigned to global-scope roles.');
+        }
+
         $role = Role::updateOrCreate(
             ['slug' => $slug],
             [
@@ -494,8 +525,8 @@ class SettingsCenterController extends Controller
             ]
         );
 
-        $role->permissions()->sync(array_map('intval', $data['permission_ids'] ?? []));
-        AuditLogger::record('settings.role_saved', $role, null, null, ['slug' => $role->slug, 'permissions' => count($data['permission_ids'] ?? [])]);
+        $role->permissions()->sync($permissionIds);
+        AuditLogger::record('settings.role_saved', $role, null, null, ['slug' => $role->slug, 'permissions' => count($permissionIds)]);
 
         return redirect()->route('settings.center.show', 'roles')->with('success', "Role '{$role->name}' saved.");
     }
@@ -517,13 +548,20 @@ class SettingsCenterController extends Controller
 
         $ids = array_values(array_unique(array_map('intval', $data['permission_ids'] ?? [])));
 
-        // Option A Governance Enforcement: Top Director must NEVER hold clinical.* permissions
-        if ($role->slug === 'top_director') {
+        // Governance Enforcement (Option A + Non-Clinical Role Separation):
+        // Clinical permissions must NEVER be attached to non-clinical system roles or global-scope roles.
+        if (in_array($role->slug, self::NON_CLINICAL_SYSTEM_ROLE_SLUGS, true) || $role->scope_mode === 'global') {
             $hasClinicalPerms = Permission::whereIn('id', $ids)
                 ->where('slug', 'like', 'clinical.%')
                 ->exists();
-            abort_if($hasClinicalPerms, 403, 'Option A governance policy prohibits assigning clinical permissions to Top Director.');
+            abort_if(
+                $hasClinicalPerms,
+                403,
+                'Governance policy prohibits assigning clinical permissions to non-clinical or global roles. Use an explicit centre-scoped secondary clinical role where authorized.'
+            );
+        }
 
+        if ($role->slug === 'top_director') {
             $essentialIds = Permission::whereIn('slug', ['settings.view', 'settings.roles', 'settings.users', 'settings.security'])->pluck('id')->all();
             $ids = array_values(array_unique(array_merge($ids, $essentialIds)));
         }
@@ -569,6 +607,19 @@ class SettingsCenterController extends Controller
         if ($shouldSyncRoles && (int) $staffMember->id === (int) $user->id && empty($roleIds)) {
             return redirect()->route('settings.center.show', 'users')
                 ->withErrors(['role_ids' => 'You cannot remove all roles from your own account.']);
+        }
+
+        // Option A Governance Enforcement: Top Director account must NEVER be assigned a clinical role
+        if ($shouldSyncRoles && ! empty($roleIds)) {
+            $assignedRoles = Role::whereIn('id', $roleIds)->get();
+            $includesTopDirector = $assignedRoles->contains('slug', 'top_director')
+                || $staffMember->roleEnum()->value === 'top_director';
+            if ($includesTopDirector) {
+                $hasClinicalRole = Role::whereIn('id', $roleIds)
+                    ->whereHas('permissions', fn ($q) => $q->where('slug', 'like', 'clinical.%'))
+                    ->exists();
+                abort_if($hasClinicalRole, 403, 'Option A governance policy prohibits assigning clinical roles to a Top Director account.');
+            }
         }
 
         $reportsTo = ! empty($data['reports_to_user_id']) && (int) $data['reports_to_user_id'] !== (int) $staffMember->id

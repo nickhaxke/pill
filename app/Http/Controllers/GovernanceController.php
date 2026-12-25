@@ -220,6 +220,15 @@ class GovernanceController extends Controller
         $oldRole = $staffMember->roleEnum()->value;
         $newDbRole = Role::where('slug', $newRole->value)->where('is_active', true)->first();
 
+        if ($newRole === UserRole::TopDirector) {
+            $oldDbRoleId = Role::where('slug', $oldRole)->value('id');
+            $retainsClinicalRole = $staffMember->roles()
+                ->when($oldDbRoleId !== null, fn ($q) => $q->where('roles.id', '!=', $oldDbRoleId))
+                ->whereHas('permissions', fn ($q) => $q->where('slug', 'like', 'clinical.%'))
+                ->exists();
+            abort_if($retainsClinicalRole, 403, 'Option A governance policy prohibits promoting an account with active clinical roles to Top Director.');
+        }
+
         if ($staffMember->id === $actor->id) {
             $newRoleHasSettingsUsers = $newDbRole
                 && $newDbRole->permissions()->where('slug', 'settings.users')->exists();

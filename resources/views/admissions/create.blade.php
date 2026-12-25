@@ -39,7 +39,41 @@
         </div>
     @endif
 
-    @if($opdVisit)
+    @if(isset($residentialIntake) && $residentialIntake)
+        <div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+            <span>
+                <strong class="font-mono">{{ $residentialIntake->intake_ref }}</strong> &bull; <strong>{{ $residentialIntake->client?->displayName() }}</strong>
+                &middot; Doctor: <strong>{{ strtoupper((string) $residentialIntake->doctor_clearance_status) }}</strong>
+                &middot; Auth: <strong>{{ strtoupper((string) $residentialIntake->decision_status) }}</strong>
+                &middot; Cashier: <strong>{{ $residentialIntake->hasValidEmergencyBypass() ? 'EMERGENCY BYPASS' : strtoupper(str_replace('_', ' ', (string) $residentialIntake->financial_clearance_status)) }}</strong>
+            </span>
+            <a href="{{ route('clients.show', $residentialIntake->client_id) }}" class="font-bold text-[#0D9488] underline">{{ __('shms.client_file') }}</a>
+        </div>
+    @elseif(isset($readyForBedIntakes) && $readyForBedIntakes->isNotEmpty() && !$opdVisit)
+        <div class="bg-white border border-teal-200 rounded-xl p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-[#0F172A]">{{ __('shms.intake_stage_ready_for_bed') }} ({{ $readyForBedIntakes->count() }})</h2>
+                <span class="text-[11px] font-semibold text-[#0D9488]">All mandatory clinical, financial &amp; authorization gates satisfied</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+                @foreach($readyForBedIntakes as $rfb)
+                    <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="font-mono font-bold text-[#0F172A]">{{ $rfb->intake_ref }}</span>
+                            <strong class="ml-1">{{ $rfb->client?->displayName() }}</strong>
+                            <span class="ml-1 text-slate-500 font-mono">({{ $rfb->centre?->code }})</span>
+                            @if($rfb->hasValidEmergencyBypass())
+                                <span class="ml-1 px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold">EMERGENCY BYPASS</span>
+                            @endif
+                        </div>
+                        <a href="{{ route('admissions.create', ['intake_id' => $rfb->id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
+                            {{ __('shms.admit_to_bed') }} &rarr;
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @elseif($opdVisit)
         <div class="px-4 py-2.5 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900 flex flex-wrap items-center justify-between gap-2">
             <span><strong class="font-mono">{{ $opdVisit->visit_no }}</strong> &bull; <strong>{{ $opdVisit->client->displayName() }}</strong> ({{ $opdVisit->client->substancesSummary() }})</span>
             @if($opdVisit->doctor_clearance_notes)
@@ -76,7 +110,10 @@
 
     <form id="admissionForm" method="POST" action="{{ route('admissions.store') }}" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-xl shadow-2xs p-5 text-xs" novalidate>
         @csrf
-        @if($opdVisit)
+        @if(isset($residentialIntake) && $residentialIntake)
+            <input type="hidden" name="admission_intake_id" value="{{ $residentialIntake->id }}">
+            <input type="hidden" name="existing_client_id" value="{{ $residentialIntake->client_id }}">
+        @elseif($opdVisit)
             <input type="hidden" name="opd_consultation_id" value="{{ $opdVisit->id }}">
             <input type="hidden" name="existing_client_id" value="{{ $opdVisit->client_id }}">
         @endif
@@ -88,7 +125,7 @@
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.client_kin_sponsor') }}</h2>
                     <p class="text-[11px] text-slate-500 mt-0.5">{{ __('shms.client_kin_sponsor_sub') }}</p>
                 </div>
-                @if(!$opdVisit && $existingClients->isNotEmpty())
+                @if(!$opdVisit && !$residentialIntake && $existingClients->isNotEmpty())
                     <div>
                         <label for="admExistingClient" class="block text-[11px] font-semibold text-slate-500 mb-1">{{ __('shms.choose_existing_client') }}</label>
                         <select id="admExistingClient" name="existing_client_id" onchange="toggleNewClientSection(this)"
@@ -106,21 +143,22 @@
 
             <div id="admStepError1" role="alert" class="hidden p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 font-semibold"></div>
 
-            @if($opdVisit)
+            @if($residentialIntake || $opdVisit)
+                @php $linkedClient = $residentialIntake?->client ?? $opdVisit?->client; @endphp
                 <div class="grid sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <div>
                         <div class="text-[11px] text-slate-500">{{ __('shms.client') }}</div>
-                        <div class="font-bold text-slate-900">{{ $opdVisit->client->displayName() }}</div>
-                        <div class="font-mono text-[11px] text-slate-500">{{ $opdVisit->client->client_code }}</div>
+                        <div class="font-bold text-slate-900">{{ $linkedClient?->displayName() }}</div>
+                        <div class="font-mono text-[11px] text-slate-500">{{ $linkedClient?->client_code }}</div>
                     </div>
                     <div>
                         <div class="text-[11px] text-slate-500">{{ __('shms.guardian') }}</div>
-                        <div class="font-semibold text-slate-800">{{ $opdVisit->client->primaryGuardian?->full_name ?? '—' }}</div>
-                        <div class="font-mono text-[11px] text-slate-500">{{ $opdVisit->client->primaryGuardian?->phone }}</div>
+                        <div class="font-semibold text-slate-800">{{ $linkedClient?->primaryGuardian?->full_name ?? 'Self-Referral' }}</div>
+                        <div class="font-mono text-[11px] text-slate-500">{{ $linkedClient?->primaryGuardian?->phone }}</div>
                     </div>
                     <div>
                         <div class="text-[11px] text-slate-500">{{ __('shms.substance') }}</div>
-                        <div class="font-semibold text-teal-700">{{ $opdVisit->client->substancesSummary() }}</div>
+                        <div class="font-semibold text-teal-700">{{ $linkedClient?->substancesSummary() }}</div>
                     </div>
                 </div>
             @else
@@ -576,12 +614,32 @@ function updateFinalSummary() {
     el.textContent = centreName + ' • ' + admMessages.monthly + ': TZS ' + monthlyVal.toLocaleString('en-US');
 }
 
+// Confidentiality shield: never persist clinical screening, allergy, or substance PHI in browser storage
+const ADM_PHI_EXCLUDED_FIELDS = new Set([
+    'screening_hiv',
+    'screening_hep_b',
+    'screening_tb_general',
+    'medical_certificate_submitted',
+    'allergies',
+    'chronic_conditions',
+    'primary_substance',
+    'secondary_substances',
+    'substance_duration',
+    'substance_route',
+    'substance_frequency',
+    'substance_dosage',
+    'prior_rehab_history',
+    'relapse_reason',
+    'motivation_notes',
+]);
+
 function collectAdmissionDraft() {
     const form = document.getElementById('admissionForm');
     if (!form) return {};
     const data = {};
     Array.from(form.elements).forEach(el => {
         if (!el.name || el.name === '_token' || el.type === 'file' || el.disabled) return;
+        if (ADM_PHI_EXCLUDED_FIELDS.has(el.name)) return;
         if (el.type === 'checkbox') {
             data[el.name] = el.checked ? (el.value || '1') : '';
         } else if (el.type !== 'submit' && el.type !== 'button') {
@@ -595,7 +653,8 @@ function collectAdmissionDraft() {
 function saveAdmissionDraftNow() {
     try {
         const draft = collectAdmissionDraft();
-        localStorage.setItem(ADM_DRAFT_KEY, JSON.stringify(draft));
+        sessionStorage.setItem(ADM_DRAFT_KEY, JSON.stringify(draft));
+        localStorage.removeItem(ADM_DRAFT_KEY);
         const status = document.getElementById('admDraftStatus');
         if (status) {
             status.textContent = admMessages.draftSaved;
@@ -639,11 +698,11 @@ function restoreAdmissionDraft() {
     const banner = document.getElementById('admDraftBanner');
     if (banner) banner.classList.add('hidden');
     admSavedDraft = null;
-    goToAdmStep(Number(JSON.parse(localStorage.getItem(ADM_DRAFT_KEY) || '{}').__step) || 1);
+    goToAdmStep(Number(JSON.parse(sessionStorage.getItem(ADM_DRAFT_KEY) || '{}').__step) || 1);
 }
 
 function discardAdmissionDraft() {
-    try { localStorage.removeItem(ADM_DRAFT_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(ADM_DRAFT_KEY); localStorage.removeItem(ADM_DRAFT_KEY); } catch (e) {}
     admSavedDraft = null;
     const banner = document.getElementById('admDraftBanner');
     if (banner) banner.classList.add('hidden');
@@ -659,7 +718,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const hasServerOldInput = @json(old() !== []);
     try {
-        const raw = localStorage.getItem(ADM_DRAFT_KEY);
+        localStorage.removeItem(ADM_DRAFT_KEY);
+        const raw = sessionStorage.getItem(ADM_DRAFT_KEY);
         if (raw && !hasServerOldInput) {
             const draft = JSON.parse(raw);
             if (draft && typeof draft === 'object' && Object.keys(draft).length > 2) {
@@ -678,7 +738,7 @@ document.addEventListener('DOMContentLoaded', () => {
             scheduleAdmissionDraft();
         });
         form.addEventListener('submit', () => {
-            try { localStorage.removeItem(ADM_DRAFT_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(ADM_DRAFT_KEY); localStorage.removeItem(ADM_DRAFT_KEY); } catch (e) {}
         });
     }
 

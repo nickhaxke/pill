@@ -54,6 +54,8 @@
     $latestNotifications = $authUser ? $authUser->systemNotifications()->latest()->limit(5)->get() : collect();
     $unreadCount = $authUser ? $authUser->systemNotifications()->whereNull('read_at')->count() : 0;
     $locale = app()->getLocale();
+    $navTree = $authUser ? app(\App\Support\NavigationRegistry::class)->forUser($authUser, request()) : null;
+    $canSearchClients = $navTree ? isset($navTree['effective_permissions']['clients.view']) : false;
     $navLink = fn (bool $active) => 'relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ' . ($active ? 'bg-[#0D9488] text-white font-semibold shadow-2xs before:content-[""] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-white' : 'text-slate-300 hover:bg-white/8 hover:text-white font-medium');
     $mobileNavItem = fn (bool $active) => 'relative py-2 px-1 flex flex-col items-center justify-center gap-0.5 rounded-lg mx-0.5 ' . ($active ? 'text-teal-300 bg-white/8' : 'text-slate-400 hover:text-slate-200');
 @endphp
@@ -70,7 +72,7 @@
         </div>
 
         <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label="{{ __('shms.navigation') }}">
-            @include('layouts.partials.nav-links')
+            @include('layouts.partials.nav-links', ['navTree' => $navTree, 'navPrefix' => 'desktop'])
         </nav>
 
         <div class="p-3 border-t border-white/8 bg-[#09101F]/70 text-xs shrink-0">
@@ -122,7 +124,7 @@
                     </span>
                 @endif
 
-                @if($role !== \App\Enums\UserRole::Cook)
+                @if($canSearchClients)
                     <div class="hidden sm:block relative max-w-xs w-full">
                         <form method="GET" action="{{ route('clients.index') }}" id="globalSearchForm" class="flex items-center relative" role="search">
                             <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -172,9 +174,6 @@
             </div>
         </header>
 
-        {{-- Contextual Module Sub-Tabs --}}
-        @include('layouts.partials.section-tabs')
-
         {{-- Scrollable Software Canvas --}}
         <main class="app-main flex-1 overflow-y-auto px-4 lg:px-6 py-5">
             @if(session('success') || session('error') || $errors->any())
@@ -203,52 +202,21 @@
                 </div>
             @endif
 
+            @include('layouts.partials.breadcrumbs')
+
             @yield('content')
         </main>
     </div>
 </div>
 
-{{-- Mobile Bottom Navigation (SVG icon system) --}}
+{{-- Mobile Bottom Navigation (Derived from Centralized NavigationRegistry) --}}
 @php
-    $dashboardIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>';
-    $clientsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>';
-    $reportsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>';
-    $opsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-    $mealsIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h18M5 7h14l-1 13H6L5 7z"/></svg>';
-    $stockIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>';
-    $moneyIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 1v8m0 0v1m9-5a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-    $clinicalIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>';
-    $adminIcon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>';
-    $mobileItems = [
-        ['label' => __('shms.nav_dashboard'), 'url' => route('dashboard'), 'active' => request()->routeIs('dashboard'), 'icon' => $dashboardIcon],
-    ];
-    if ($role === \App\Enums\UserRole::Cook) {
-        $mobileItems[] = ['label' => __('shms.nav_meals'), 'url' => route('kitchen.meals'), 'active' => request()->routeIs('kitchen.*'), 'icon' => $mealsIcon];
-        $mobileItems[] = ['label' => __('shms.nav_inventory'), 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*'), 'icon' => $stockIcon];
-        $mobileItems[] = ['label' => __('shms.nav_requisitions'), 'url' => route('requisitions.index'), 'active' => request()->routeIs('requisitions.*'), 'icon' => $moneyIcon];
-    } elseif ($role === \App\Enums\UserRole::Accountant) {
-        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
-        $mobileItems[] = ['label' => __('shms.nav_billing'), 'url' => route('billing.index'), 'active' => request()->routeIs('billing.*'), 'icon' => $moneyIcon];
-        $mobileItems[] = ['label' => __('shms.nav_requisitions'), 'url' => route('requisitions.index'), 'active' => request()->routeIs('requisitions.*'), 'icon' => $opsIcon];
-        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
-    } elseif ($role->isClinical() || $role === \App\Enums\UserRole::ProgramManager) {
-        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
-        $workspaceUrl = $role === \App\Enums\UserRole::Doctor ? route('clinical.doctor') : ($role === \App\Enums\UserRole::Nurse ? route('clinical.nurse') : route('clinical.psychologist'));
-        $mobileItems[] = ['label' => __('shms.nav_clinical'), 'url' => $workspaceUrl, 'active' => request()->routeIs('clinical.*'), 'icon' => $clinicalIcon];
-        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
-    } else {
-        $mobileItems[] = ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'icon' => $clientsIcon];
-        $mobileItems[] = ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => request()->routeIs('operations.*'), 'icon' => $opsIcon];
-        $mobileItems[] = ['label' => __('shms.nav_reports'), 'url' => route('reports.hub'), 'active' => request()->routeIs('reports.*'), 'icon' => $reportsIcon];
-        if ($role->canManageGovernance()) {
-            $mobileItems[] = ['label' => __('shms.nav_admin'), 'url' => route('admin.users'), 'active' => request()->routeIs('admin.*') || request()->routeIs('settings.*'), 'icon' => $adminIcon];
-        }
-    }
+    $mobileItems = $navTree ? $navTree['mobile_quick'] : [];
 @endphp
 <nav class="mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A] text-slate-300 border-t border-slate-800 flex items-stretch text-[10px] font-semibold pb-[env(safe-area-inset-bottom)] no-print" aria-label="{{ __('shms.navigation') }}">
     @foreach($mobileItems as $item)
         <a href="{{ $item['url'] }}" class="{{ $mobileNavItem((bool) $item['active']) }} flex-1 min-w-0" @if($item['active']) aria-current="page" @endif>
-            {!! $item['icon'] !!}
+            {!! \App\Support\NavigationRegistry::iconSvg($item['icon'], 'w-5 h-5') !!}
             <span class="truncate max-w-full">{{ $item['label'] }}</span>
         </a>
     @endforeach
@@ -280,7 +248,7 @@
             </button>
         </div>
 
-        @if($role !== \App\Enums\UserRole::Cook)
+        @if($canSearchClients)
             <form method="GET" action="{{ route('clients.index') }}" class="p-2.5 border-b border-white/8">
                 <input type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('shms.search_clients') }}"
                        class="w-full text-xs bg-white/10 text-white placeholder-slate-400 border border-white/15 rounded-md px-2.5 py-2 focus:bg-white focus:text-slate-900 focus:outline-none">
@@ -301,7 +269,7 @@
         @endif
 
         <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label="{{ __('shms.navigation') }}">
-            @include('layouts.partials.nav-links')
+            @include('layouts.partials.nav-links', ['navTree' => $navTree, 'navPrefix' => 'mobile'])
         </nav>
 
         <div class="p-3 border-t border-white/8 bg-[#09101F]/80 text-xs">
@@ -398,6 +366,7 @@
     let globalConfirmCallback = null;
     let pendingConfirmForm = null;
     let pendingConfirmSubmitter = null;
+    let pendingConfirmButton = null;
 
     window.closeShmsConfirm = function (id) {
         const el = document.getElementById(id);
@@ -410,6 +379,7 @@
             globalConfirmCallback = null;
             pendingConfirmForm = null;
             pendingConfirmSubmitter = null;
+            pendingConfirmButton = null;
         }
         syncScrollLock();
         if (dialogReturnFocus && document.contains(dialogReturnFocus)) {
@@ -466,6 +436,12 @@
                 } else {
                     form.submit();
                 }
+            } else if (pendingConfirmButton) {
+                const b = pendingConfirmButton;
+                pendingConfirmButton = null;
+                b.dataset.shmsConfirmed = '1';
+                closeShmsConfirm('shmsGlobalConfirm');
+                b.click();
             } else {
                 closeShmsConfirm('shmsGlobalConfirm');
                 if (cb) cb();
@@ -497,6 +473,23 @@
             } catch (err) { /* ignore malformed replacement JSON */ }
         }
         shmsConfirmAction({ title: title, message: body, confirmLabel: confirmLabel, variant: variant });
+    }, true);
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('button[data-confirm]');
+        if (!btn) return;
+        if (btn.dataset.shmsConfirmed === '1') {
+            delete btn.dataset.shmsConfirmed;
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        pendingConfirmButton = btn;
+        const title = btn.dataset.confirmTitle || @json(__('shms.confirm'));
+        const message = btn.dataset.confirm;
+        const confirmLabel = btn.dataset.confirmLabel || @json(__('shms.confirm'));
+        const variant = btn.dataset.confirmVariant || 'danger';
+        shmsConfirmAction({ title: title, message: message, confirmLabel: confirmLabel, variant: variant });
     }, true);
 
     window.setShmsConfirmLoading = function (id, loading) {
@@ -541,6 +534,69 @@
         syncScrollLock();
     };
 
+    const NAV_STORAGE_KEY = 'shms_nav_expanded_domains_v1';
+
+    function readExpandedNavDomains() {
+        try {
+            const raw = localStorage.getItem(NAV_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+            return [];
+        }
+    }
+
+    function writeExpandedNavDomains(keys) {
+        try {
+            localStorage.setItem(NAV_STORAGE_KEY, JSON.stringify(Array.from(new Set(keys))));
+        } catch (err) {
+            // ignore storage quota / privacy mode errors
+        }
+    }
+
+    function setNavDomainState(domainKey, expanded) {
+        document.querySelectorAll('[data-nav-domain-key="' + domainKey + '"]').forEach(function (btn) {
+            btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            const panelId = btn.getAttribute('aria-controls');
+            const panel = panelId ? document.getElementById(panelId) : null;
+            if (panel) panel.classList.toggle('hidden', !expanded);
+            const chevron = btn.querySelector('[data-nav-chevron]');
+            if (chevron) {
+                chevron.classList.toggle('rotate-180', expanded);
+                chevron.classList.toggle('text-teal-300', expanded);
+            }
+        });
+    }
+
+    window.toggleShmsNavDomain = function (btn) {
+        if (!btn) return;
+        const domainKey = btn.dataset.navDomainKey;
+        if (!domainKey) return;
+        const nextExpanded = btn.getAttribute('aria-expanded') !== 'true';
+        setNavDomainState(domainKey, nextExpanded);
+
+        const stored = readExpandedNavDomains().filter(function (k) { return k !== domainKey; });
+        if (nextExpanded) stored.push(domainKey);
+        writeExpandedNavDomains(stored);
+    };
+
+    // Restore user-expanded domains while always keeping the active domain expanded
+    (function restoreNavDomains() {
+        const stored = readExpandedNavDomains();
+        stored.forEach(function (key) { setNavDomainState(key, true); });
+        document.querySelectorAll('[data-nav-domain-wrapper][data-nav-domain-active="1"]').forEach(function (wrap) {
+            const key = wrap.dataset.navDomainWrapper;
+            if (key) setNavDomainState(key, true);
+        });
+    })();
+
+    // Close mobile drawer automatically when a submenu link is clicked
+    document.getElementById('mobile-menu-drawer')?.addEventListener('click', function (e) {
+        if (e.target.closest('a[data-shms-nav-link]')) {
+            toggleShmsMobileDrawer(false);
+        }
+    });
+
     window.toggleShmsNotifications = function () {
         const panel = document.getElementById('shmsNotificationsPanel');
         if (!panel) return;
@@ -568,6 +624,7 @@
             const mobile = document.getElementById('mobile-menu-drawer');
             if (mobile && !mobile.classList.contains('hidden')) { toggleShmsMobileDrawer(false); return; }
             document.getElementById('shmsNotificationsPanel')?.classList.add('hidden');
+            document.querySelector('[aria-controls="shmsNotificationsPanel"]')?.setAttribute('aria-expanded', 'false');
             document.getElementById('globalSearchResults')?.classList.add('hidden');
         }
         if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && !e.ctrlKey && !e.metaKey) {
@@ -589,10 +646,35 @@
                 fetch('{{ route('clients.lookup') }}?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
                     .then(r => r.ok ? r.json() : [])
                     .then(items => {
+                        resultsBox.replaceChildren();
                         if (!items.length) {
-                            resultsBox.innerHTML = '<div class="px-3 py-3 text-xs text-slate-500">{{ __('shms.no_data') }}</div>';
+                            const emptyDiv = document.createElement('div');
+                            emptyDiv.className = 'px-3 py-3 text-xs text-slate-500';
+                            emptyDiv.textContent = @json(__('shms.no_data'));
+                            resultsBox.appendChild(emptyDiv);
                         } else {
-                            resultsBox.innerHTML = items.map(c => '<a href="' + c.url + '" class="block px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0"><div class="text-xs font-semibold text-slate-800">' + c.name + '</div><div class="text-[11px] text-slate-500 flex gap-2"><span class="font-mono">' + c.code + '</span>' + (c.phone ? '<span>' + c.phone + '</span>' : '') + '</div></a>').join('');
+                            items.forEach(c => {
+                                const link = document.createElement('a');
+                                link.href = c.url || '#';
+                                link.className = 'block px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0';
+                                const nameEl = document.createElement('div');
+                                nameEl.className = 'text-xs font-semibold text-slate-800';
+                                nameEl.textContent = c.name || '';
+                                const metaEl = document.createElement('div');
+                                metaEl.className = 'text-[11px] text-slate-500 flex gap-2';
+                                const codeEl = document.createElement('span');
+                                codeEl.className = 'font-mono';
+                                codeEl.textContent = c.code || '';
+                                metaEl.appendChild(codeEl);
+                                if (c.phone) {
+                                    const phoneEl = document.createElement('span');
+                                    phoneEl.textContent = c.phone;
+                                    metaEl.appendChild(phoneEl);
+                                }
+                                link.appendChild(nameEl);
+                                link.appendChild(metaEl);
+                                resultsBox.appendChild(link);
+                            });
                         }
                         resultsBox.classList.remove('hidden');
                     })
@@ -605,6 +687,16 @@
     const progress = document.getElementById('shmsTopProgress');
     document.addEventListener('submit', function (e) {
         const form = e.target;
+        if (form.action && form.action.includes('/logout')) {
+            try {
+                sessionStorage.clear();
+                Object.keys(localStorage).forEach(k => {
+                    if (k.startsWith('therapy-draft-') || k.startsWith('shms_adm_draft') || k.startsWith('shms.')) {
+                        localStorage.removeItem(k);
+                    }
+                });
+            } catch (err) {}
+        }
         if (form.dataset.shmsNoLoading !== undefined) return;
         if (progress) { progress.classList.add('active'); }
         const submitter = e.submitter;

@@ -375,7 +375,8 @@
     }
 
     try {
-        const raw = localStorage.getItem(key);
+        localStorage.removeItem(key);
+        const raw = sessionStorage.getItem(key);
         if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && parsed.data) {
