@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\ClientGuardian;
 use App\Models\ReportDispatchLog;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
 use App\Services\ParentReportService;
 use Illuminate\Http\RedirectResponse;
@@ -14,27 +15,31 @@ use Illuminate\View\View;
 
 class ParentReportController extends Controller
 {
-    public function show(Request $request, Client $client, CentreScopeService $scope, ParentReportService $reportSvc): View
+    public function show(Request $request, Client $client, CentreScopeService $scope, ParentReportService $reportSvc, AuthorizationService $authz): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canDispatchParentReports(), 403);
+        abort_unless($user->hasPermission('reports.parent'), 403);
 
         $clientCentreId = $client->currentCentreId();
         if ($clientCentreId !== null) {
             $scope->assertCanAccessCentre($user, $clientCentreId);
         }
 
+        $canViewClinicalVitals = $authz->canViewClinicalChart($user)
+            && $clientCentreId !== null
+            && in_array($clientCentreId, $authz->accessibleClinicalCentreIds($user), true);
+
         $includeFee = $request->boolean('include_fees', true);
-        $report = $reportSvc->compileClientReportData($client, $includeFee);
+        $report = $reportSvc->compileClientReportData($client, $includeFee, $canViewClinicalVitals);
         $dispatchLogs = $client->reportDispatchLogs()->with(['guardian', 'dispatcher'])->limit(15)->get();
 
-        return view('reports.parent-report', compact('report', 'dispatchLogs', 'includeFee'));
+        return view('reports.parent-report', compact('report', 'dispatchLogs', 'includeFee', 'canViewClinicalVitals'));
     }
 
     public function dispatch(Request $request, Client $client, CentreScopeService $scope, ParentReportService $reportSvc): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canDispatchParentReports(), 403);
+        abort_unless($user->hasPermission('reports.parent'), 403);
 
         $clientCentreId = $client->currentCentreId();
         if ($clientCentreId !== null) {

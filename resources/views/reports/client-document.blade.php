@@ -193,6 +193,7 @@
                     </div>
                 </div>
             @elseif($docType === 'intake')
+                @php $showClinicalIntakeFields = (bool) ($canViewClinical ?? false); @endphp
                 <div class="grid sm:grid-cols-2 gap-4 text-xs">
                     <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
                         <div class="font-bold text-[#0B1F3A] uppercase border-b border-slate-100 pb-1 mb-2">{{ __('shms.doc_client_profile') }}</div>
@@ -200,9 +201,11 @@
                         <div><span class="text-slate-500">{{ __('shms.doc_gender_age') }}:</span> {{ $client->gender }} &bull; {{ $client->ageYears() !== null ? $client->ageYears() . ' ' . __('shms.years') : '—' }} ({{ __('shms.dob') }}: {{ $client->dob?->format('d M Y') ?? '—' }})</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_phone_nida') }}:</span> {{ $client->phone ?: '—' }} &bull; {{ $client->national_id ?: '—' }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_region_address') }}:</span> {{ $client->region ?: '—' }} / {{ $client->district_ward ?: '—' }} &mdash; {{ $client->home_address ?: '—' }}</div>
-                        <div><span class="text-slate-500">{{ __('shms.doc_primary_substance') }}:</span> <strong>{{ $client->substancesSummary() ?: ($client->primary_substance ?: '—') }}</strong></div>
-                        @if($client->allergies || $client->chronic_conditions)
-                            <div><span class="text-slate-500">{{ __('shms.doc_allergies_conditions') }}:</span> {{ $client->allergies ?: __('shms.none') }} &bull; {{ $client->chronic_conditions ?: __('shms.none') }}</div>
+                        @if($showClinicalIntakeFields)
+                            <div><span class="text-slate-500">{{ __('shms.doc_primary_substance') }}:</span> <strong>{{ $client->substancesSummary() ?: ($client->primary_substance ?: '—') }}</strong></div>
+                            @if($client->allergies || $client->chronic_conditions)
+                                <div><span class="text-slate-500">{{ __('shms.doc_allergies_conditions') }}:</span> {{ $client->allergies ?: __('shms.none') }} &bull; {{ $client->chronic_conditions ?: __('shms.none') }}</div>
+                            @endif
                         @endif
                     </div>
                     <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
@@ -212,7 +215,9 @@
                         <div><span class="text-slate-500">{{ __('shms.doc_admitted_at') }}:</span> {{ $admission->admitted_at?->format('d M Y') }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_planned_plan') }}:</span> {{ __('shms.doc_stay_months', ['months' => $admission->planned_months, 'date' => $admission->expected_discharge_at?->format('d M Y') ?? '—']) }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_referral_source') }}:</span> {{ $client->referral_source ?: '—' }}</div>
-                        <div><span class="text-slate-500">{{ __('shms.doc_screening') }}:</span> {{ strtoupper($admission->screening_hiv) }} / {{ strtoupper($admission->screening_hep_b) }} / {{ strtoupper($admission->screening_tb_general) }}</div>
+                        @if($showClinicalIntakeFields)
+                            <div><span class="text-slate-500">{{ __('shms.doc_screening') }}:</span> {{ strtoupper($admission->screening_hiv) }} / {{ strtoupper($admission->screening_hep_b) }} / {{ strtoupper($admission->screening_tb_general) }}</div>
+                        @endif
                         <div><span class="text-slate-500">{{ __('shms.doc_admitting_officer') }}:</span> {{ $admission->admittedByUser?->name ?? '—' }}</div>
                     </div>
                 </div>
@@ -236,7 +241,7 @@
                                         <td class="px-3 py-2 font-bold">{{ $g->full_name }}</td>
                                         <td class="px-3 py-2">{{ $g->relationship }}</td>
                                         <td class="px-3 py-2 font-mono">{{ $g->phone }}</td>
-                                        <td class="px-3 py-2 font-bold {{ $g->is_authorized_for_reports ? 'text-emerald-700' : 'text-red-600' }}">{{ $g->is_authorized_for_reports ? __('shms.doc_authorized') : __('shms.doc_restricted') }}</td>
+                                        <td class="px-3 py-2 font-bold {{ $g->can_receive_reports ? 'text-emerald-700' : 'text-red-600' }}">{{ $g->can_receive_reports ? __('shms.doc_authorized') : __('shms.doc_restricted') }}</td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">{{ __('shms.doc_no_guardian') }}</td></tr>

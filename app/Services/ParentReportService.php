@@ -8,11 +8,12 @@ class ParentReportService
 {
     /**
      * Compile RPT-01 Unified Client Master Progress Report data.
-     * Strictly excludes confidential clinical psychotherapy notes & confidential raw lab disclosures.
+     * Strictly excludes confidential clinical psychotherapy notes, confidential raw lab disclosures,
+     * and raw clinical vital measurements for non-clinical/parent viewers.
      */
-    public function compileClientReportData(Client $client, bool $includeFeeSummary = true): array
+    public function compileClientReportData(Client $client, bool $includeFeeSummary = true, bool $includeClinicalVitals = false): array
     {
-        $client->load([
+        $relations = [
             'guardians',
             'activeAdmission.centre',
             'activeAdmission.bed',
@@ -22,11 +23,14 @@ class ParentReportService
             'sessionAttendances.session',
             'behaviorIncidents' => fn ($q) => $q->where('share_with_parent', true)->orWhere('category', 'milestone'),
             'medicalConsultations.doctor',
-            'nursingVitals',
             'therapySessions.psychologist',
             'invoices',
             'payments',
-        ]);
+        ];
+        if ($includeClinicalVitals) {
+            $relations[] = 'nursingVitals';
+        }
+        $client->load($relations);
 
         $admission = $client->activeAdmission ?? $client->latestAdmission;
         $totalRolls = $client->rollCalls->count();
@@ -54,7 +58,7 @@ class ParentReportService
             ? round((float) $client->therapySessions->avg('progress_score'), 1)
             : null;
 
-        $latestVital = $client->nursingVitals->first();
+        $latestVital = $includeClinicalVitals ? $client->nursingVitals->first() : null;
         $doctorSafeNotes = $client->medicalConsultations
             ->pluck('parent_safe_note')
             ->filter()

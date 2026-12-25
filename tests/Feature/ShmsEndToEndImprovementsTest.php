@@ -81,7 +81,7 @@ class ShmsEndToEndImprovementsTest extends TestCase
 
     public function test_client_master_file_edit_photo_belongings_and_printable_rpt02_rpt03_rpt11(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $sup = User::where('email', 'sup.kigmen@shms.local')->firstOrFail();
         $cook = User::where('email', 'cook.kigmen@shms.local')->firstOrFail();
@@ -89,21 +89,19 @@ class ShmsEndToEndImprovementsTest extends TestCase
         $client = Client::where('client_code', 'SH-KIG-2026-014')->firstOrFail();
         $admission = $client->activeAdmission()->firstOrFail();
 
-        // Update profile with photo upload
+        // Update administrative profile with photo upload (non-clinical staff edits admin fields only)
         $this->actingAs($sup)->put(route('clients.update', $client), [
             'full_name' => $client->full_name,
             'alias_name' => 'Simba',
             'gender' => $client->gender,
             'phone' => '+255713111222',
-            'primary_substance' => 'Alcohol',
-            'risk_triggers_summary' => 'Weekend stress & peer pressure',
             'photo' => UploadedFile::fake()->image('client-avatar.jpg'),
         ])->assertRedirect();
 
         $client->refresh();
         $this->assertEquals('Simba', $client->alias_name);
         $this->assertNotNull($client->photo_path);
-        Storage::disk('public')->assertExists($client->photo_path);
+        Storage::disk('local')->assertExists($client->photo_path);
 
         // Belonging custody status update
         $belonging = ClientBelonging::create([
@@ -133,7 +131,7 @@ class ShmsEndToEndImprovementsTest extends TestCase
 
     public function test_nurse_can_record_opd_triage_vitals_and_supervisor_can_log_and_review_incident_with_photo(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $sup = User::where('email', 'sup.kigmen@shms.local')->firstOrFail();
         $nurse = User::where('email', 'nurse.mwanza@shms.local')->firstOrFail();
@@ -184,7 +182,7 @@ class ShmsEndToEndImprovementsTest extends TestCase
 
         $incident = BehaviorIncident::where('title', 'Minor Room Argument Resolved')->firstOrFail();
         $this->assertNotNull($incident->photo_path);
-        Storage::disk('public')->assertExists($incident->photo_path);
+        Storage::disk('local')->assertExists($incident->photo_path);
 
         $this->actingAs($sup)->post(route('operations.incidents.review', $incident))->assertRedirect();
         $incident->refresh();

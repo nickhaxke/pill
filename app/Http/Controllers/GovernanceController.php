@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\Centre;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,10 +20,37 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GovernanceController extends Controller
 {
+    /** @var array<int, string> */
+    private const CLINICAL_AUDIT_PHI_KEYS = [
+        'diagnosis',
+        'suicide_risk',
+        'suicide_risk_level',
+        'clearance',
+        'medical_clearance_decision',
+        'drug',
+        'drug_name',
+        'test_type',
+        'allergies',
+        'chronic_conditions',
+        'primary_substance',
+        'secondary_substances',
+        'relapse_risk',
+        'progress_score',
+        'score',
+        'tool',
+        'confidential_clinical_notes',
+        'clinical_recommendation',
+        'doctor_clearance_status',
+        'treatment_plan',
+        'chief_complaint',
+        'result_summary',
+        'outcome',
+    ];
+
     public function users(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->hasPermission('settings.users') || $user->roleEnum()->canManageGovernance(), 403);
+        abort_unless($user->hasPermission('settings.users'), 403);
 
         $staff = User::query()
             ->with('centres')
@@ -99,7 +128,7 @@ class GovernanceController extends Controller
         return back()->with('success', "Staff account '{$newUser->name}' created cleanly.");
     }
 
-    public function updateUserCentres(Request $request, User $staffMember): RedirectResponse
+    public function updateUserCentres(Request $request, User $staffMember, AuthorizationService $authz): RedirectResponse
     {
         $actor = $request->user();
         abort_unless($actor->hasPermission('settings.users'), 403, 'Only authorized administrators can update centre assignments.');
@@ -111,7 +140,8 @@ class GovernanceController extends Controller
         ]);
 
         $role = $staffMember->roleEnum();
-        $centreIds = array_map('intval', $data['centre_ids'] ?? []);
+        $centreIds = array_values(array_unique(array_map('intval', $data['centre_ids'] ?? [])));
+        $hasClinicalRole = $authz->canViewClinicalChart($staffMember);
 
         if ($role->scopeMode() === 'single' && count($centreIds) !== 1) {
             return back()->withErrors(['centre_ids' => "{$staffMember->name} has a single-centre role and requires exactly 1 centre."]);
@@ -124,12 +154,34 @@ class GovernanceController extends Controller
         $oldCentres = $staffMember->centres()->pluck('centres.id')->all();
         $oldActive = (bool) $staffMember->is_active;
 
-        if (! $role->isGlobal()) {
+        if (! $role->isGlobal() || $hasClinicalRole) {
             $pivot = [];
             foreach ($centreIds as $idx => $cid) {
                 $pivot[$cid] = ['is_primary' => $idx === 0];
             }
             $staffMember->centres()->sync($pivot);
+
+            // Keep clinical user_role.centre_id aligned when centres are removed from a user with clinical roles
+            if ($hasClinicalRole) {
+                $clinicalRoleIds = $staffMember->roles()
+                    ->whereHas('permissions', fn ($q) => $q->whereIn('slug', AuthorizationService::CLINICAL_CHART_PERMISSIONS))
+                    ->pluck('roles.id')
+                    ->all();
+                if (! empty($clinicalRoleIds)) {
+                    $fallbackCentreId = $centreIds[0] ?? null;
+                    DB::table('user_role')
+                        ->where('user_id', $staffMember->id)
+                        ->whereIn('role_id', $clinicalRoleIds)
+                        ->when(
+                            ! empty($centreIds),
+                            fn ($q) => $q->where(function ($inner) use ($centreIds) {
+                                $inner->whereNotNull('centre_id')->whereNotIn('centre_id', $centreIds);
+                            }),
+                            fn ($q) => $q->whereNotNull('centre_id')
+                        )
+                        ->update(['centre_id' => $fallbackCentreId]);
+                }
+            }
         }
 
         if ($request->has('is_active') && $staffMember->id !== $actor->id) {
@@ -151,7 +203,7 @@ class GovernanceController extends Controller
         return back()->with('success', "Updated centre assignments for {$staffMember->name}.");
     }
 
-    public function updateUser(Request $request, User $staffMember): RedirectResponse
+    public function updateUser(Request $request, User $staffMember, AuthorizationService $authz): RedirectResponse
     {
         $actor = $request->user();
         abort_unless($actor->hasPermission('settings.users'), 403, 'Only authorized administrators can update staff profiles.');
@@ -166,9 +218,14 @@ class GovernanceController extends Controller
 
         $newRole = UserRole::from($data['role_key']);
         $oldRole = $staffMember->roleEnum()->value;
+        $newDbRole = Role::where('slug', $newRole->value)->where('is_active', true)->first();
 
-        if ($staffMember->id === $actor->id && ! $newRole->canEditStaffAndRoles()) {
-            return back()->withErrors(['role_key' => 'You cannot demote your own Top Director account.']);
+        if ($staffMember->id === $actor->id) {
+            $newRoleHasSettingsUsers = $newDbRole
+                && $newDbRole->permissions()->where('slug', 'settings.users')->exists();
+            if (! $newRoleHasSettingsUsers) {
+                return back()->withErrors(['role_key' => 'You cannot demote your own administrative account.']);
+            }
         }
 
         $updatePayload = [
@@ -189,8 +246,49 @@ class GovernanceController extends Controller
             DB::table('sessions')->where('user_id', $staffMember->id)->delete();
         }
 
+        if ($oldRole !== $newRole->value) {
+            $oldDbRole = Role::where('slug', $oldRole)->first();
+            if ($oldDbRole) {
+                $staffMember->roles()->detach($oldDbRole->id);
+            }
+            if ($newDbRole) {
+                DB::table('user_role')
+                    ->where('user_id', $staffMember->id)
+                    ->update(['is_primary' => false]);
+
+                $existingPivot = DB::table('user_role')
+                    ->where('user_id', $staffMember->id)
+                    ->where('role_id', $newDbRole->id)
+                    ->first();
+
+                $assignedCentreId = $staffMember->centres()->orderByPivot('is_primary', 'desc')->value('centres.id');
+
+                if ($existingPivot) {
+                    DB::table('user_role')
+                        ->where('user_id', $staffMember->id)
+                        ->where('role_id', $newDbRole->id)
+                        ->update([
+                            'is_primary' => true,
+                            'assigned_by' => $actor->id,
+                            'updated_at' => now(),
+                        ]);
+                } else {
+                    $staffMember->roles()->attach($newDbRole->id, [
+                        'centre_id' => $newRole->isGlobal() ? null : $assignedCentreId,
+                        'is_primary' => true,
+                        'assigned_by' => $actor->id,
+                    ]);
+                }
+            }
+        }
+
+        $hasSecondaryClinicalRole = $authz->canViewClinicalChart($staffMember->fresh());
+
         if ($newRole->isGlobal()) {
-            $staffMember->centres()->sync([]);
+            // Preserve explicit centre assignments if this global user holds an authorized secondary clinical role
+            if (! $hasSecondaryClinicalRole) {
+                $staffMember->centres()->sync([]);
+            }
         } elseif ($newRole->scopeMode() === 'single') {
             $firstCentreId = $staffMember->centres()->orderByPivot('is_primary', 'desc')->value('centres.id')
                 ?? Centre::where('is_active', true)->orderBy('id')->value('id');
@@ -204,23 +302,6 @@ class GovernanceController extends Controller
             }
         }
 
-        if ($oldRole !== $newRole->value) {
-            $newDbRole = \App\Models\Role::where('slug', $newRole->value)->where('is_active', true)->first();
-            $oldDbRole = \App\Models\Role::where('slug', $oldRole)->first();
-            if ($oldDbRole) {
-                $staffMember->roles()->wherePivot('is_primary', true)->detach($oldDbRole->id);
-            }
-            if ($newDbRole) {
-                $staffMember->roles()->syncWithoutDetaching([
-                    $newDbRole->id => [
-                        'centre_id' => $staffMember->primaryCentreId(),
-                        'is_primary' => true,
-                        'assigned_by' => $actor->id,
-                    ],
-                ]);
-            }
-        }
-
         AuditLogger::record('user.updated', $staffMember, null, ['role_key' => $oldRole], [
             'name' => $staffMember->name,
             'role_key' => $newRole->value,
@@ -230,10 +311,12 @@ class GovernanceController extends Controller
         return back()->with('success', "Updated staff account '{$staffMember->name}'.");
     }
 
-    public function auditLogs(Request $request): View
+    public function auditLogs(Request $request, AuthorizationService $authz): View
     {
         $user = $request->user();
         abort_unless($user->hasPermission('settings.security'), 403);
+        $canViewClinicalAuditPhi = $authz->canViewClinicalChart($user);
+        $clinicalCentreIds = $canViewClinicalAuditPhi ? $authz->accessibleClinicalCentreIds($user) : [];
 
         $q = trim((string) $request->input('q', ''));
         $actionFilter = trim((string) $request->input('action', ''));
@@ -245,10 +328,18 @@ class GovernanceController extends Controller
             $perPage = 30;
         }
 
-        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo)
+        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo, $canViewClinicalAuditPhi)
             ->latest('id')
             ->paginate($perPage)
             ->withQueryString();
+
+        $logs->getCollection()->transform(function (AuditLog $log) use ($canViewClinicalAuditPhi, $clinicalCentreIds) {
+            if (! $canViewClinicalAuditPhi || $log->centre_id === null || ! in_array((int) $log->centre_id, $clinicalCentreIds, true)) {
+                return $this->redactClinicalPhiForViewer($log);
+            }
+
+            return $log;
+        });
 
         $centres = Centre::query()->where('is_active', true)->orderBy('id')->get();
         $actionPrefixes = ['user', 'inquiry', 'opd', 'admission', 'client', 'guardian', 'belonging', 'pimifo', 'roll_call', 'session', 'incident', 'handover', 'visitor', 'clinical', 'billing', 'kitchen', 'inventory', 'maintenance', 'requisition', 'report', 'settings', 'hr', 'aftercare'];
@@ -258,10 +349,12 @@ class GovernanceController extends Controller
         ));
     }
 
-    public function exportAuditLogs(Request $request): StreamedResponse
+    public function exportAuditLogs(Request $request, AuthorizationService $authz): StreamedResponse
     {
         $user = $request->user();
         abort_unless($user->hasPermission('settings.security'), 403);
+        $canViewClinicalAuditPhi = $authz->canViewClinicalChart($user);
+        $clinicalCentreIds = $canViewClinicalAuditPhi ? $authz->accessibleClinicalCentreIds($user) : [];
 
         $q = trim((string) $request->input('q', ''));
         $actionFilter = trim((string) $request->input('action', ''));
@@ -269,10 +362,18 @@ class GovernanceController extends Controller
         $dateFrom = trim((string) $request->input('date_from', ''));
         $dateTo = trim((string) $request->input('date_to', ''));
 
-        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo)
+        $logs = $this->auditLogQuery($q, $actionFilter, $centreFilter, $dateFrom, $dateTo, $canViewClinicalAuditPhi)
             ->latest('id')
             ->limit(5000)
             ->get();
+
+        $logs = $logs->map(function (AuditLog $log) use ($canViewClinicalAuditPhi, $clinicalCentreIds) {
+            if (! $canViewClinicalAuditPhi || $log->centre_id === null || ! in_array((int) $log->centre_id, $clinicalCentreIds, true)) {
+                return $this->redactClinicalPhiForViewer($log);
+            }
+
+            return $log;
+        });
 
         AuditLogger::record('report.audit_logs_exported', AuditLog::class, null, null, ['rows' => $logs->count()]);
 
@@ -307,17 +408,27 @@ class GovernanceController extends Controller
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function auditLogQuery(string $q, string $actionFilter, mixed $centreFilter, string $dateFrom, string $dateTo): Builder
+    private function auditLogQuery(string $q, string $actionFilter, mixed $centreFilter, string $dateFrom, string $dateTo, bool $canViewClinicalAuditPhi = false): Builder
     {
         return AuditLog::query()
             ->with(['user', 'centre'])
-            ->when($q !== '', function ($query) use ($q) {
+            ->when($q !== '', function ($query) use ($q, $canViewClinicalAuditPhi) {
                 $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like) {
+                $query->where(function ($inner) use ($like, $canViewClinicalAuditPhi) {
                     $inner->where('action', 'like', $like)
-                        ->orWhere('reason', 'like', $like)
                         ->orWhere('role_key', 'like', $like)
                         ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)->orWhere('email', 'like', $like));
+
+                    if ($canViewClinicalAuditPhi) {
+                        $inner->orWhere('reason', 'like', $like);
+                    } else {
+                        // Never allow search-side-channel inference on clinical/PIMIFO reason text
+                        $inner->orWhere(function ($reasonQ) use ($like) {
+                            $reasonQ->where('reason', 'like', $like)
+                                ->where('action', 'not like', 'clinical.%')
+                                ->where('action', 'not like', 'pimifo.%');
+                        });
+                    }
                 });
             })
             ->when($actionFilter !== '', fn ($query) => $query->where('action', 'like', $actionFilter.'%'))
@@ -325,5 +436,50 @@ class GovernanceController extends Controller
             ->when(is_numeric($centreFilter), fn ($query) => $query->where('centre_id', (int) $centreFilter))
             ->when($dateFrom !== '' && strtotime($dateFrom) !== false, fn ($query) => $query->whereDate('created_at', '>=', $dateFrom))
             ->when($dateTo !== '' && strtotime($dateTo) !== false, fn ($query) => $query->whereDate('created_at', '<=', $dateTo));
+    }
+
+    /**
+     * In-memory redaction of historical & live clinical PHI fields for non-clinical security auditors.
+     * Preserves forensic database records intact without exposing diagnosis, drugs, screenings, or suicide risk.
+     */
+    private function redactClinicalPhiForViewer(AuditLog $log): AuditLog
+    {
+        $sanitized = clone $log;
+        $action = (string) $sanitized->action;
+        $isClinicalAction = str_starts_with($action, 'clinical.') || str_starts_with($action, 'pimifo.');
+
+        if ($isClinicalAction && filled($sanitized->reason)) {
+            $sanitized->reason = '[REDACTED_CLINICAL_PHI]';
+        }
+
+        if (is_array($sanitized->old_values)) {
+            $sanitized->old_values = $this->redactPhiArray($sanitized->old_values);
+        }
+
+        if (is_array($sanitized->new_values)) {
+            $sanitized->new_values = $this->redactPhiArray($sanitized->new_values);
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function redactPhiArray(array $values): array
+    {
+        $result = [];
+        foreach ($values as $key => $val) {
+            if (is_string($key) && in_array(strtolower($key), self::CLINICAL_AUDIT_PHI_KEYS, true)) {
+                $result[$key] = '[REDACTED_CLINICAL_PHI]';
+            } elseif (is_array($val)) {
+                $result[$key] = $this->redactPhiArray($val);
+            } else {
+                $result[$key] = $val;
+            }
+        }
+
+        return $result;
     }
 }

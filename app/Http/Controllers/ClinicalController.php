@@ -185,7 +185,8 @@ class ClinicalController extends Controller
         );
 
         AuditLogger::record('clinical.opd_reviewed', $consultation, (int) $consultation->centre_id, null, [
-            'outcome' => $data['outcome'],
+            'consultation_id' => $consultation->id,
+            'reviewed' => true,
         ]);
 
         return back()->with('success', "Doctor assessment completed for {$consultation->visit_no}.");
@@ -230,7 +231,8 @@ class ClinicalController extends Controller
 
         AuditLogger::record('clinical.consultation_created', $consult, $centreId, null, [
             'client_id' => $clientId,
-            'diagnosis' => $consult->diagnosis,
+            'consultation_id' => $consult->id,
+            'has_diagnosis' => filled($consult->diagnosis),
         ]);
 
         return back()->with('success', 'Doctor consultation recorded cleanly.');
@@ -290,8 +292,9 @@ class ClinicalController extends Controller
         }
 
         AuditLogger::record('clinical.lab_uploaded', $lab, $centreId, null, [
-            'test_type' => $lab->test_type,
             'client_id' => $client->id,
+            'lab_record_id' => $lab->id,
+            'is_confidential' => (bool) $lab->is_confidential,
         ]);
 
         return back()->with('success', 'Lab screening record saved.');
@@ -377,8 +380,8 @@ class ClinicalController extends Controller
         }
 
         AuditLogger::record('clinical.prescription_created', $rx, (int) $admission->centre_id, null, [
-            'drug' => $rx->drug_name,
             'client_id' => $admission->client_id,
+            'prescription_id' => $rx->id,
         ]);
 
         return back()->with('success', "Prescription '{$rx->drug_name}' activated and sent to Nurse MAR Queue.");
@@ -573,7 +576,8 @@ class ClinicalController extends Controller
         });
 
         AuditLogger::record('clinical.mar_recorded', $mar, (int) $rx->centre_id, null, [
-            'drug' => $rx->drug_name,
+            'client_id' => $rx->client_id,
+            'prescription_id' => $rx->id,
             'slot' => $data['slot'],
             'status' => $data['status'],
         ]);
@@ -747,9 +751,9 @@ class ClinicalController extends Controller
         }
 
         AuditLogger::record('clinical.therapy_logged', $session, (int) $admission->centre_id, null, [
+            'client_id' => $admission->client_id,
+            'session_id' => $session->id,
             'mode' => $session->mode,
-            'relapse_risk' => $session->relapse_risk,
-            'progress_score' => $session->progress_score,
         ]);
 
         return back()->with('success', 'Counseling session saved with separated confidential & parent-safe summaries.');

@@ -383,11 +383,14 @@ class ReportHubController extends Controller
         ]);
     }
 
-    public function clientIntakeSheet(Request $request, Admission $admission, CentreScopeService $scope): View
+    public function clientIntakeSheet(Request $request, Admission $admission, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
         abort_unless($user->hasPermission('clients.view'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+
+        $canViewClinical = $authz->canViewClinicalChart($user)
+            && in_array((int) $admission->centre_id, $authz->accessibleClinicalCentreIds($user), true);
 
         $admission->load([
             'client.guardians',
@@ -403,6 +406,7 @@ class ReportHubController extends Controller
             'code' => 'RPT-02',
             'client' => $admission->client,
             'admission' => $admission,
+            'canViewClinical' => $canViewClinical,
         ]);
     }
 

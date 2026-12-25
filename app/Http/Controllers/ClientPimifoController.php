@@ -168,9 +168,8 @@ class ClientPimifoController extends Controller
 
         AuditLogger::record('pimifo.assessment_saved', $assessment, $centreId, null, [
             'client_id' => $client->id,
+            'assessment_id' => $assessment->id,
             'group' => $group,
-            'suicide_risk' => $assessment->suicide_risk_level,
-            'clearance' => $assessment->medical_clearance_decision,
         ]);
 
         return redirect()
@@ -209,8 +208,8 @@ class ClientPimifoController extends Controller
         ]);
 
         AuditLogger::record('pimifo.score_logged', $scoreRow, $centreId, null, [
-            'tool' => $scoreRow->tool_code,
-            'score' => $scoreRow->score,
+            'client_id' => $client->id,
+            'score_id' => $scoreRow->id,
         ]);
 
         return redirect()

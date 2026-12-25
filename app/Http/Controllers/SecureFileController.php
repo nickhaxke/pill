@@ -30,7 +30,7 @@ class SecureFileController extends Controller
 
         AuditLogger::record('clinical.lab_viewed', $labRecord, (int) $labRecord->centre_id, null, [
             'client_id' => $labRecord->client_id,
-            'test_type' => $labRecord->test_type,
+            'lab_record_id' => $labRecord->id,
         ]);
 
         return $this->streamPrivateOrLegacy($labRecord->attachment_path);

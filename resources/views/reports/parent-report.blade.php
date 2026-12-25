@@ -167,7 +167,7 @@
                 <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
                     1. {{ __('shms.medical_wellness') }}
                 </h3>
-                @if($report['latest_vital'])
+                @if(($canViewClinicalVitals ?? false) && $report['latest_vital'])
                     @php $v = $report['latest_vital']; @endphp
                     <div class="text-xs font-mono bg-teal-50/60 border border-teal-200 rounded-lg p-3 text-[#0B1F3A]">
                         {{ __('shms.vitals') }} ({{ $v->recorded_at->format('d M Y H:i') }}): BP {{ $v->bp_systolic ?? '-' }}/{{ $v->bp_diastolic ?? '-' }} mmHg &bull; {{ __('shms.pulse') }} {{ $v->pulse ?? '-' }} bpm &bull; {{ __('shms.temperature') }} {{ $v->temp_c ?? '-' }}°C &bull; {{ __('shms.weight') }} {{ $v->weight_kg ?? '-' }} kg

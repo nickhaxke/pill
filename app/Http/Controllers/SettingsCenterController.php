@@ -1,0 +1,634 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AppSetting;
+use App\Models\Centre;
+use App\Models\CentreSetting;
+use App\Models\Department;
+use App\Models\Permission;
+use App\Models\Position;
+use App\Models\Role;
+use App\Models\ServiceTariff;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class SettingsCenterController extends Controller
+{
+    /**
+     * @return array<string, array{title: string, desc: string, permission: string, icon: string, accent: string}>
+     */
+    public static function categories(): array
+    {
+        return [
+            'general' => [
+                'title' => 'General Settings',
+                'desc' => 'Institution identity, contact details, timezone, date format, default language & currency.',
+                'permission' => 'settings.general',
+                'icon' => 'building',
+                'accent' => 'bg-teal-50 text-[#0F766E]',
+            ],
+            'organization' => [
+                'title' => 'Organization Settings',
+                'desc' => 'Leadership hierarchy, departments, positions, reporting lines, and HQ/Centre structure.',
+                'permission' => 'settings.organization',
+                'icon' => 'sitemap',
+                'accent' => 'bg-indigo-50 text-indigo-700',
+            ],
+            'centres' => [
+                'title' => 'Centres & Facilities',
+                'desc' => 'Centre registration, facility status, accommodation rooms, beds, and per-centre overrides.',
+                'permission' => 'settings.centres',
+                'icon' => 'home',
+                'accent' => 'bg-sky-50 text-sky-700',
+            ],
+            'users' => [
+                'title' => 'Users & Staff',
+                'desc' => 'Staff accounts, activation/suspension, department/centre links, and multi-role assignments.',
+                'permission' => 'settings.users',
+                'icon' => 'users',
+                'accent' => 'bg-emerald-50 text-emerald-700',
+            ],
+            'roles' => [
+                'title' => 'Roles & Permissions',
+                'desc' => 'Role management, granular role-permission matrix, data scopes, and separation of duties.',
+                'permission' => 'settings.roles',
+                'icon' => 'shield',
+                'accent' => 'bg-violet-50 text-violet-700',
+            ],
+            'finance' => [
+                'title' => 'Finance Settings',
+                'desc' => 'Currency, payment channels, invoice/receipt numbering, approval ceilings & refund rules.',
+                'permission' => 'settings.finance',
+                'icon' => 'cash',
+                'accent' => 'bg-amber-50 text-amber-700',
+            ],
+            'clinical' => [
+                'title' => 'Clinical Settings',
+                'desc' => 'PIMIFO assessment defaults, treatment durations, medication controls & discharge rules.',
+                'permission' => 'settings.clinical',
+                'icon' => 'heart',
+                'accent' => 'bg-rose-50 text-rose-700',
+            ],
+            'hr' => [
+                'title' => 'HR Settings',
+                'desc' => 'Employment types, attendance policies, leave entitlements, and payroll deduction rates.',
+                'permission' => 'settings.hr',
+                'icon' => 'briefcase',
+                'accent' => 'bg-cyan-50 text-cyan-700',
+            ],
+            'inventory' => [
+                'title' => 'Inventory Settings',
+                'desc' => '4-store categories, units, reorder thresholds, FIFO expiry locks & valuation methods.',
+                'permission' => 'settings.inventory',
+                'icon' => 'cube',
+                'accent' => 'bg-orange-50 text-orange-700',
+            ],
+            'notifications' => [
+                'title' => 'Notifications',
+                'desc' => 'In-app alerts, SMTP email configuration, SMS/WhatsApp templates & escalation rules.',
+                'permission' => 'settings.notifications',
+                'icon' => 'bell',
+                'accent' => 'bg-fuchsia-50 text-fuchsia-700',
+            ],
+            'security' => [
+                'title' => 'Security Settings',
+                'desc' => 'Password policy, session timeout, login throttling, active sessions & audit logging.',
+                'permission' => 'settings.security',
+                'icon' => 'lock',
+                'accent' => 'bg-red-50 text-red-700',
+            ],
+            'system' => [
+                'title' => 'System & Maintenance',
+                'desc' => 'Application health, database metrics, cache management, backup policy & error logs.',
+                'permission' => 'settings.system',
+                'icon' => 'server',
+                'accent' => 'bg-slate-100 text-slate-700',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array<int, array{key: string, label: string, type: string, default: string, options?: array<string, string>}>>
+     */
+    public static function fieldSchemas(): array
+    {
+        return [
+            'general' => [
+                ['key' => 'institution_name', 'label' => 'Institution Name', 'type' => 'text', 'default' => 'Pillimissanah Foundation (PIMIFO) Sober House'],
+                ['key' => 'institution_address', 'label' => 'Headquarters Address', 'type' => 'text', 'default' => 'P.O. Box 36259, Kigamboni, Dar es Salaam, Tanzania'],
+                ['key' => 'institution_phone', 'label' => 'Official Contact Phone', 'type' => 'text', 'default' => '+255 715 744 464'],
+                ['key' => 'institution_email', 'label' => 'Official Email', 'type' => 'email', 'default' => 'info@pimifo.or.tz'],
+                ['key' => 'institution_website', 'label' => 'Official Website', 'type' => 'text', 'default' => 'https://pimifo.or.tz'],
+                ['key' => 'default_timezone', 'label' => 'Time Zone', 'type' => 'select', 'default' => 'Africa/Dar_es_Salaam', 'options' => ['Africa/Dar_es_Salaam' => 'Africa/Dar_es_Salaam (EAT)', 'UTC' => 'UTC']],
+                ['key' => 'date_format', 'label' => 'Date Format', 'type' => 'select', 'default' => 'd M Y', 'options' => ['d M Y' => '23 Dec 2026', 'Y-m-d' => '2026-12-23', 'd/m/Y' => '23/12/2026']],
+                ['key' => 'default_language', 'label' => 'Default Language', 'type' => 'select', 'default' => 'en', 'options' => ['en' => 'English', 'sw' => 'Kiswahili']],
+                ['key' => 'default_currency', 'label' => 'Default Currency', 'type' => 'select', 'default' => 'TZS', 'options' => ['TZS' => 'TZS — Tanzanian Shilling', 'USD' => 'USD — US Dollar']],
+            ],
+            'finance' => [
+                ['key' => 'invoice_prefix', 'label' => 'Invoice Number Prefix', 'type' => 'text', 'default' => 'INV'],
+                ['key' => 'receipt_prefix', 'label' => 'Receipt Number Prefix', 'type' => 'text', 'default' => 'REC'],
+                ['key' => 'enabled_payment_methods', 'label' => 'Payment Methods (comma-separated)', 'type' => 'text', 'default' => 'cash,mobile_money,bank_transfer'],
+                ['key' => 'manager_requisition_limit_tzs', 'label' => 'General Manager Requisition Limit (TZS)', 'type' => 'number', 'default' => '300000'],
+                ['key' => 'marejesho_deadline_hours', 'label' => 'Marejesho Retirement Deadline (Hours)', 'type' => 'number', 'default' => '72'],
+                ['key' => 'enforce_opd_payment_gate', 'label' => 'Enforce OPD Pre-Payment Gate', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'discharge_requires_zero_balance', 'label' => 'Require Zero Balance / Credit Clearance at Discharge', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'block_overdue_requisitions', 'label' => 'Block New Requisitions for Overdue Custodians', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'refund_requires_director_approval', 'label' => 'Refunds & Caution Forfeitures Require HQ Approval', 'type' => 'bool', 'default' => '1'],
+            ],
+            'clinical' => [
+                ['key' => 'default_intake_months', 'label' => 'Default Residential Program Duration (Months)', 'type' => 'number', 'default' => '3'],
+                ['key' => 'probation_days', 'label' => 'Resident Probation Window (Days)', 'type' => 'number', 'default' => '90'],
+                ['key' => 'detox_observation_days', 'label' => 'Detox Close-Observation Window (Days)', 'type' => 'number', 'default' => '14'],
+                ['key' => 'clinical_require_doctor_clearance', 'label' => 'Require Doctor Medical Clearance on PIMIFO Intake', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'clinical_private_file_storage', 'label' => 'Enforce Private Authenticated Storage for Lab PDFs', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'clinical_aftercare_default_interval_days', 'label' => 'Default Aftercare Check-In Interval (Days)', 'type' => 'number', 'default' => '30'],
+            ],
+            'hr' => [
+                ['key' => 'hr_standard_work_hours', 'label' => 'Standard Shift Duration (Hours)', 'type' => 'number', 'default' => '8'],
+                ['key' => 'hr_annual_leave_days', 'label' => 'Annual Leave Entitlement (Days)', 'type' => 'number', 'default' => '28'],
+                ['key' => 'hr_sick_leave_days', 'label' => 'Paid Sick Leave Entitlement (Days)', 'type' => 'number', 'default' => '14'],
+                ['key' => 'hr_nssf_employee_pct', 'label' => 'Statutory NSSF Deduction Rate (%)', 'type' => 'number', 'default' => '10'],
+                ['key' => 'hr_require_leave_separation', 'label' => 'Enforce Separation of Duties on Leave & Payroll Approval', 'type' => 'bool', 'default' => '1'],
+            ],
+            'inventory' => [
+                ['key' => 'inventory_valuation_method', 'label' => 'Stock Valuation Method', 'type' => 'select', 'default' => 'weighted_avg', 'options' => ['weighted_avg' => 'Weighted Average Cost', 'fifo' => 'FIFO Batch Cost']],
+                ['key' => 'inventory_expiry_warning_days', 'label' => 'Expiry Warning Lead Time (Days)', 'type' => 'number', 'default' => '30'],
+                ['key' => 'inventory_enforce_expiry_lock', 'label' => 'Enforce Rule 6.1 Expired Clinical Stock Lock', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'inventory_stocktake_requires_hq', 'label' => 'Require HQ Approval for Stock-Take Variances', 'type' => 'bool', 'default' => '1'],
+            ],
+            'notifications' => [
+                ['key' => 'notify_compliance_cutoff_time', 'label' => 'Daily Compliance Alert Cutoff (EAT)', 'type' => 'text', 'default' => '19:30'],
+                ['key' => 'notify_email_enabled', 'label' => 'Enable SMTP Email Notifications', 'type' => 'bool', 'default' => '0'],
+                ['key' => 'notify_sms_provider', 'label' => 'SMS Gateway Provider', 'type' => 'select', 'default' => 'none', 'options' => ['none' => 'Disabled', 'beem' => 'Beem Africa (Tanzania)', 'nextsms' => 'NextSMS (Tanzania)']],
+                ['key' => 'notify_whatsapp_enabled', 'label' => 'Enable WhatsApp Parent Report Dispatch Link', 'type' => 'bool', 'default' => '1'],
+            ],
+            'security' => [
+                ['key' => 'security_min_password_length', 'label' => 'Minimum Password Length', 'type' => 'number', 'default' => '8'],
+                ['key' => 'security_session_timeout_minutes', 'label' => 'Session Idle Timeout (Minutes)', 'type' => 'number', 'default' => '120'],
+                ['key' => 'security_max_login_attempts', 'label' => 'Max Failed Login Attempts Before Lockout', 'type' => 'number', 'default' => '5'],
+                ['key' => 'security_enforce_sod', 'label' => 'Enforce Strict Separation of Duties Across Multi-Role Staff', 'type' => 'bool', 'default' => '1'],
+                ['key' => 'security_audit_csv_exports', 'label' => 'Audit Log All CSV & Report Exports', 'type' => 'bool', 'default' => '1'],
+            ],
+            'system' => [
+                ['key' => 'system_backup_schedule', 'label' => 'Target Database Backup Schedule', 'type' => 'select', 'default' => 'daily_0200', 'options' => ['daily_0200' => 'Daily at 02:00 EAT', 'twice_daily' => 'Twice Daily (02:00 & 14:00)', 'weekly' => 'Weekly']],
+                ['key' => 'system_backup_retention_days', 'label' => 'Backup Retention Window (Days)', 'type' => 'number', 'default' => '30'],
+            ],
+        ];
+    }
+
+    public function index(Request $request, AuthorizationService $authz): View
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.view'), 403, 'Settings Center access is restricted.');
+
+        $visibleCategories = [];
+        foreach (self::categories() as $slug => $meta) {
+            if ($authz->hasPermission($user, $meta['permission'])) {
+                $visibleCategories[$slug] = $meta;
+            }
+        }
+
+        $summary = [
+            'centres' => Centre::count(),
+            'departments' => Department::count(),
+            'roles' => Role::count(),
+            'permissions' => Permission::count(),
+            'active_users' => User::where('is_active', true)->count(),
+            'active_sessions' => DB::table('sessions')->whereNotNull('user_id')->count(),
+        ];
+
+        return view('settings.center', compact('visibleCategories', 'summary'));
+    }
+
+    public function show(Request $request, string $category, AuthorizationService $authz): View
+    {
+        $categories = self::categories();
+        abort_unless(isset($categories[$category]), 404);
+
+        $user = $request->user();
+        $meta = $categories[$category];
+        abort_unless($authz->hasPermission($user, $meta['permission']), 403, "You do not have permission for {$meta['title']}.");
+
+        $centres = Centre::withCount('beds')->orderBy('id')->get();
+        $selectedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+
+        $fields = self::fieldSchemas()[$category] ?? [];
+        $values = [];
+        foreach ($fields as $f) {
+            $globalVal = AppSetting::getVal($f['key'], $f['default']);
+            $values[$f['key']] = $selectedCentreId
+                ? (CentreSetting::getForCentre($selectedCentreId, $f['key'], $globalVal) ?? $globalVal)
+                : $globalVal;
+        }
+
+        // Extra domain data for specialized categories
+        $departments = $category === 'organization' || $category === 'users'
+            ? Department::with(['head', 'positions'])->withCount('users')->orderBy('name')->get()
+            : collect();
+        $positions = $category === 'organization' || $category === 'users'
+            ? Position::with('department')->orderBy('title')->get()
+            : collect();
+        $roles = in_array($category, ['roles', 'users'], true)
+            ? Role::with('permissions')->withCount('users')->orderBy('name')->get()
+            : collect();
+        $permissions = $category === 'roles'
+            ? Permission::orderBy('module')->orderBy('slug')->get()->groupBy('module')
+            : collect();
+        $staff = in_array($category, ['users', 'organization'], true)
+            ? User::with(['department', 'position', 'manager', 'roles', 'centres'])->orderBy('name')->get()
+            : collect();
+        $tariffs = $category === 'finance' ? ServiceTariff::orderBy('category')->orderBy('code')->get() : collect();
+        $activeSessions = $category === 'security'
+            ? DB::table('sessions')
+                ->leftJoin('users', 'users.id', '=', 'sessions.user_id')
+                ->select('sessions.id', 'sessions.user_id', 'sessions.ip_address', 'sessions.last_activity', 'users.name', 'users.email', 'users.role_key')
+                ->whereNotNull('sessions.user_id')
+                ->orderByDesc('sessions.last_activity')
+                ->limit(30)
+                ->get()
+            : collect();
+        $systemHealth = $category === 'system' ? [
+            'php_version' => PHP_VERSION,
+            'laravel_version' => app()->version(),
+            'db_driver' => config('database.default'),
+            'cache_store' => config('cache.default'),
+            'session_driver' => config('session.driver'),
+            'app_env' => config('app.env'),
+            'app_debug' => config('app.debug') ? 'ON (Disable in Production)' : 'OFF',
+            'app_timezone' => config('app.timezone'),
+        ] : [];
+
+        return view('settings.category', compact(
+            'category',
+            'meta',
+            'categories',
+            'fields',
+            'values',
+            'centres',
+            'selectedCentreId',
+            'departments',
+            'positions',
+            'roles',
+            'permissions',
+            'staff',
+            'tariffs',
+            'activeSessions',
+            'systemHealth',
+        ));
+    }
+
+    public function update(Request $request, string $category, AuthorizationService $authz): RedirectResponse
+    {
+        $categories = self::categories();
+        abort_unless(isset($categories[$category]), 404);
+
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, $categories[$category]['permission']), 403);
+
+        $fields = self::fieldSchemas()[$category] ?? [];
+        $selectedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
+        if ($selectedCentreId !== null) {
+            Centre::findOrFail($selectedCentreId);
+        }
+
+        $rules = [];
+        foreach ($fields as $f) {
+            $rules["settings.{$f['key']}"] = match ($f['type']) {
+                'number' => ['required', 'numeric', 'min:0'],
+                'email' => ['nullable', 'email', 'max:191'],
+                'bool' => ['nullable'],
+                default => ['nullable', 'string', 'max:255'],
+            };
+        }
+        $data = $request->validate($rules);
+
+        $changed = [];
+        foreach ($fields as $f) {
+            $k = $f['key'];
+            $val = $f['type'] === 'bool'
+                ? (isset($data['settings'][$k]) ? '1' : '0')
+                : (string) ($data['settings'][$k] ?? $f['default']);
+
+            if ($selectedCentreId !== null) {
+                CentreSetting::updateOrCreate(
+                    ['centre_id' => $selectedCentreId, 'key' => $k],
+                    ['category' => $category, 'value' => $val, 'value_type' => $f['type'], 'updated_by' => $user->id]
+                );
+            } else {
+                AppSetting::updateOrCreate(
+                    ['key' => $k],
+                    ['value' => $val, 'value_type' => $f['type'], 'label' => $f['label'], 'updated_by' => $user->id]
+                );
+            }
+            $changed[$k] = $val;
+        }
+
+        AuditLogger::record("settings.{$category}_updated", AppSetting::class, $selectedCentreId, null, $changed);
+
+        return redirect()
+            ->route('settings.center.show', array_filter(['category' => $category, 'centre_id' => $selectedCentreId]))
+            ->with('success', "{$categories[$category]['title']} saved successfully.");
+    }
+
+    public function storeDepartment(Request $request, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:40', 'unique:departments,code'],
+            'name' => ['required', 'string', 'max:120'],
+            'scope_type' => ['required', 'in:hq,centre,both'],
+            'head_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $dept = Department::create([
+            'code' => strtoupper(trim($data['code'])),
+            'name' => trim($data['name']),
+            'scope_type' => $data['scope_type'],
+            'head_user_id' => $data['head_user_id'] ?? null,
+            'description' => $data['description'] ?? null,
+            'is_active' => true,
+        ]);
+
+        AuditLogger::record('settings.department_created', $dept, null, null, ['code' => $dept->code, 'name' => $dept->name]);
+
+        return redirect()->route('settings.center.show', 'organization')->with('success', "Department '{$dept->name}' created.");
+    }
+
+    public function updateDepartment(Request $request, Department $department, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'scope_type' => ['required', 'in:hq,centre,both'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $old = ['name' => $department->name, 'scope_type' => $department->scope_type];
+        $department->update($data);
+
+        AuditLogger::record('settings.department_updated', $department, null, $old, $data);
+
+        return redirect()->route('settings.center.show', 'organization')->with('success', "Department '{$department->name}' updated.");
+    }
+
+    public function toggleDepartment(Request $request, Department $department, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        if ($department->is_active && $department->users()->where('is_active', true)->exists()) {
+            return redirect()->route('settings.center.show', 'organization')
+                ->withErrors(['department' => "Cannot deactivate '{$department->name}' while active staff are assigned to it."]);
+        }
+
+        $department->update(['is_active' => ! $department->is_active]);
+        AuditLogger::record('settings.department_toggled', $department, null, null, ['is_active' => $department->is_active]);
+
+        return redirect()->route('settings.center.show', 'organization')
+            ->with('success', "Department '{$department->name}' ".($department->is_active ? 'activated' : 'deactivated').'.');
+    }
+
+    public function storePosition(Request $request, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:40', 'unique:positions,code'],
+            'title' => ['required', 'string', 'max:120'],
+            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'hierarchy_level' => ['required', 'in:executive,general_management,centre_management,department_management,supervision,staff'],
+        ]);
+
+        $pos = Position::create([
+            'code' => strtoupper(trim($data['code'])),
+            'title' => trim($data['title']),
+            'department_id' => (int) $data['department_id'],
+            'hierarchy_level' => $data['hierarchy_level'],
+            'is_active' => true,
+        ]);
+
+        AuditLogger::record('settings.position_created', $pos, null, null, ['code' => $pos->code, 'title' => $pos->title]);
+
+        return redirect()->route('settings.center.show', 'organization')->with('success', "Position '{$pos->title}' created.");
+    }
+
+    public function updatePosition(Request $request, Position $position, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'hierarchy_level' => ['required', 'in:executive,general_management,centre_management,department_management,supervision,staff'],
+        ]);
+
+        $old = ['title' => $position->title, 'hierarchy_level' => $position->hierarchy_level];
+        $position->update($data);
+
+        AuditLogger::record('settings.position_updated', $position, null, $old, $data);
+
+        return redirect()->route('settings.center.show', 'organization')->with('success', "Position '{$position->title}' updated.");
+    }
+
+    public function togglePosition(Request $request, Position $position, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.organization'), 403);
+
+        if ($position->is_active && $position->users()->where('is_active', true)->exists()) {
+            return redirect()->route('settings.center.show', 'organization')
+                ->withErrors(['position' => "Cannot deactivate position '{$position->title}' while active staff hold it."]);
+        }
+
+        $position->update(['is_active' => ! $position->is_active]);
+        AuditLogger::record('settings.position_toggled', $position, null, null, ['is_active' => $position->is_active]);
+
+        return redirect()->route('settings.center.show', 'organization')
+            ->with('success', "Position '{$position->title}' ".($position->is_active ? 'activated' : 'deactivated').'.');
+    }
+
+    public function storeRole(Request $request, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.roles'), 403);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'tier_group' => ['required', 'in:hq,clinical,ops'],
+            'scope_mode' => ['required', 'in:global,multi,single'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'permission_ids' => ['nullable', 'array'],
+            'permission_ids.*' => ['integer', 'exists:permissions,id'],
+        ]);
+
+        $slug = Str::slug($data['name'], '_');
+        $existing = Role::where('slug', $slug)->first();
+        if ($existing && $existing->is_system) {
+            abort(403, 'System-defined roles cannot be overwritten.');
+        }
+
+        $role = Role::updateOrCreate(
+            ['slug' => $slug],
+            [
+                'name' => trim($data['name']),
+                'tier_group' => $data['tier_group'],
+                'scope_mode' => $data['scope_mode'],
+                'is_system' => false,
+                'description' => $data['description'] ?? null,
+                'is_active' => true,
+            ]
+        );
+
+        $role->permissions()->sync(array_map('intval', $data['permission_ids'] ?? []));
+        AuditLogger::record('settings.role_saved', $role, null, null, ['slug' => $role->slug, 'permissions' => count($data['permission_ids'] ?? [])]);
+
+        return redirect()->route('settings.center.show', 'roles')->with('success', "Role '{$role->name}' saved.");
+    }
+
+    public function syncRolePermissions(Request $request, Role $role, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.roles'), 403);
+
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:120'],
+            'permission_ids' => ['nullable', 'array'],
+            'permission_ids.*' => ['integer', 'exists:permissions,id'],
+        ]);
+
+        if (! $role->is_system && ! empty($data['name'])) {
+            $role->update(['name' => trim($data['name'])]);
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $data['permission_ids'] ?? [])));
+
+        // Option A Governance Enforcement: Top Director must NEVER hold clinical.* permissions
+        if ($role->slug === 'top_director') {
+            $hasClinicalPerms = Permission::whereIn('id', $ids)
+                ->where('slug', 'like', 'clinical.%')
+                ->exists();
+            abort_if($hasClinicalPerms, 403, 'Option A governance policy prohibits assigning clinical permissions to Top Director.');
+
+            $essentialIds = Permission::whereIn('slug', ['settings.view', 'settings.roles', 'settings.users', 'settings.security'])->pluck('id')->all();
+            $ids = array_values(array_unique(array_merge($ids, $essentialIds)));
+        }
+
+        $role->permissions()->sync($ids);
+
+        AuditLogger::record('settings.role_permissions_updated', $role, null, null, ['permission_count' => count($ids)]);
+
+        return redirect()->route('settings.center.show', 'roles')->with('success', "Permissions updated for role '{$role->name}'.");
+    }
+
+    public function toggleRole(Request $request, Role $role, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.roles'), 403);
+        abort_if($role->is_system, 403, 'System-defined roles cannot be deactivated.');
+
+        $role->update(['is_active' => ! $role->is_active]);
+        AuditLogger::record('settings.role_toggled', $role, null, null, ['is_active' => $role->is_active]);
+
+        return redirect()->route('settings.center.show', 'roles')
+            ->with('success', "Custom role '{$role->name}' ".($role->is_active ? 'activated' : 'deactivated').'.');
+    }
+
+    public function assignUserRolesAndOrg(Request $request, User $staffMember, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.users'), 403);
+
+        $data = $request->validate([
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'position_id' => ['nullable', 'integer', 'exists:positions,id'],
+            'reports_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'base_salary' => ['nullable', 'numeric', 'min:0'],
+            'role_ids_submitted' => ['nullable', 'boolean'],
+            'role_ids' => ['nullable', 'array'],
+            'role_ids.*' => ['integer', 'exists:roles,id'],
+        ]);
+
+        $shouldSyncRoles = $request->boolean('role_ids_submitted') || $request->has('role_ids');
+        $roleIds = array_values(array_unique(array_map('intval', $data['role_ids'] ?? [])));
+
+        if ($shouldSyncRoles && (int) $staffMember->id === (int) $user->id && empty($roleIds)) {
+            return redirect()->route('settings.center.show', 'users')
+                ->withErrors(['role_ids' => 'You cannot remove all roles from your own account.']);
+        }
+
+        $reportsTo = ! empty($data['reports_to_user_id']) && (int) $data['reports_to_user_id'] !== (int) $staffMember->id
+            ? (int) $data['reports_to_user_id']
+            : null;
+
+        $staffMember->update([
+            'department_id' => $data['department_id'] ?? $staffMember->department_id,
+            'position_id' => $data['position_id'] ?? $staffMember->position_id,
+            'reports_to_user_id' => $reportsTo,
+            'base_salary' => isset($data['base_salary']) ? (float) $data['base_salary'] : $staffMember->base_salary,
+        ]);
+
+        if ($shouldSyncRoles) {
+            $existingPivots = DB::table('user_role')
+                ->where('user_id', $staffMember->id)
+                ->pluck('centre_id', 'role_id')
+                ->all();
+            $explicitCentreId = $staffMember->centres()->orderByPivot('is_primary', 'desc')->value('centres.id');
+
+            $pivot = [];
+            foreach ($roleIds as $idx => $rid) {
+                $pivot[$rid] = [
+                    'centre_id' => array_key_exists($rid, $existingPivots)
+                        ? $existingPivots[$rid]
+                        : ($explicitCentreId !== null ? (int) $explicitCentreId : null),
+                    'is_primary' => $idx === 0,
+                    'assigned_by' => $user->id,
+                ];
+            }
+            $staffMember->roles()->sync($pivot);
+        }
+
+        AuditLogger::record('settings.user_org_roles_updated', $staffMember, null, null, [
+            'department_id' => $staffMember->department_id,
+            'role_ids' => $shouldSyncRoles ? $roleIds : $staffMember->roles()->pluck('roles.id')->all(),
+        ]);
+
+        return redirect()->route('settings.center.show', 'users')->with('success', "Updated organization & roles for {$staffMember->name}.");
+    }
+
+    public function terminateSession(Request $request, string $sessionId, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.security'), 403);
+
+        DB::table('sessions')->where('id', $sessionId)->delete();
+        AuditLogger::record('settings.session_terminated', User::class, null, null, ['session_id' => substr($sessionId, 0, 8).'***']);
+
+        return redirect()->route('settings.center.show', 'security')->with('success', 'Active session terminated.');
+    }
+
+    public function clearSystemCache(Request $request, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.system'), 403);
+
+        Artisan::call('view:clear');
+        AuditLogger::record('settings.cache_cleared', AppSetting::class, null, null, ['by' => $user->id]);
+
+        return redirect()->route('settings.center.show', 'system')->with('success', 'Compiled views & caches refreshed.');
+    }
+}

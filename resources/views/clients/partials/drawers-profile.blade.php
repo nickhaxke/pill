@@ -61,22 +61,24 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div>
-                            <label for="edit_substance" class="block font-semibold text-slate-700 mb-1">{{ __('shms.substance') }} *</label>
-                            <input id="edit_substance" type="text" name="primary_substance" value="{{ old('primary_substance', $client->primary_substance) }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
-                        </div>
-                        <div>
-                            <label for="edit_secondary" class="block font-semibold text-slate-700 mb-1">{{ __('shms.secondary_substances') }}</label>
-                            <input id="edit_secondary" type="text" name="secondary_substances" value="{{ old('secondary_substances', $client->secondary_substances) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
-                        </div>
-                        <div>
-                            <label for="edit_allergies" class="block font-semibold text-slate-700 mb-1">{{ __('shms.allergies') }}</label>
-                            <input id="edit_allergies" type="text" name="allergies" value="{{ old('allergies', $client->allergies) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
-                        </div>
-                        <div>
-                            <label for="edit_chronic" class="block font-semibold text-slate-700 mb-1">{{ __('shms.chronic_conditions') }}</label>
-                            <input id="edit_chronic" type="text" name="chronic_conditions" value="{{ old('chronic_conditions', $client->chronic_conditions) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
-                        </div>
+                        @if($canClinical ?? false)
+                            <div>
+                                <label for="edit_substance" class="block font-semibold text-slate-700 mb-1">{{ __('shms.substance') }} *</label>
+                                <input id="edit_substance" type="text" name="primary_substance" value="{{ old('primary_substance', $client->primary_substance) }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
+                            </div>
+                            <div>
+                                <label for="edit_secondary" class="block font-semibold text-slate-700 mb-1">{{ __('shms.secondary_substances') }}</label>
+                                <input id="edit_secondary" type="text" name="secondary_substances" value="{{ old('secondary_substances', $client->secondary_substances) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
+                            </div>
+                            <div>
+                                <label for="edit_allergies" class="block font-semibold text-slate-700 mb-1">{{ __('shms.allergies') }}</label>
+                                <input id="edit_allergies" type="text" name="allergies" value="{{ old('allergies', $client->allergies) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
+                            </div>
+                            <div>
+                                <label for="edit_chronic" class="block font-semibold text-slate-700 mb-1">{{ __('shms.chronic_conditions') }}</label>
+                                <input id="edit_chronic" type="text" name="chronic_conditions" value="{{ old('chronic_conditions', $client->chronic_conditions) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30">
+                            </div>
+                        @endif
                         <div class="sm:col-span-2">
                             <label for="edit_photo" class="block font-semibold text-slate-700 mb-1">{{ __('shms.update_photo') }}</label>
                             <input id="edit_photo" type="file" name="photo" accept="image/*" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-slate-50 text-xs">

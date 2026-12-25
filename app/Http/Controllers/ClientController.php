@@ -551,13 +551,44 @@ class ClientController extends Controller
         ));
     }
 
-    public function update(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
+    /** @var array<int, string> */
+    private const CLINICAL_PROFILE_FIELDS = [
+        'primary_substance',
+        'secondary_substances',
+        'substance_duration',
+        'substance_route',
+        'substance_frequency',
+        'substance_dosage',
+        'last_use_date',
+        'prior_rehab_history',
+        'relapse_reason',
+        'motivation_notes',
+        'allergies',
+        'chronic_conditions',
+        'physical_disability',
+        'criminal_record_flag',
+        'criminal_record_notes',
+    ];
+
+    public function update(Request $request, Client $client, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->hasPermission('admissions.manage'), 403);
         $clientCentreId = $this->assertClientScope($scope, $user, $client);
 
-        $data = $request->validate([
+        $canEditClinicalFields = $authz->canViewClinicalChart($user)
+            && $clientCentreId !== null
+            && in_array($clientCentreId, $authz->accessibleClinicalCentreIds($user), true);
+
+        if (! $canEditClinicalFields) {
+            foreach (self::CLINICAL_PROFILE_FIELDS as $clinicalField) {
+                if ($request->exists($clinicalField)) {
+                    abort(403, 'Clinical medical and substance fields can only be modified by authorized clinical staff.');
+                }
+            }
+        }
+
+        $rules = [
             'first_name' => ['nullable', 'string', 'max:80'],
             'middle_name' => ['nullable', 'string', 'max:80'],
             'last_name' => ['nullable', 'string', 'max:80'],
@@ -580,28 +611,35 @@ class ClientController extends Controller
             'education_level' => ['nullable', 'string', 'max:80'],
             'profession' => ['nullable', 'string', 'max:120'],
             'occupation' => ['nullable', 'string', 'max:120'],
-            'physical_disability' => ['nullable', 'string', 'max:191'],
-            'criminal_record_flag' => ['nullable', 'boolean'],
-            'criminal_record_notes' => ['nullable', 'string', 'max:500'],
-            'primary_substance' => ['required', 'string', 'max:120'],
-            'secondary_substances' => ['nullable', 'string', 'max:191'],
-            'substance_duration' => ['nullable', 'string', 'max:80'],
-            'substance_route' => ['nullable', 'string', 'max:60'],
-            'substance_frequency' => ['nullable', 'string', 'max:120'],
-            'substance_dosage' => ['nullable', 'string', 'max:120'],
-            'last_use_date' => ['nullable', 'date'],
-            'prior_rehab_history' => ['nullable', 'string'],
-            'relapse_reason' => ['nullable', 'string'],
-            'motivation_notes' => ['nullable', 'string'],
-            'allergies' => ['nullable', 'string', 'max:255'],
-            'chronic_conditions' => ['nullable', 'string', 'max:255'],
             'emergency_contact_name' => ['nullable', 'string', 'max:191'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
             'emergency_contact_relation' => ['nullable', 'string', 'max:80'],
             'consent_signed' => ['nullable', 'boolean'],
-        ]);
+        ];
 
-        $old = $client->only(['full_name', 'phone', 'national_id', 'allergies', 'chronic_conditions', 'primary_substance', 'consent_signed']);
+        if ($canEditClinicalFields) {
+            $rules = array_merge($rules, [
+                'physical_disability' => ['nullable', 'string', 'max:191'],
+                'criminal_record_flag' => ['nullable', 'boolean'],
+                'criminal_record_notes' => ['nullable', 'string', 'max:500'],
+                'primary_substance' => ['sometimes', 'required', 'string', 'max:120'],
+                'secondary_substances' => ['nullable', 'string', 'max:191'],
+                'substance_duration' => ['nullable', 'string', 'max:80'],
+                'substance_route' => ['nullable', 'string', 'max:60'],
+                'substance_frequency' => ['nullable', 'string', 'max:120'],
+                'substance_dosage' => ['nullable', 'string', 'max:120'],
+                'last_use_date' => ['nullable', 'date'],
+                'prior_rehab_history' => ['nullable', 'string'],
+                'relapse_reason' => ['nullable', 'string'],
+                'motivation_notes' => ['nullable', 'string'],
+                'allergies' => ['nullable', 'string', 'max:255'],
+                'chronic_conditions' => ['nullable', 'string', 'max:255'],
+            ]);
+        }
+
+        $data = $request->validate($rules);
+
+        $old = $client->only(['full_name', 'phone', 'national_id', 'consent_signed']);
 
         $nameParts = Client::resolveNameParts(
             $data['first_name'] ?? null,
@@ -612,22 +650,33 @@ class ClientController extends Controller
 
         $payload = array_merge(collect($data)->except(['photo', 'consent_signed', 'criminal_record_flag'])->all(), $nameParts);
         $payload['consent_signed'] = $request->boolean('consent_signed');
-        if ($request->has('criminal_record_flag')) {
+        if ($canEditClinicalFields && $request->has('criminal_record_flag')) {
             $payload['criminal_record_flag'] = $request->boolean('criminal_record_flag');
+        }
+        if (! $canEditClinicalFields) {
+            $payload = collect($payload)->except(self::CLINICAL_PROFILE_FIELDS)->all();
         }
 
         if ($request->hasFile('photo')) {
             $payload['photo_path'] = $request->file('photo')->store('clients', 'local');
         }
 
+        $clinicalChanged = $canEditClinicalFields && collect(self::CLINICAL_PROFILE_FIELDS)
+            ->contains(fn (string $f) => array_key_exists($f, $payload));
+
         $client->update($payload);
+
+        $newAudit = $client->only(['full_name', 'phone', 'national_id', 'consent_signed']);
+        if ($clinicalChanged) {
+            $newAudit['clinical_profile_updated'] = true;
+        }
 
         AuditLogger::record(
             'client.updated',
             $client,
             $clientCentreId,
             $old,
-            $client->only(['full_name', 'phone', 'national_id', 'allergies', 'chronic_conditions', 'primary_substance', 'consent_signed'])
+            $newAudit
         );
 
         return back()->with('success', "Client master file ({$client->client_code}) updated.");
