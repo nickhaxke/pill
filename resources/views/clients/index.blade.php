@@ -253,6 +253,10 @@
                                                     Doctor Check &rarr;
                                                 </a>
                                             @endif
+                                        @elseif($intake && $intake->hasValidDoctorClearance() && $intake->admission_id === null)
+                                            <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-teal-50 text-[#0F766E] border border-teal-200">
+                                                Ready for Room/Bed
+                                            </span>
                                         @elseif($intake && ! in_array($intake->intake_stage, \App\Models\AdmissionIntake::TERMINAL_STAGES, true))
                                             <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-teal-50 text-[#0F766E] border border-teal-200">
                                                 {{ $intake->stageLabel() }}

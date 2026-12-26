@@ -6,12 +6,13 @@
 @php
     $centreQueryParam = $centreId > 0 ? $centreId : 'all';
     $queueView = request('queue') === 'cleared' ? 'cleared' : 'waiting';
-    $tabs = [
-        'arrivals' => ['label' => 'Day-1 Arrivals', 'badge' => $kpis['arrivals_awaiting'], 'alert' => $kpis['arrivals_awaiting'] > 0],
-        'residents' => ['label' => 'Active Residents', 'badge' => $kpis['active_residents'], 'alert' => $flaggedVitals->isNotEmpty()],
-        'orders' => ['label' => 'Prescriptions & Labs', 'badge' => $pendingLabReviews->count(), 'alert' => $pendingLabReviews->isNotEmpty()],
-        'referrals' => ['label' => 'Referrals & Discharge', 'badge' => $referrals->total(), 'alert' => false],
+    $pageTitles = [
+        'arrivals' => ['title' => 'Day-1 Arrivals & Medical Clearance', 'sub' => 'Assess newly registered arrivals and issue Section R clearance before Room & Bed allocation.'],
+        'residents' => ['title' => 'Active Residents & Clinical Reviews', 'sub' => 'Monitor active residents, acknowledge abnormal vitals, and record follow-up medical reviews.'],
+        'orders' => ['title' => 'Prescriptions & Laboratory Orders', 'sub' => 'Issue residential prescriptions and sign off pending laboratory investigation results.'],
+        'referrals' => ['title' => 'External Referrals & Medical Discharge', 'sub' => 'Track hospital referrals with return reassessment and record medical/AMA clinical closures.'],
     ];
+    $currentHeading = $pageTitles[$activeTab] ?? $pageTitles['arrivals'];
     $episodeAssessment = $selectedIntake?->assessment ?? $selectedClient?->latestAssessment;
     $episodeVitals = $selectedClient
         ? $selectedClient->nursingVitals->filter(fn ($v) => $selectedIntake
@@ -34,48 +35,22 @@
 @endphp
 
 <div class="max-w-[1440px] mx-auto space-y-4">
-    {{-- Compact Enterprise Header + Underline Tabs (Zero Duplicate Centre/Search Controls) --}}
-    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
-        <div class="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-[#0F172A] text-teal-400 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2h-3.5l-1-1h-5l-1 1H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                </div>
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h1 class="text-base sm:text-lg font-bold text-[#0F172A] tracking-tight">Doctor Clinical Workspace</h1>
-                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">{{ $scopeLabel }}</span>
-                    </div>
-                </div>
+    {{-- Clean Single-Line Section Header (Zero Duplicate Tabs or Search Controls) --}}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-lg font-bold text-[#0F172A] tracking-tight">{{ $currentHeading['title'] }}</h1>
+                <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">{{ $scopeLabel }}</span>
             </div>
-
-            <div class="flex items-center gap-2 text-xs">
-                @if(($otherCentresPendingArrivalsCount ?? 0) > 0)
-                    <a href="{{ route('clinical.doctor', ['centre_id' => 'all', 'tab' => 'arrivals']) }}"
-                       class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100 transition">
-                        {{ $otherCentresPendingArrivalsCount }} arrival(s) awaiting Doctor review in your other assigned centre(s) &rarr;
-                    </a>
-                @endif
-                <a href="{{ route('dashboard') }}" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition">
-                    Overview
-                </a>
-            </div>
+            <p class="text-xs text-slate-500 mt-0.5">{{ $currentHeading['sub'] }}</p>
         </div>
 
-        {{-- Clean Enterprise Underline Tab Bar --}}
-        <div class="px-5 border-t border-slate-100 flex items-center gap-6 overflow-x-auto text-xs" role="tablist">
-            @foreach($tabs as $tabKey => $tabMeta)
-                @php $isAct = $activeTab === $tabKey; @endphp
-                <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'tab' => $tabKey, 'intake_id' => $selectedIntake?->id, 'admission_id' => $selectedAdmission?->id, 'client_id' => $selectedClient?->id])) }}"
-                   role="tab" aria-selected="{{ $isAct ? 'true' : 'false' }}"
-                   class="relative py-3 inline-flex items-center gap-2 whitespace-nowrap font-semibold border-b-2 transition {{ $isAct ? 'border-[#0D9488] text-[#0F172A]' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
-                    <span>{{ $tabMeta['label'] }}</span>
-                    <span class="px-1.5 py-0.5 rounded-full font-mono text-[10.5px] {{ $isAct ? 'bg-[#0D9488]/12 text-[#0F766E] font-bold' : ($tabMeta['alert'] ? 'bg-amber-100 text-[#D97706] font-bold' : 'bg-slate-100 text-slate-500') }}">
-                        {{ $tabMeta['badge'] }}
-                    </span>
-                </a>
-            @endforeach
-        </div>
+        @if(($otherCentresPendingArrivalsCount ?? 0) > 0)
+            <a href="{{ route('clinical.doctor', ['centre_id' => 'all', 'tab' => 'arrivals']) }}"
+               class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition">
+                {{ $otherCentresPendingArrivalsCount }} arrival(s) awaiting Doctor review in your other assigned centre(s) &rarr;
+            </a>
+        @endif
     </div>
 
     @if($errors->any())
@@ -93,9 +68,9 @@
     {{-- TAB 1: DAY-1 ARRIVALS & MEDICAL CLEARANCE (ENTERPRISE EMR SPLIT-PANE) --}}
     {{-- ===================================================================== --}}
     @if($activeTab === 'arrivals')
-        <div class="grid lg:grid-cols-12 gap-4 items-start">
-            {{-- Left Queue Rail --}}
-            <aside class="lg:col-span-3 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div class="flex flex-col lg:flex-row gap-5 items-start">
+            {{-- Left Queue Rail (Fixed 288px on Desktop) --}}
+            <aside class="w-full lg:w-72 shrink-0 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
                 <div class="p-2.5 bg-slate-50/80 border-b border-slate-200/80 grid grid-cols-2 gap-1 text-[11px] font-semibold">
                     <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'arrivals', 'queue' => 'waiting']) }}"
                        class="py-1.5 px-2 rounded-lg text-center transition {{ $queueView === 'waiting' ? 'bg-white text-[#0F172A] shadow-2xs ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800' }}">
@@ -138,7 +113,7 @@
             </aside>
 
             {{-- Right Enterprise Clinical Assessment Chart --}}
-            <div class="lg:col-span-9">
+            <div class="flex-1 min-w-0 w-full">
                 @if($selectedIntake && $selectedClient)
                     @php
                         $isSectionRFinalized = (bool) ($selectedIntake->assessment?->is_finalized);
@@ -456,8 +431,8 @@
                 </div>
             @endif
 
-            <div class="grid lg:grid-cols-12 gap-4 items-start">
-                <aside class="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+            <div class="flex flex-col lg:flex-row gap-5 items-start">
+                <aside class="w-full lg:w-80 shrink-0 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
                     <form method="GET" action="{{ route('clinical.doctor') }}" class="p-3 bg-slate-50/70 border-b border-slate-200/80 flex gap-2">
                         <input type="hidden" name="centre_id" value="{{ $centreQueryParam }}">
                         <input type="hidden" name="tab" value="residents">
@@ -494,7 +469,7 @@
                     @endif
                 </aside>
 
-                <div class="lg:col-span-8">
+                <div class="flex-1 min-w-0 w-full">
                     @if($selectedClient && $selectedAdmission)
                         <div class="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
                             <div class="px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">

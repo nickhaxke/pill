@@ -407,7 +407,7 @@ class NavigationRegistry
                 'items' => [
                     [
                         'key' => 'reports_hub',
-                        'label' => __('shms.nav_sub_reports_hub'),
+                        'label' => app()->getLocale() === 'sw' ? 'Ripoti' : 'Reports',
                         'url' => route('reports.hub'),
                         'route' => 'reports.hub',
                         'permission' => 'reports.view',
