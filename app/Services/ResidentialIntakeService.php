@@ -735,8 +735,12 @@ class ResidentialIntakeService
         abort_unless($this->authz->hasPermission($user, 'finance.billing'), 403);
         $this->scope->assertCanAccessCentre($user, (int) $intake->centre_id);
 
-        if (! $intake->hasValidDoctorClearance() && ! $intake->emergency_flag) {
-            throw ValidationException::withMessages(['intake' => 'Doctor Section R clinical clearance is required before setting up residential admission billing.']);
+        if (in_array($intake->intake_stage, [
+            AdmissionIntake::STAGE_EXTERNAL_REFERRAL,
+            AdmissionIntake::STAGE_NOT_APPROVED,
+            AdmissionIntake::STAGE_WITHDRAWN,
+        ], true)) {
+            throw ValidationException::withMessages(['intake' => 'Cannot generate residential billing for a closed, rejected, or externally referred intake.']);
         }
 
         return DB::transaction(function () use ($user, $intake, $data) {
@@ -1041,25 +1045,15 @@ class ResidentialIntakeService
     }
 
     /**
-     * Validate all Stage 7 hard gates before bed assignment & residential admission creation.
+     * Validate hard gates before bed assignment & residential admission creation.
+     * Owner-approved rule: Doctor Section R clinical clearance is the sole mandatory gate before bed assignment;
+     * unpaid balances are tracked by Cashier in parallel and never prevent a cleared client from getting a room/bed.
      */
     public function assertReadyForBedAssignment(AdmissionIntake $intake, RoomBed $bed, int $centreId): void
     {
         if (! $intake->hasValidDoctorClearance()) {
             throw ValidationException::withMessages([
                 'admission_intake_id' => 'Hard Gate Blocked: Mandatory Doctor Section R Medical Clearance is required before bed assignment.',
-            ]);
-        }
-
-        if (! $intake->hasValidAdmissionApproval()) {
-            throw ValidationException::withMessages([
-                'admission_intake_id' => 'Hard Gate Blocked: Authorized admission approval (admissions.approve) is required before room/bed allocation.',
-            ]);
-        }
-
-        if (! $intake->hasValidFinancialClearance() && ! $intake->hasValidEmergencyBypass()) {
-            throw ValidationException::withMessages([
-                'admission_intake_id' => "Hard Gate Blocked: Financial clearance is '{$intake->financial_clearance_status}'. Full payment, verified sponsorship, approved payment plan, formal waiver, or an authorized emergency bypass is required.",
             ]);
         }
 

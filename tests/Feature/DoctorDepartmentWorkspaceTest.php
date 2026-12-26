@@ -192,7 +192,7 @@ class DoctorDepartmentWorkspaceTest extends TestCase
         ])->assertRedirect();
 
         $intake2->refresh();
-        $this->assertSame(AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE, $intake2->intake_stage);
+        $this->assertSame(AdmissionIntake::STAGE_READY_FOR_BED, $intake2->intake_stage);
         $this->assertTrue($intake2->hasValidDoctorClearance());
 
         $audit = AuditLog::where('action', 'intake.doctor_cleared')

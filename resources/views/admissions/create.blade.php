@@ -40,34 +40,130 @@
     @endif
 
     @if(isset($residentialIntake) && $residentialIntake)
-        <div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
-            <span>
-                <strong class="font-mono">{{ $residentialIntake->intake_ref }}</strong> &bull; <strong>{{ $residentialIntake->client?->displayName() }}</strong>
-                &middot; Doctor: <strong>{{ strtoupper((string) $residentialIntake->doctor_clearance_status) }}</strong>
-                &middot; Auth: <strong>{{ strtoupper((string) $residentialIntake->decision_status) }}</strong>
-                &middot; Cashier: <strong>{{ $residentialIntake->hasValidEmergencyBypass() ? 'EMERGENCY BYPASS' : strtoupper(str_replace('_', ' ', (string) $residentialIntake->financial_clearance_status)) }}</strong>
-            </span>
-            <a href="{{ route('clients.show', $residentialIntake->client_id) }}" class="font-bold text-[#0D9488] underline">{{ __('shms.client_file') }}</a>
-        </div>
-    @elseif(isset($readyForBedIntakes) && $readyForBedIntakes->isNotEmpty() && !$opdVisit)
-        <div class="bg-white border border-teal-200 rounded-xl p-4 space-y-2.5 text-xs">
-            <div class="flex items-center justify-between">
-                <h2 class="text-sm font-bold text-[#0F172A]">{{ __('shms.intake_stage_ready_for_bed') }} ({{ $readyForBedIntakes->count() }})</h2>
-                <span class="text-[11px] font-semibold text-[#0D9488]">All mandatory clinical, financial &amp; authorization gates satisfied</span>
+        {{-- ================================================================= --}}
+        {{-- FAST 1-STEP ROOM & BED ALLOCATION (ZERO REPEATED FORMS!)          --}}
+        {{-- ================================================================= --}}
+        @php
+            $centreBeds = ($bedsByCentre[$residentialIntake->centre_id] ?? collect())->where('status', 'available')->values();
+            $isPaid = $residentialIntake->hasValidFinancialClearance();
+        @endphp
+        <form method="POST" action="{{ route('admissions.store') }}" class="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 text-xs">
+            @csrf
+            <input type="hidden" name="admission_intake_id" value="{{ $residentialIntake->id }}">
+            <input type="hidden" name="existing_client_id" value="{{ $residentialIntake->client_id }}">
+            <input type="hidden" name="centre_id" value="{{ $residentialIntake->centre_id }}">
+            <input type="hidden" name="generate_initial_bill" value="{{ $residentialIntake->billingAgreement ? '0' : '1' }}">
+
+            {{-- Client Summary Strip --}}
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <div class="text-lg font-bold text-[#0F172A]">{{ $residentialIntake->client?->displayName() }}</div>
+                    <div class="font-mono text-[11px] text-slate-500 mt-0.5">
+                        {{ $residentialIntake->client?->client_code }} &middot; {{ $residentialIntake->intake_ref }} &middot; {{ $residentialIntake->centre?->name }}
+                    </div>
+                    @if($residentialIntake->client?->primaryGuardian)
+                        <div class="text-[11px] text-slate-500 mt-1">
+                            Guardian: <strong>{{ $residentialIntake->client->primaryGuardian->full_name }}</strong> ({{ $residentialIntake->client->primaryGuardian->phone }})
+                        </div>
+                    @endif
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">Doctor Cleared ✓</span>
+                    @if($isPaid)
+                        <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">Paid ✓</span>
+                    @else
+                        <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#D97706] font-semibold">Unpaid (Cashier Tracks)</span>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Step 1: Pick Room & Available Bed --}}
+            <div class="space-y-2.5">
+                <label class="block text-sm font-bold text-[#0F172A]">Select Room &amp; Bed ({{ $centreBeds->count() }} available in {{ $residentialIntake->centre?->code }}) *</label>
+                @if($centreBeds->isNotEmpty())
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        @foreach($centreBeds as $bed)
+                            <label class="relative cursor-pointer">
+                                <input type="radio" name="bed_id" value="{{ $bed->id }}" @checked((string) old('bed_id') === (string) $bed->id || ($loop->first && !old('bed_id'))) required class="peer sr-only">
+                                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 peer-checked:border-[#0D9488] peer-checked:bg-teal-50/70 peer-checked:ring-2 peer-checked:ring-[#0D9488]/30 transition">
+                                    <div class="font-bold text-[#0F172A]">{{ $bed->displayLabel() }}</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">Available</div>
+                                </div>
+                            </label>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 font-semibold">
+                        No available beds in {{ $residentialIntake->centre?->name }}. Free or activate a bed in Settings first.
+                    </div>
+                @endif
+            </div>
+
+            {{-- Admission Date & Stay Length --}}
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Admission Date *</label>
+                    <input type="date" name="admitted_at" value="{{ old('admitted_at', today()->toDateString()) }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Planned Stay (Months) *</label>
+                    <select name="planned_months" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-semibold">
+                        @foreach([1 => '1 Month', 3 => '3 Months (Standard)', 6 => '6 Months', 9 => '9 Months', 12 => '12 Months'] as $mVal => $mLabel)
+                            <option value="{{ $mVal }}" @selected((int) old('planned_months', $defaultMonths) === $mVal)>{{ $mLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            {{-- Optional Belongings & Notes Tucked Away --}}
+            <details class="rounded-xl border border-slate-200 px-4 py-3">
+                <summary class="cursor-pointer font-semibold text-slate-600">Optional: Client Belongings &amp; Admission Notes</summary>
+                <div class="grid sm:grid-cols-2 gap-3 mt-3">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Belongings (one item per line)</label>
+                        <textarea name="belongings_items" rows="2" placeholder="Phone, Watch, Wallet..." class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('belongings_items') }}</textarea>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Admission Notes</label>
+                        <textarea name="intake_notes" rows="2" placeholder="Optional house note..." class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('intake_notes') }}</textarea>
+                    </div>
+                </div>
+            </details>
+
+            {{-- Clean 2-Button Action Footer --}}
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <a href="{{ route('admissions.create') }}" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">&larr; Back to Queue</a>
+                <button type="submit" @disabled($centreBeds->isEmpty()) class="px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white font-bold cursor-pointer">
+                    Confirm Room &amp; Complete Admission &rarr;
+                </button>
+            </div>
+        </form>
+    @else
+    @if(isset($readyForBedIntakes) && $readyForBedIntakes->isNotEmpty() && !$opdVisit)
+        <div class="bg-white border border-teal-200 rounded-2xl p-5 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0F172A]">Doctor-Cleared Clients Ready for Room &amp; Bed ({{ $readyForBedIntakes->count() }})</h2>
+                    <p class="text-[11px] text-slate-500">Pick a client below to assign a Room &amp; Bed in 1 step. Unpaid balances stay tracked by Cashier.</p>
+                </div>
             </div>
             <div class="divide-y divide-slate-100">
                 @foreach($readyForBedIntakes as $rfb)
-                    <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div class="py-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <span class="font-mono font-bold text-[#0F172A]">{{ $rfb->intake_ref }}</span>
-                            <strong class="ml-1">{{ $rfb->client?->displayName() }}</strong>
-                            <span class="ml-1 text-slate-500 font-mono">({{ $rfb->centre?->code }})</span>
-                            @if($rfb->hasValidEmergencyBypass())
-                                <span class="ml-1 px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold">EMERGENCY BYPASS</span>
-                            @endif
+                            <div class="font-bold text-sm text-[#0F172A]">{{ $rfb->client?->displayName() }}</div>
+                            <div class="font-mono text-[11px] text-slate-500 mt-0.5">
+                                {{ $rfb->intake_ref }} &middot; {{ $rfb->centre?->code }}
+                                <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-sans font-semibold">Doctor ✓</span>
+                                @if($rfb->hasValidFinancialClearance())
+                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-sans font-semibold">Paid ✓</span>
+                                @else
+                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] font-sans font-semibold">Unpaid (Cashier Tracks)</span>
+                                @endif
+                            </div>
                         </div>
-                        <a href="{{ route('admissions.create', ['intake_id' => $rfb->id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
-                            {{ __('shms.admit_to_bed') }} &rarr;
+                        <a href="{{ route('admissions.create', ['intake_id' => $rfb->id]) }}" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
+                            Assign Room &amp; Bed &rarr;
                         </a>
                     </div>
                 @endforeach
@@ -477,6 +573,7 @@
             </div>
         </div>
     </form>
+    @endif
 </div>
 @endsection
 

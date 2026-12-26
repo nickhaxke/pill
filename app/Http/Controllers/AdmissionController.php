@@ -64,12 +64,16 @@ class AdmissionController extends Controller
             ->groupBy('centre_id');
 
         $readyForBedIntakes = AdmissionIntake::query()
-            ->with(['client.primaryGuardian', 'centre:id,code,name', 'doctorClearer:id,name', 'decider:id,name'])
+            ->with(['client.primaryGuardian', 'centre:id,code,name', 'doctorClearer:id,name', 'decider:id,name', 'billingAgreement.invoices'])
             ->whereIn('centre_id', $accessibleIds)
-            ->where('intake_stage', AdmissionIntake::STAGE_READY_FOR_BED)
-            ->orderByDesc('emergency_bypass_approved')
-            ->latest('decided_at')
-            ->get();
+            ->whereNull('admission_id')
+            ->whereNotIn('intake_stage', AdmissionIntake::TERMINAL_STAGES)
+            ->whereNotNull('doctor_cleared_at')
+            ->orderByDesc('emergency_flag')
+            ->latest('doctor_cleared_at')
+            ->get()
+            ->filter(fn (AdmissionIntake $i) => $i->hasValidDoctorClearance())
+            ->values();
 
         $existingClients = Client::query()
             ->with('primaryGuardian')
@@ -435,7 +439,11 @@ class AdmissionController extends Controller
                 ]);
             }
 
-            if ($generateBill) {
+            $shouldGenerateBill = $intake
+                ? ($intake->billingAgreement === null && array_key_exists('generate_initial_bill', $data) ? (bool) $data['generate_initial_bill'] : $intake->billingAgreement === null)
+                : $generateBill;
+
+            if ($shouldGenerateBill) {
                 $centre = Centre::findOrFail($centreId);
                 $kitResolved = ServiceTariff::resolveForCentre('TRF-KIT01', $centreId, 100000);
                 $stayResolved = ServiceTariff::resolveForCentre($centre->monthlyTariffCode(), $centreId, $centre->monthlyFallbackFee());
@@ -452,6 +460,7 @@ class AdmissionController extends Controller
 
                 $agreement = ClientBillingAgreement::create([
                     'admission_id' => $admission->id,
+                    'admission_intake_id' => $intake?->id,
                     'opd_consultation_id' => $opdId,
                     'client_id' => $client->id,
                     'payer_mode' => $payerMode,
@@ -460,9 +469,12 @@ class AdmissionController extends Controller
                     'sponsor_monthly_share' => $sponsorShare,
                     'family_monthly_share' => max(0, $monthlyFee - $sponsorShare),
                     'billing_cycle_day' => $admittedAt->day,
-                    'financial_clearance_status' => 'open',
+                    'financial_clearance_status' => 'unpaid',
                     'created_by' => $user->id,
                 ]);
+                if ($intake) {
+                    $intake->update(['billing_agreement_id' => $agreement->id]);
+                }
 
                 $period = $admittedAt->format('Y-m');
                 if ($kitTariff && $kitResolved['price'] > 0) {

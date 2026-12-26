@@ -164,13 +164,9 @@ class DoctorClinicalService
             }
 
             if (in_array($clearanceStatus, $admittableDecisions, true)) {
-                if ($locked->hasValidAdmissionApproval() && ($locked->hasValidFinancialClearance() || $locked->hasValidEmergencyBypass())) {
-                    $nextStage = AdmissionIntake::STAGE_READY_FOR_BED;
-                } elseif ($locked->hasValidFinancialClearance()) {
-                    $nextStage = AdmissionIntake::STAGE_AWAITING_GM_DECISION;
-                } else {
-                    $nextStage = AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE;
-                }
+                // Owner-approved simplified flow: Doctor clinical clearance is the sole gate before Room/Bed allocation;
+                // Cashier tracks billing & unpaid balances in parallel without trapping clients from getting a bed.
+                $nextStage = AdmissionIntake::STAGE_READY_FOR_BED;
             } elseif ($clearanceStatus === 'hospital_referral') {
                 $nextStage = AdmissionIntake::STAGE_EXTERNAL_REFERRAL;
             } elseif ($clearanceStatus === 'not_cleared') {
@@ -253,10 +249,21 @@ class DoctorClinicalService
                     ['admissions.manage'],
                     'info',
                     'intake_ready_for_bed',
-                    "Ready for Bed Allocation: {$updatedIntake->intake_ref}",
-                    "All mandatory clearances completed for {$updatedIntake->intake_ref}. Proceed to bed allocation.",
+                    "Doctor Cleared — Ready for Bed: {$updatedIntake->intake_ref}",
+                    "Doctor completed Section R clearance for {$updatedIntake->intake_ref}. Proceed with room/bed allocation.",
                     route('admissions.create', ['intake_id' => $updatedIntake->id])
                 );
+                if (! $updatedIntake->hasValidFinancialClearance()) {
+                    AlertService::notifyCentreByPermissions(
+                        (int) $updatedIntake->centre_id,
+                        ['finance.billing'],
+                        'info',
+                        'intake_awaiting_cashier',
+                        "Unpaid Admission Client — Billing Ready: {$updatedIntake->intake_ref}",
+                        "{$updatedIntake->intake_ref} cleared by Doctor and currently unpaid. Track debtor billing or collect payment.",
+                        route('cashier.payments.create', ['intake_id' => $updatedIntake->id])
+                    );
+                }
             }
         }
 
