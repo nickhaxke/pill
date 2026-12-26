@@ -68,6 +68,7 @@ class ReportHubController extends Controller
         $canManageBilling = $authz->hasPermission($user, 'finance.billing');
         $canAccessInventory = $authz->hasPermission($user, 'inventory.manage');
         $canDispatchParentReports = $authz->hasPermission($user, 'reports.parent');
+        $canViewExecutiveReport = $authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive');
         $csvCounts = [
             'RPT-12' => ClientInvoice::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['voided', 'waived', 'paid'])->get()->filter(fn (ClientInvoice $inv): bool => $inv->balanceDue() > 0)->count(),
             'RPT-16' => $stockItems->count(),
@@ -93,6 +94,7 @@ class ReportHubController extends Controller
             'canManageBilling',
             'canAccessInventory',
             'canDispatchParentReports',
+            'canViewExecutiveReport',
         ));
     }
 
@@ -104,16 +106,25 @@ class ReportHubController extends Controller
 
         $canViewClinicalChart = $authz->canViewClinicalChart($user);
         $canViewHouseOps = $authz->canViewHouseOps($user);
-        $canViewOpsOrClinical = $canViewHouseOps || $canViewClinicalChart;
+        $canViewExecutive = $authz->hasPermission($user, 'reports.executive');
+        $canViewIntakeBelongings = $canViewHouseOps || $authz->hasAnyPermission($user, ['admissions.manage', 'reception.manage', 'reports.executive']);
+        $canViewOpsReports = $canViewHouseOps || $canViewExecutive;
+        $canViewMaintenanceReport = $authz->canAccessMaintenance($user);
         $canViewComplianceScorecard = $authz->hasAnyPermission($user, ['operations.override', 'reports.executive', 'admissions.approve']);
         $canViewRequisitionsReport = $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']);
 
         // Enforce strict privacy boundaries by report category (zero legacy enum fallback)
-        if (in_array($code, ['RPT-02', 'RPT-03', 'RPT-04', 'RPT-06', 'RPT-07', 'RPT-18'], true)) {
+        if ($code === 'RPT-02') {
+            abort_unless($authz->hasPermission($user, 'clients.view') && $canViewIntakeBelongings, 403, 'Client intake and belongings report is restricted.');
+        }
+        if ($code === 'RPT-03') {
             abort_unless($authz->hasPermission($user, 'clients.view'), 403, 'This report is restricted.');
         }
-        if (in_array($code, ['RPT-06', 'RPT-07'], true)) {
-            abort_unless($canViewOpsOrClinical, 403, 'Operations and behavioral reports are restricted.');
+        if (in_array($code, ['RPT-04', 'RPT-06', 'RPT-07'], true)) {
+            abort_unless($authz->hasPermission($user, 'clients.view') && $canViewOpsReports, 403, 'Operations and behavioral reports are restricted.');
+        }
+        if ($code === 'RPT-18') {
+            abort_unless($canViewMaintenanceReport, 403, 'Facility maintenance report is restricted.');
         }
         if ($code === 'RPT-05') {
             abort_unless($canViewComplianceScorecard, 403, 'Compliance scorecard is restricted.');
@@ -437,17 +448,21 @@ class ReportHubController extends Controller
     {
         $canViewClients = $authz->hasPermission($user, 'clients.view');
         $canViewClinicalChart = $authz->canViewClinicalChart($user);
-        $canViewOpsOrClinical = $authz->canViewHouseOps($user) || $canViewClinicalChart;
+        $canViewHouseOps = $authz->canViewHouseOps($user);
+        $canViewExecutive = $authz->hasPermission($user, 'reports.executive');
+        $canViewIntakeBelongings = $canViewHouseOps || $authz->hasAnyPermission($user, ['admissions.manage', 'reception.manage', 'reports.executive']);
+        $canViewOpsReports = $canViewHouseOps || $canViewExecutive;
+        $canViewMaintenanceReport = $authz->canAccessMaintenance($user);
         $canViewComplianceScorecard = $authz->hasAnyPermission($user, ['operations.override', 'reports.executive', 'admissions.approve']);
 
         $all = [
             ['code' => 'RPT-01', 'cat' => '1. Client & Guardian', 'title' => 'Unified Client Master Progress Report', 'allowed' => $authz->hasPermission($user, 'reports.parent'), 'url' => $sampleClientId ? route('reports.parent', $sampleClientId) : route('clients.index')],
-            ['code' => 'RPT-02', 'cat' => '1. Client & Guardian', 'title' => 'Client Intake & Belongings Custody Sheet', 'allowed' => $canViewClients],
+            ['code' => 'RPT-02', 'cat' => '1. Client & Guardian', 'title' => 'Client Intake & Belongings Custody Sheet', 'allowed' => $canViewClients && $canViewIntakeBelongings],
             ['code' => 'RPT-03', 'cat' => '1. Client & Guardian', 'title' => 'Graduation & Discharge Clearance Certificate', 'allowed' => $canViewClients],
-            ['code' => 'RPT-04', 'cat' => '2. Daily Centre Operations', 'title' => 'Daily Centre Operations Digest (WhatsApp Replacement)', 'allowed' => $canViewClients],
+            ['code' => 'RPT-04', 'cat' => '2. Daily Centre Operations', 'title' => 'Daily Centre Operations Digest (WhatsApp Replacement)', 'allowed' => $canViewClients && $canViewOpsReports],
             ['code' => 'RPT-05', 'cat' => '2. Daily Centre Operations', 'title' => 'Multi-Centre Daily Compliance Scorecard', 'allowed' => $canViewComplianceScorecard],
-            ['code' => 'RPT-06', 'cat' => '2. Daily Centre Operations', 'title' => 'Roll Call Attendance & Absence Alert Log', 'allowed' => $canViewClients && $canViewOpsOrClinical],
-            ['code' => 'RPT-07', 'cat' => '2. Daily Centre Operations', 'title' => 'Behavior, Incidents & Milestones Report', 'allowed' => $canViewClients && $canViewOpsOrClinical],
+            ['code' => 'RPT-06', 'cat' => '2. Daily Centre Operations', 'title' => 'Roll Call Attendance & Absence Alert Log', 'allowed' => $canViewClients && $canViewOpsReports],
+            ['code' => 'RPT-07', 'cat' => '2. Daily Centre Operations', 'title' => 'Behavior, Incidents & Milestones Report', 'allowed' => $canViewClients && $canViewOpsReports],
             ['code' => 'RPT-08', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Nurse Medication Administration Report (MAR)', 'allowed' => $canViewClinicalChart],
             ['code' => 'RPT-09', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Doctor Clinical & Hospital Screening Register', 'allowed' => $canViewClinicalChart],
             ['code' => 'RPT-10', 'cat' => '3. Clinical & Psychosocial', 'title' => 'Non-Confidential Recovery & Therapy Summary Report', 'allowed' => $canViewClinicalChart],
@@ -458,7 +473,7 @@ class ReportHubController extends Controller
             ['code' => 'RPT-15', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Kitchen Daily Meals & Food Consumption Report', 'allowed' => $authz->hasPermission($user, 'kitchen.manage')],
             ['code' => 'RPT-16', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Multi-Store Stock Balance, Valuation & Reorder Report', 'allowed' => $authz->hasPermission($user, 'inventory.manage'), 'csv' => true],
             ['code' => 'RPT-17', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Stock Movement (Bin Card), Expiry & Physical Audit Variance', 'allowed' => $authz->hasPermission($user, 'inventory.manage')],
-            ['code' => 'RPT-18', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Facility Maintenance & Asset Condition Report', 'allowed' => $canViewClients],
+            ['code' => 'RPT-18', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Facility Maintenance & Asset Condition Report', 'allowed' => $canViewMaintenanceReport],
             ['code' => 'RPT-19', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Expense Requisitions & Petty Cash Retirement (Marejesho)', 'allowed' => $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']), 'csv' => true],
             ['code' => 'RPT-20', 'cat' => '6. Executive & DCEA Statutory', 'title' => 'Executive & DCEA Statutory Impact Summary', 'allowed' => $authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive'), 'csv' => true],
         ];

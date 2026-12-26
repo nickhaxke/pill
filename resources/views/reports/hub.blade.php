@@ -23,20 +23,30 @@
             <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.reports_subtitle') }}</p>
         </div>
         <div class="font-mono text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600">
-            {{ __('shms.reports_count', ['shown' => count($catalogue), 'total' => 20]) }}
+            @if($canViewExecutiveReport ?? false)
+                {{ __('shms.reports_count', ['shown' => count($catalogue), 'total' => 20]) }}
+            @else
+                {{ count($catalogue) }} {{ app()->getLocale() === 'sw' ? 'Ripoti Zako' : 'Authorized Reports' }}
+            @endif
         </div>
     </div>
 
-    {{-- Consistent Executive Snapshot KPIs (Permission-Scoped) --}}
+    {{-- Consistent Snapshot KPIs (Permission-Scoped) --}}
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="flex items-center gap-1.5 text-[11px] uppercase text-slate-500 font-semibold">
                 <span class="w-2 h-2 rounded-full bg-[#0D9488]" aria-hidden="true"></span>
-                {{ __('shms.report_title_RPT_20') }}
+                @if($canViewExecutiveReport ?? false)
+                    {{ __('shms.report_title_RPT_20') }}
+                @else
+                    {{ __('shms.status_active') }} Residents
+                @endif
             </div>
             <div class="text-2xl font-extrabold font-mono text-slate-900 mt-1">
                 {{ $dceaStats['active_residents'] }}
-                <span class="text-sm font-normal text-slate-400">/ {{ $dceaStats['graduated'] }}</span>
+                @if(($canViewExecutiveReport ?? false) && $dceaStats['graduated'] > 0)
+                    <span class="text-sm font-normal text-slate-400">· {{ $dceaStats['graduated'] }} graduated</span>
+                @endif
             </div>
             <div class="text-[11px] text-slate-500 mt-0.5">
                 {{ __('shms.report_dcea_admissions') }}: {{ $dceaStats['total_admissions'] }}

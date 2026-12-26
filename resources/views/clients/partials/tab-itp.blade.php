@@ -2,6 +2,10 @@
     $plan = $client->latestTreatmentPlan;
     $canEditItp = $canEditItp ?? false;
     $myApprovalSlot = $myItpApprovalSlot ?? null;
+    $isPureDoctor = ($canAccessDoctorWorkspace ?? false)
+        && ! ($canAccessPsychOrCounselling ?? false)
+        && ! ($canManageAdmissions ?? false);
+    $canAuthorItp = $canEditItp && ! $isPureDoctor;
     $domainGoals = $plan?->domain_goals ?? [];
     $outcomes = $plan?->outcome_measurements ?? [];
     $discharge = $plan?->discharge_plan ?? [];
@@ -53,17 +57,19 @@
     {{-- Toolbar --}}
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="text-sm font-bold text-slate-900">{{ __('shms.itp_title') }}</div>
-        @if($canEditItp)
+        @if($canAuthorItp || $myApprovalSlot)
             <div class="flex flex-wrap gap-1.5">
-                <button type="button" onclick="openShmsDrawer('itpPlanDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
-                    {{ __('shms.itp_edit') }}
-                </button>
-                <button type="button" onclick="openShmsDrawer('itpOutcomesDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
-                    {{ __('shms.itp_outcomes_btn') }}
-                </button>
-                <button type="button" onclick="openShmsDrawer('itpDischargeDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
-                    {{ __('shms.itp_discharge_btn') }}
-                </button>
+                @if($canAuthorItp)
+                    <button type="button" onclick="openShmsDrawer('itpPlanDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                        {{ __('shms.itp_edit') }}
+                    </button>
+                    <button type="button" onclick="openShmsDrawer('itpOutcomesDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                        {{ __('shms.itp_outcomes_btn') }}
+                    </button>
+                    <button type="button" onclick="openShmsDrawer('itpDischargeDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                        {{ __('shms.itp_discharge_btn') }}
+                    </button>
+                @endif
                 @if($myApprovalSlot)
                     <form method="POST" action="{{ route('clients.pimifo.approve', $client) }}" class="inline">
                         @csrf
@@ -185,7 +191,7 @@
     </div>
 </div>
 
-@if($canEditItp)
+@if($canAuthorItp)
     {{-- DRAWER 1: 6-DOMAIN ITP (Section S) --}}
     <div id="itpPlanDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="itpPlanDrawer-title">
         <div onclick="closeShmsDrawer('itpPlanDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>

@@ -2,6 +2,10 @@
     $assessment = $client->latestAssessment;
     $canAssess = $canViewClinicalChart ?? false;
     $canClear = $canAccessDoctorWorkspace ?? false;
+    $isPureDoctor = ($canAccessDoctorWorkspace ?? false)
+        && ! ($canAccessPsychOrCounselling ?? false)
+        && ! ($canAccessNurseWorkspace ?? false);
+    $showAssessmentWriteTools = $canAssess && ! $isPureDoctor;
     $mseFields = [
         'appearance' => __('shms.mse_appearance'),
         'behaviour' => __('shms.mse_behaviour'),
@@ -131,7 +135,7 @@
     {{-- Action Toolbar --}}
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="text-sm font-bold text-slate-900">{{ __('shms.assess_title') }}</div>
-        @if($canAssess)
+        @if($showAssessmentWriteTools)
             <div class="flex flex-wrap gap-1.5">
                 <button type="button" onclick="openShmsDrawer('pimifoTriageDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
                     {{ __('shms.assess_triage_clearance') }}
@@ -282,7 +286,7 @@
     </div>
 </div>
 
-@if($canAssess)
+@if($showAssessmentWriteTools)
     {{-- DRAWER 1: MEDICAL TRIAGE, WITHDRAWAL & CLEARANCE (Sections E, F, R) --}}
     <div id="pimifoTriageDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="pimifoTriageDrawer-title">
         <div onclick="closeShmsDrawer('pimifoTriageDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>

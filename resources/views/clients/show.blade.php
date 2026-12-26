@@ -48,6 +48,8 @@
         'discharged' => __('shms.status_discharged'),
     ];
     $statusLabel = $statusLabels[$client->status] ?? ucfirst(str_replace('_', ' ', (string) $client->status));
+    $isPureClinicalRole = $canClinical && ! $canWriteOps && ! $canManageAdm && ! $canApproveAdm;
+    $hasAnyAdmission = $isActiveStay || $client->admissions->isNotEmpty();
     $visibleTabs = [];
     foreach ($tabs as $key => $label) {
         if (! $canClinical && in_array($key, ['assessment', 'vitals', 'doctor', 'psychology'], true)) {
@@ -60,6 +62,17 @@
             continue;
         }
         if ($key === 'billing' && ! $canBilling) {
+            continue;
+        }
+        // Unadmitted Prospect clients do not have residential stay records yet
+        if (! $hasAnyAdmission && in_array($key, ['itp', 'psychology', 'sessions', 'behavior', 'belongings'], true)) {
+            continue;
+        }
+        if (! $hasAnyAdmission && $key === 'vitals' && $client->nursingVitals->isEmpty()) {
+            continue;
+        }
+        // Pure clinical staff (e.g. Doctor) see clinical chart tabs only — hide House Operations & Admin contract tabs
+        if ($isPureClinicalRole && in_array($key, ['sessions', 'behavior', 'belongings'], true)) {
             continue;
         }
         $visibleTabs[$key] = $label;
@@ -107,12 +120,16 @@
 
             {{-- Compact Top-Right Actions: one primary action per state --}}
             <div class="flex flex-wrap items-center gap-1.5">
-                @if($canDoctorWorkspace && isset($latestIntake) && $latestIntake && in_array($latestIntake->intake_stage, [\App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD, \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL, \App\Models\AdmissionIntake::STAGE_CLINICAL_COMPLETED, \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT], true))
-                    <a href="{{ route('clinical.doctor', ['tab' => 'arrivals', 'intake_id' => $latestIntake->id]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold">
-                        Doctor Check &amp; Section R Clearance &rarr;
+                @if($canDoctorWorkspace && isset($latestIntake) && $latestIntake && $latestIntake->doctor_cleared_at === null && in_array($latestIntake->intake_stage, [\App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD, \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL, \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT], true))
+                    <a href="{{ route('clinical.doctor', ['intake_id' => $latestIntake->id]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold">
+                        Complete Day-1 Clearance &rarr;
                     </a>
                 @elseif($canDoctorWorkspace && $isActiveStay)
-                    <a href="{{ route('clinical.doctor', ['tab' => 'residents', 'admission_id' => $activeAdmission->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
+                    <a href="{{ route('clinical.doctor', ['admission_id' => $activeAdmission->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
+                        Doctor Workspace &rarr;
+                    </a>
+                @elseif($canDoctorWorkspace && isset($latestIntake) && $latestIntake)
+                    <a href="{{ route('clinical.doctor', ['intake_id' => $latestIntake->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
                         Doctor Workspace &rarr;
                     </a>
                 @endif
@@ -547,9 +564,6 @@
             <div class="space-y-4 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.tab_medical_labs') }}</h2>
-                    @if($canDoctorWorkspace)
-                        <a href="{{ route('clinical.doctor', ['client_id' => $client->id]) }}" class="font-semibold text-[#0D9488] hover:underline">{{ __('shms.clishow_doctor_workspace') }} &rarr;</a>
-                    @endif
                 </div>
 
                 @forelse($client->medicalConsultations as $mc)
@@ -608,7 +622,7 @@
 
                 @foreach($client->labRecords as $lab)
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                        <div class="font-bold text-slate-900">{{ strtoupper($lab->test_type) }} ({{ $lab->facility_name }}) — {{ $lab->tested_at->format('d M Y') }}</div>
+                        <div class="font-bold text-slate-900">{{ ucwords(str_replace('_', ' ', strtolower((string) $lab->test_type))) }} ({{ $lab->facility_name }}) — {{ $lab->tested_at->format('d M Y') }}</div>
                         <p class="text-slate-600 mt-0.5">{{ $lab->result_summary }}</p>
                         @if($lab->attachment_path)
                             <a href="{{ route('files.lab', $lab) }}" target="_blank" class="text-[#0D9488] font-semibold underline mt-1 inline-block">{{ __('shms.attachment') }}</a>
