@@ -49,10 +49,22 @@
                 && ! $authU->hasPermission('clinical.nurse')
                 && ! $authU->hasPermission('clinical.psychology')
                 && ! $authU->hasPermission('clinical.counselling');
+            $isPureNurseNav = $authU
+                && $authU->hasPermission('clinical.nurse')
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.write')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('clinical.psychology')
+                && ! $authU->hasPermission('clinical.counselling');
             $breadcrumbs = [
                 [
-                    'label' => $isPureDocNav ? (app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients') : __('shms.nav_clients'),
-                    'url' => $isPureDocNav ? route('clinical.doctor') : route('clients.index'),
+                    'label' => $isPureDocNav
+                        ? (app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients')
+                        : ($isPureNurseNav ? __('shms.nav_sub_clinical_nurse') : __('shms.nav_clients')),
+                    'url' => $isPureDocNav
+                        ? route('clinical.doctor')
+                        : ($isPureNurseNav ? route('clinical.nurse') : route('clients.index')),
                     'active' => false,
                 ],
                 ['label' => match($routeName) {
@@ -79,9 +91,21 @@
                 && ! $authU->hasPermission('clinical.nurse')
                 && ! $authU->hasPermission('clinical.psychology')
                 && ! $authU->hasPermission('clinical.counselling');
+            $isPureNurseNav = $authU
+                && $authU->hasPermission('clinical.nurse')
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.write')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('clinical.psychology')
+                && ! $authU->hasPermission('clinical.counselling');
             if ($routeName === 'clinical.doctor' && $isPureDocNav) {
                 $breadcrumbs = [
                     ['label' => app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients', 'url' => route('clinical.doctor'), 'active' => true],
+                ];
+            } elseif ($routeName === 'clinical.nurse' && $isPureNurseNav) {
+                $breadcrumbs = [
+                    ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse'), 'active' => true],
                 ];
             } else {
                 $clinicalHome = $authU?->hasPermission('clinical.doctor')

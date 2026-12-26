@@ -8,12 +8,16 @@
                 </span>
                 <div>
                     <h2 class="text-sm font-bold text-[#0F172A]">{{ $clinical['show_c1'] ? 'Doctor Clinical Overview' : __('shms.dash_clinical_insights') }}</h2>
-                    <p class="text-[11px] text-slate-500">{{ $clinical['show_c1'] ? 'Day-1 arrivals awaiting medical clearance, pending lab reviews & clinical watchlist.' : __('shms.dash_clinical_insights_sub') }}</p>
+                    <p class="text-[11px] text-slate-500">{{ $clinical['show_c1'] ? 'Day-1 arrivals awaiting medical clearance, pending lab reviews & clinical watchlist.' : ($clinical['show_c2'] ? 'Daily medication rounds (MAR), baseline vitals & pharmacy stock readiness.' : __('shms.dash_clinical_insights_sub')) }}</p>
                 </div>
             </div>
             @if($clinical['show_c1'])
                 <a href="{{ route('clinical.doctor') }}" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition">
                     Open Patients Queue &rarr;
+                </a>
+            @elseif($clinical['show_c2'])
+                <a href="{{ route('clinical.nurse') }}" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition">
+                    Open Nursing Station &rarr;
                 </a>
             @endif
         </div>
@@ -136,7 +140,7 @@
                             @forelse($clinical['missing_itp_admissions'] as $mia)
                                 <a href="{{ route('clients.show', ['client' => $mia->client_id, 'tab' => 'itp']) }}" class="py-2 px-2.5 rounded-lg bg-white ring-1 ring-slate-200 hover:ring-[#0D9488]/50 flex items-center justify-between gap-2 transition">
                                     <span class="font-semibold text-slate-900 truncate">{{ $mia->client?->displayName() }} <span class="text-slate-400 font-mono text-[10.5px]">{{ $mia->centre?->code }}</span></span>
-                                    <span class="text-[#0D9488] font-semibold text-[11px] shrink-0">{{ $clinical['show_c1'] ? 'Review ITP' : __('shms.create_itp') }} &rarr;</span>
+                                    <span class="text-[#0D9488] font-semibold text-[11px] shrink-0">{{ ($clinical['show_c1'] || $clinical['show_c2']) ? 'View ITP' : __('shms.create_itp') }} &rarr;</span>
                                 </a>
                             @empty
                                 <p class="text-emerald-700 py-2 font-medium flex items-center gap-1.5">

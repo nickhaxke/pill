@@ -5,7 +5,10 @@
     $isPureDoctor = ($canAccessDoctorWorkspace ?? false)
         && ! ($canAccessPsychOrCounselling ?? false)
         && ! ($canAccessNurseWorkspace ?? false);
-    $showAssessmentWriteTools = $canAssess && ! $isPureDoctor;
+    $isPureNurse = ($canAccessNurseWorkspace ?? false)
+        && ! ($canAccessPsychOrCounselling ?? false)
+        && ! ($canAccessDoctorWorkspace ?? false);
+    $showAssessmentWriteTools = $canAssess && ! $isPureDoctor && ! $isPureNurse;
     $mseFields = [
         'appearance' => __('shms.mse_appearance'),
         'behaviour' => __('shms.mse_behaviour'),

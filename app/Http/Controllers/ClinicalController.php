@@ -661,15 +661,28 @@ class ClinicalController extends Controller
         $slot = in_array($request->input('slot'), ['morning', 'noon', 'evening', 'night'], true)
             ? $request->input('slot')
             : 'morning';
+        $viewMode = in_array((string) $request->input('view'), ['mar', 'arrivals', 'residents'], true)
+            ? (string) $request->input('view')
+            : 'mar';
+        $search = trim((string) $request->input('q', ''));
 
         $slotColumn = "freq_{$slot}";
 
-        $duePrescriptions = Prescription::query()
-            ->with(['client', 'admission.bed', 'doctor'])
+        $activeRxBase = Prescription::query()
             ->where('centre_id', $centreId)
             ->where('status', 'active')
             ->whereDate('start_date', '<=', $date)
-            ->whereDate('end_date', '>=', $date)
+            ->whereDate('end_date', '>=', $date);
+
+        $slotCounts = [
+            'morning' => (clone $activeRxBase)->where('freq_morning', true)->count(),
+            'noon' => (clone $activeRxBase)->where('freq_noon', true)->count(),
+            'evening' => (clone $activeRxBase)->where('freq_evening', true)->count(),
+            'night' => (clone $activeRxBase)->where('freq_night', true)->count(),
+        ];
+
+        $duePrescriptions = (clone $activeRxBase)
+            ->with(['client', 'admission.bed', 'doctor'])
             ->where($slotColumn, true)
             ->orderBy('id')
             ->get();
@@ -682,10 +695,26 @@ class ClinicalController extends Controller
             ->keyBy('prescription_id');
 
         $activeAdmissions = Admission::query()
-            ->with('client')
+            ->with(['client', 'bed'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
+            ->orderBy('id')
             ->get();
+
+        $activeAdmissionsPaginated = Admission::query()
+            ->with(['client.nursingVitals', 'bed', 'centre'])
+            ->where('centre_id', $centreId)
+            ->where('admission_status', 'active')
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('admission_code', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
+            ->orderBy('id')
+            ->paginate(15)
+            ->withQueryString();
 
         $triageOpdVisits = OpdConsultation::query()
             ->with(['client', 'nursingVitals'])
@@ -696,8 +725,9 @@ class ClinicalController extends Controller
             ->get();
 
         $pendingResidentialIntakes = AdmissionIntake::query()
-            ->with(['client', 'centre'])
+            ->with(['client.nursingVitals', 'centre'])
             ->where('centre_id', $centreId)
+            ->whereNull('doctor_cleared_at')
             ->whereIn('intake_stage', [
                 AdmissionIntake::STAGE_EMERGENCY_HOLD,
                 AdmissionIntake::STAGE_AWAITING_CLINICAL,
@@ -711,7 +741,7 @@ class ClinicalController extends Controller
             ->with(['client', 'nurse'])
             ->where('centre_id', $centreId)
             ->orderByDesc('recorded_at')
-            ->limit(12)
+            ->limit(15)
             ->get();
 
         $lowStockPharmacy = InventoryItem::query()
@@ -738,9 +768,13 @@ class ClinicalController extends Controller
             'centreId',
             'date',
             'slot',
+            'viewMode',
+            'search',
+            'slotCounts',
             'duePrescriptions',
             'administered',
             'activeAdmissions',
+            'activeAdmissionsPaginated',
             'triageOpdVisits',
             'pendingResidentialIntakes',
             'recentVitals',

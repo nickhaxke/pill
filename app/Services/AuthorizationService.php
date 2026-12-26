@@ -232,8 +232,8 @@ class AuthorizationService
             return true;
         }
 
-        // Storekeeper / Nurse / non-Cook inventory managers can view facility maintenance
-        return isset($p['inventory.manage']) && ! isset($p['kitchen.manage']);
+        // Storekeeper / non-Cook, non-Nurse inventory managers can view facility maintenance
+        return isset($p['inventory.manage']) && ! isset($p['kitchen.manage']) && ! isset($p['clinical.nurse']);
     }
 
     public function canAccessRequisitions(User $user, ?array $perms = null): bool

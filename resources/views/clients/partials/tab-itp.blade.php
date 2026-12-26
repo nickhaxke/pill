@@ -5,7 +5,10 @@
     $isPureDoctor = ($canAccessDoctorWorkspace ?? false)
         && ! ($canAccessPsychOrCounselling ?? false)
         && ! ($canManageAdmissions ?? false);
-    $canAuthorItp = $canEditItp && ! $isPureDoctor;
+    $isPureNurse = ($canAccessNurseWorkspace ?? false)
+        && ! ($canAccessPsychOrCounselling ?? false)
+        && ! ($canManageAdmissions ?? false);
+    $canAuthorItp = $canEditItp && ! $isPureDoctor && ! $isPureNurse;
     $domainGoals = $plan?->domain_goals ?? [];
     $outcomes = $plan?->outcome_measurements ?? [];
     $discharge = $plan?->discharge_plan ?? [];

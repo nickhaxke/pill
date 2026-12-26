@@ -77,6 +77,8 @@ class NavigationRegistry
         $isCounsellingLabel = $has('clinical.counselling') && ! $has('clinical.psychology');
         $isPureDoctor = $has('clinical.doctor')
             && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling']);
+        $isPureNurse = $has('clinical.nurse')
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.doctor', 'clinical.psychology', 'clinical.counselling']);
 
         $canViewReports = $hasAny([
             'clients.view',
@@ -132,7 +134,7 @@ class NavigationRegistry
                         'url' => route('clients.index'),
                         'route' => 'clients.index',
                         'permission' => 'clients.view',
-                        'allowed' => $has('clients.view') && ! $isPureDoctor,
+                        'allowed' => $has('clients.view') && ! $isPureDoctor && ! $isPureNurse,
                         'active' => $req->routeIs('clients.*'),
                     ],
                 ],
@@ -158,7 +160,7 @@ class NavigationRegistry
                         'route' => 'clinical.nurse',
                         'permission' => 'clinical.nurse',
                         'allowed' => $has('clinical.nurse'),
-                        'active' => $req->routeIs('clinical.nurse*'),
+                        'active' => $req->routeIs('clinical.nurse*') || ($isPureNurse && $req->routeIs('clients.*')),
                     ],
                     [
                         'key' => 'clinical_psychologist',
@@ -262,7 +264,7 @@ class NavigationRegistry
                 'items' => [
                     [
                         'key' => 'inventory_stock',
-                        'label' => __('shms.nav_sub_inv_stock'),
+                        'label' => $isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'),
                         'url' => route('inventory.index', $inventoryParams),
                         'route' => 'inventory.index',
                         'permission' => 'inventory.manage',
@@ -284,7 +286,7 @@ class NavigationRegistry
                         'url' => route('requisitions.index'),
                         'route' => 'requisitions.index',
                         'permission' => 'finance.billing|finance.requisitions.endorse|inventory.manage|kitchen.manage|operations.write',
-                        'allowed' => $this->authz->canAccessRequisitions($user, $perms),
+                        'allowed' => $this->authz->canAccessRequisitions($user, $perms) && ! $isPureNurse,
                         'active' => $req->routeIs('requisitions.*'),
                     ],
                 ],

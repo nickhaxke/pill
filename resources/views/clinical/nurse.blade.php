@@ -6,13 +6,12 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $slots = [
-        'morning' => __('shms.slot_morning'),
-        'noon' => __('shms.slot_noon'),
-        'evening' => __('shms.slot_evening'),
-        'night' => __('shms.slot_night'),
+        'morning' => ['label' => __('shms.slot_morning'), 'time' => '08:00'],
+        'noon' => ['label' => __('shms.slot_noon'), 'time' => '13:00'],
+        'evening' => ['label' => __('shms.slot_evening'), 'time' => '18:00'],
+        'night' => ['label' => __('shms.slot_night'), 'time' => '21:00'],
     ];
-    $slotClock = ['morning' => '08:00', 'noon' => '13:00', 'evening' => '18:00', 'night' => '21:00'];
-    $slotDueAt = \Carbon\Carbon::parse($date . ' ' . ($slotClock[$slot] ?? '08:00'));
+    $slotDueAt = \Carbon\Carbon::parse($date . ' ' . ($slots[$slot]['time'] ?? '08:00'));
     $minutesDiff = (int) now()->diffInMinutes($slotDueAt, false);
     $fmtDuration = function (int $mins): string {
         $mins = abs($mins);
@@ -25,103 +24,137 @@
         'given' => __('shms.given'),
         'refused' => __('shms.refused'),
         'held' => __('shms.held'),
+        'missed' => __('shms.mar_missed'),
     ];
     $marTones = [
-        'given' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        'refused' => 'bg-rose-100 text-rose-800 border-rose-200',
-        'held' => 'bg-amber-100 text-amber-800 border-amber-200',
+        'given' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'refused' => 'bg-red-50 text-[#DC2626] border-red-200',
+        'held' => 'bg-amber-50 text-[#D97706] border-amber-200',
+        'missed' => 'bg-red-50 text-[#DC2626] border-red-200',
     ];
-    $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
     $dueCount = $duePrescriptions->count();
     $doneCount = $administered->count();
-    $pharmacyAlertCount = ($lowStockPharmacy?->count() ?? 0) + ($expiringPharmacy?->count() ?? 0);
+    $currentCentreName = $accessibleCentres->firstWhere('id', $centreId)?->name ?? 'Assigned Centre';
 @endphp
 
-<div class="space-y-4">
-    {{-- Toolbar --}}
+<div class="max-w-7xl mx-auto space-y-4 pb-12">
+    {{-- Page Header: Clean, Spacious, Zero Clutter --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_nurse') }}</h1>
-            <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0F766E] font-mono text-xs font-bold">
-                MAR {{ $doneCount }}/{{ $dueCount }}
+        <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-xl font-bold text-[#0F172A]">{{ __('shms.nav_nurse') }}</h1>
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
+                {{ $currentCentreName }}
             </span>
             @if($lowStockPharmacy->isNotEmpty())
                 <a href="{{ route('inventory.index', ['category' => 'pharmacy_medical']) }}"
-                   class="px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-red-100"
-                   title="{{ __('shms.low_stock_alert') }}: {{ $lowStockPharmacy->pluck('item_name')->join(', ') }}">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                   class="px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-[#DC2626] text-[11px] font-bold hover:bg-red-100 transition">
                     {{ __('shms.low_stock_count', ['count' => $lowStockPharmacy->count()]) }}
                 </a>
             @endif
             @if($expiringPharmacy->isNotEmpty())
                 <a href="{{ route('inventory.index', ['category' => 'pharmacy_medical']) }}"
-                   class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-amber-100"
-                   title="{{ __('shms.expiring_soon') }}: {{ $expiringPharmacy->map(fn ($b) => $b->item?->item_name . ' (' . $b->expiry_date?->format('d M Y') . ')')->join(', ') }}">
+                   class="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[#D97706] text-[11px] font-bold hover:bg-amber-100 transition">
                     {{ __('shms.expiring_soon_count', ['count' => $expiringPharmacy->count()]) }}
                 </a>
             @endif
         </div>
 
         <div class="flex items-center gap-2">
-            <button type="button" onclick="openShmsDrawer('recordVitalsDrawer')"
-                    class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
+            <button type="button" onclick="openNurseVitalsDrawer('adm', '')"
+                    class="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer transition">
                 + {{ __('shms.record_vitals') }}
             </button>
             <a href="{{ route('inventory.index', ['category' => 'pharmacy_medical']) }}"
-               class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50">
+               class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">
                 {{ __('shms.pharmacy_stock') }}
             </a>
         </div>
     </div>
 
-    {{-- Shift / slot bar --}}
-    <div class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex flex-wrap items-center gap-1" role="navigation" aria-label="{{ __('shms.administration') }}">
-            @foreach($slots as $slotKey => $slotLabel)
-                <a href="{{ route('clinical.nurse', ['centre_id' => $centreId, 'date' => $date, 'slot' => $slotKey]) }}"
-                   aria-current="{{ $slot === $slotKey ? 'page' : 'false' }}"
-                   class="px-3 py-1.5 min-h-[34px] inline-flex items-center rounded-lg font-semibold transition {{ $slot === $slotKey ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-                    {{ $slotLabel }}
+    {{-- Clean 3-View Navigation Strip (Same Enterprise Architecture as Doctor Patients!) --}}
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div class="flex flex-wrap items-center gap-2">
+            @php
+                $views = [
+                    'mar' => [
+                        'label' => $sw ? 'Mzunguko wa Dawa (MAR)' : 'Medication Rounds (MAR)',
+                        'badge' => $doneCount . '/' . $dueCount,
+                        'highlight' => $dueCount > $doneCount,
+                    ],
+                    'arrivals' => [
+                        'label' => $sw ? 'Wageni Wapya & Vitals' : 'Arrivals & Vitals Log',
+                        'badge' => (string) $pendingResidentialIntakes->count(),
+                        'highlight' => $pendingResidentialIntakes->isNotEmpty(),
+                    ],
+                    'residents' => [
+                        'label' => $sw ? 'Wakazi Wote' : 'All Residents',
+                        'badge' => (string) $activeAdmissions->count(),
+                        'highlight' => false,
+                    ],
+                ];
+            @endphp
+            @foreach($views as $vKey => $vMeta)
+                @php $isActive = $viewMode === $vKey; @endphp
+                <a href="{{ route('clinical.nurse', array_filter(['view' => $vKey === 'mar' ? null : $vKey, 'centre_id' => $centreId, 'date' => $date, 'slot' => $slot])) }}"
+                   class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition {{ $isActive ? 'bg-[#0F172A] text-white shadow-2xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50' }}">
+                    <span>{{ $vMeta['label'] }}</span>
+                    <span class="px-1.5 py-0.5 rounded-md font-mono text-[10.5px] font-bold {{ $isActive ? 'bg-white/15 text-white' : ($vMeta['highlight'] ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600') }}">
+                        {{ $vMeta['badge'] }}
+                    </span>
                 </a>
             @endforeach
         </div>
 
-        <form method="GET" action="{{ route('clinical.nurse') }}" class="flex items-center gap-2">
-            <input type="hidden" name="slot" value="{{ $slot }}">
-            <label for="nurseCentre" class="sr-only">{{ __('shms.centre') }}</label>
-            <select id="nurseCentre" name="centre_id" onchange="this.form.submit()" class="rounded-lg border border-slate-200 px-2.5 py-1.5 min-h-[34px] bg-white font-semibold text-slate-700">
-                @foreach($accessibleCentres as $c)
-                    <option value="{{ $c->id }}" @selected($c->id === $centreId)>{{ $c->name }}</option>
-                @endforeach
-            </select>
-            <label for="nurseDate" class="sr-only">{{ __('shms.date') }}</label>
-            <input id="nurseDate" type="date" name="date" value="{{ $date }}" onchange="this.form.submit()" class="rounded-lg border border-slate-200 px-2.5 py-1.5 min-h-[34px] bg-white font-mono">
-        </form>
+        @if($accessibleCentres->count() > 1)
+            <form method="GET" action="{{ route('clinical.nurse') }}" class="flex items-center gap-2 text-xs">
+                @if($viewMode !== 'mar')<input type="hidden" name="view" value="{{ $viewMode }}">@endif
+                <input type="hidden" name="date" value="{{ $date }}">
+                <input type="hidden" name="slot" value="{{ $slot }}">
+                <select name="centre_id" onchange="this.form.submit()" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700">
+                    @foreach($accessibleCentres as $c)
+                        <option value="{{ $c->id }}" @selected($c->id === $centreId)>{{ $c->name }}</option>
+                    @endforeach
+                </select>
+            </form>
+        @endif
     </div>
 
-    <div class="grid lg:grid-cols-3 gap-4 items-start">
-        {{-- MAR Queue --}}
-        <div class="lg:col-span-2 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="font-bold text-slate-900">{{ $slots[$slot] ?? ucfirst($slot) }} &mdash; <span class="font-mono">{{ \Carbon\Carbon::parse($date)->format('d M Y') }}</span></span>
-                <div class="flex items-center gap-2">
-                    <label for="nurse-mar-filter" class="sr-only">{{ __('shms.filter_resident_drug') }}</label>
+    {{-- VIEW 1: MEDICATION ROUNDS (MAR) — FULL-WIDTH CLEAN TABLE --}}
+    @if($viewMode === 'mar')
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+            {{-- Shift & Date Toolbar --}}
+            <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    @foreach($slots as $sKey => $sMeta)
+                        @php $sCount = $slotCounts[$sKey] ?? 0; @endphp
+                        <a href="{{ route('clinical.nurse', ['centre_id' => $centreId, 'date' => $date, 'slot' => $sKey]) }}"
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition {{ $slot === $sKey ? 'bg-[#0D9488] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100' }}">
+                            <span>{{ $sMeta['label'] }}</span>
+                            <span class="font-mono text-[10px] {{ $slot === $sKey ? 'text-teal-100' : 'text-slate-400' }}">({{ $sCount }})</span>
+                        </a>
+                    @endforeach
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
                     <input type="search" id="nurse-mar-filter" placeholder="{{ __('shms.filter_resident_drug') }}"
-                           class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 min-h-[32px] text-xs w-48">
-                    <span class="font-mono text-[11px] text-slate-500">{{ $dueCount }} {{ __('shms.mar_due') }}</span>
+                           class="w-48 sm:w-56 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-[#0D9488] outline-none">
+                    <form method="GET" action="{{ route('clinical.nurse') }}" class="flex items-center">
+                        <input type="hidden" name="centre_id" value="{{ $centreId }}">
+                        <input type="hidden" name="slot" value="{{ $slot }}">
+                        <input type="date" name="date" value="{{ $date }}" onchange="this.form.submit()"
+                               class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700">
+                    </form>
                 </div>
             </div>
 
-            {{-- Desktop table --}}
-            <div class="hidden md:block overflow-x-auto">
-                <table class="w-full text-xs text-left">
-                    <caption class="sr-only">{{ __('shms.nurse_mar_caption') }}</caption>
-                    <thead class="sticky top-0 z-10 text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-100">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50/60 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                            <th scope="col" class="py-2 px-3">{{ __('shms.resident') }}</th>
-                            <th scope="col" class="py-2 px-3">{{ __('shms.medication') }}</th>
-                            <th scope="col" class="py-2 px-3">{{ __('shms.administration') }}</th>
-                            <th scope="col" class="py-2 px-3 text-right">{{ __('shms.vitals') }}</th>
+                            <th scope="col" class="px-4 py-3">{{ __('shms.resident') }}</th>
+                            <th scope="col" class="px-3 py-3">{{ __('shms.medication') }}</th>
+                            <th scope="col" class="px-3 py-3">{{ __('shms.administration') }}</th>
+                            <th scope="col" class="px-4 py-3 text-right">{{ __('shms.vitals') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -135,88 +168,72 @@
                                 $statusLabel = $mar ? ($marLabels[$mar->status] ?? ucfirst((string) $mar->status)) : null;
                                 $statusTone = $mar ? ($marTones[$mar->status] ?? 'bg-slate-100 text-slate-600 border-slate-200') : '';
                             @endphp
-                            <tr data-search="{{ strtolower($rx->client->full_name . ' ' . $rx->client->client_code . ' ' . $rx->drug_name . ' ' . ($rx->admission?->bed?->displayLabel() ?? '')) }}"
-                                class="nurse-mar-row {{ $mar ? ($mar->status === 'given' ? 'bg-emerald-50/30' : 'bg-amber-50/30') : '' }}">
-                                <td class="py-2.5 px-3">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <a href="{{ route('clients.show', ['client' => $rx->client_id, 'tab' => 'vitals']) }}" class="font-bold text-slate-900 hover:text-[#0D9488]">
-                                            {{ $rx->client->full_name }}
-                                        </a>
-                                        @if($isDetox)
-                                            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">{{ __('shms.detox') }}</span>
-                                        @endif
-                                        @if($highCiwa)
-                                            <span class="px-1.5 py-0.5 rounded {{ $lv->withdrawal_score >= 15 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800' }} text-[10px] font-bold font-mono">
-                                                CIWA {{ $lv->withdrawal_score }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <div class="font-mono text-[11px] text-slate-500">
-                                        {{ $rx->client->client_code }}{{ $rx->admission?->bed ? ' • ' . $rx->admission->bed->displayLabel() : '' }}
-                                    </div>
+                            <tr data-search="{{ strtolower(($rx->client?->full_name ?? '') . ' ' . ($rx->client?->client_code ?? '') . ' ' . $rx->drug_name . ' ' . ($rx->admission?->bed?->displayLabel() ?? '')) }}"
+                                class="nurse-mar-row transition {{ $mar ? ($mar->status === 'given' ? 'bg-emerald-50/25' : 'bg-amber-50/25') : 'hover:bg-slate-50/70' }}">
+                                <td class="px-4 py-3.5">
+                                    <a href="{{ route('clients.show', ['client' => $rx->client_id, 'tab' => 'vitals']) }}" class="flex items-center gap-3 group">
+                                        <div class="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                            {{ $rx->client?->initials() ?? 'CL' }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="font-bold text-[#0F172A] group-hover:text-[#0D9488] transition">{{ $rx->client?->displayName() }}</span>
+                                                @if($isDetox)<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">{{ __('shms.detox') }}</span>@endif
+                                                @if($highCiwa)<span class="px-1.5 py-0.5 rounded bg-red-100 text-[#DC2626] text-[10px] font-bold font-mono">CIWA {{ $lv->withdrawal_score }}</span>@endif
+                                            </div>
+                                            <div class="font-mono text-[11px] text-slate-500">
+                                                {{ $rx->client?->client_code }}{{ $rx->admission?->bed ? ' · ' . $rx->admission->bed->displayLabel() : '' }}
+                                            </div>
+                                        </div>
+                                    </a>
                                 </td>
-                                <td class="py-2.5 px-3">
-                                    <div class="font-semibold text-[#0F766E]">{{ $rx->drug_name }}</div>
-                                    <div class="text-[11px] text-slate-500">{{ $rx->dosage }} ({{ $rx->route }})</div>
-                                    @if($rx->instructions)
-                                        <div class="text-[10px] text-slate-500 mt-0.5">{{ $rx->instructions }}</div>
-                                    @endif
+                                <td class="px-3 py-3.5">
+                                    <div class="font-bold text-[#0F766E]">{{ $rx->drug_name }}</div>
+                                    <div class="text-[11px] text-slate-600">{{ $rx->dosage }} ({{ $rx->route }})@if($rx->frequency_text) &middot; {{ $rx->frequency_text }}@endif</div>
+                                    @if($rx->instructions)<div class="text-[10.5px] text-slate-500 mt-0.5">{{ $rx->instructions }}</div>@endif
                                 </td>
-                                <td class="py-2.5 px-3">
+                                <td class="px-3 py-3.5">
                                     @if($mar)
                                         <div class="flex flex-wrap items-center gap-2">
-                                            <span class="px-2 py-0.5 rounded border text-[11px] font-bold {{ $statusTone }}">
-                                                {{ $statusLabel }}
-                                            </span>
+                                            <span class="px-2.5 py-0.5 rounded-md border text-[11px] font-bold {{ $statusTone }}">{{ $statusLabel }}</span>
                                             <span class="font-mono text-[11px] text-slate-500">{{ $mar->administered_at?->format('H:i') }}</span>
                                         </div>
-                                        @if($mar->note)
-                                            <div class="text-[10px] text-slate-500 mt-0.5">{{ $mar->note }}</div>
-                                        @endif
+                                        @if($mar->note)<div class="text-[11px] text-slate-500 mt-0.5">{{ $mar->note }}</div>@endif
                                     @else
-                                        <div class="mb-1.5">
-                                            @if($isPastDue)
-                                                <span class="px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10.5px] font-bold">
-                                                    {{ __('shms.overdue_by', ['time' => $fmtDuration($minutesDiff)]) }}
-                                                </span>
-                                            @else
-                                                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 text-[10.5px] font-semibold">
-                                                    {{ __('shms.due_in', ['time' => $fmtDuration($minutesDiff)]) }}
-                                                </span>
-                                            @endif
-                                        </div>
-                                        <form method="POST" action="{{ route('clinical.nurse.mar.store') }}" data-mar-form class="flex flex-wrap items-center gap-1">
+                                        <form method="POST" action="{{ route('clinical.nurse.mar.store') }}" class="flex flex-wrap items-center gap-1.5">
                                             @csrf
                                             <input type="hidden" name="prescription_id" value="{{ $rx->id }}">
                                             <input type="hidden" name="scheduled_date" value="{{ $date }}">
                                             <input type="hidden" name="slot" value="{{ $slot }}">
-                                            <label class="sr-only" for="mar-note-{{ $rx->id }}">{{ __('shms.notes') }}</label>
-                                            <input id="mar-note-{{ $rx->id }}" type="text" name="note" placeholder="{{ __('shms.notes') }}" class="rounded border border-slate-200 px-2 py-1 min-h-[32px] text-[11px] w-24">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {{ $isPastDue ? 'bg-red-50 text-[#DC2626] border border-red-200' : 'bg-slate-100 text-slate-600' }}">
+                                                {{ $isPastDue ? __('shms.overdue_by', ['time' => $fmtDuration($minutesDiff)]) : __('shms.due_in', ['time' => $fmtDuration($minutesDiff)]) }}
+                                            </span>
+                                            <input type="text" name="note" placeholder="{{ __('shms.notes') }}" class="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] focus:border-[#0D9488] outline-none">
                                             <button type="submit" name="status" value="given"
-                                                    data-confirm="{{ __('shms.confirm_mar_given_message', ['resident' => $rx->client->full_name]) }}"
+                                                    data-confirm="{{ __('shms.confirm_mar_given_message', ['resident' => $rx->client?->full_name]) }}"
                                                     data-confirm-title="{{ __('shms.confirm_mar_given_title') }}"
                                                     data-confirm-label="{{ __('shms.given') }}"
                                                     data-confirm-variant="primary"
-                                                    class="px-2 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">{{ __('shms.given') }}</button>
+                                                    class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.given') }}</button>
                                             <button type="submit" name="status" value="refused"
                                                     data-confirm="{{ __('shms.confirm_mar_refused_message') }}"
                                                     data-confirm-title="{{ __('shms.confirm_mar_refused_title') }}"
                                                     data-confirm-label="{{ __('shms.refused') }}"
                                                     data-confirm-variant="danger"
-                                                    class="px-2 py-1 min-h-[32px] rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">{{ __('shms.refused') }}</button>
+                                                    class="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white font-semibold cursor-pointer">{{ __('shms.refused') }}</button>
                                             <button type="submit" name="status" value="held"
                                                     data-confirm="{{ __('shms.confirm_mar_held_message') }}"
                                                     data-confirm-title="{{ __('shms.confirm_mar_held_title') }}"
                                                     data-confirm-label="{{ __('shms.held') }}"
                                                     data-confirm-variant="primary"
-                                                    class="px-2 py-1 min-h-[32px] rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold cursor-pointer">{{ __('shms.held') }}</button>
+                                                    class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white font-semibold cursor-pointer">{{ __('shms.held') }}</button>
                                         </form>
                                     @endif
                                 </td>
-                                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap">
                                     @if($rx->admission_id)
-                                        <button type="button" onclick="openNurseVitalsFor('{{ $rx->admission_id }}')"
-                                                class="px-2 py-1 min-h-[32px] rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
+                                        <button type="button" onclick="openNurseVitalsDrawer('adm', '{{ $rx->admission_id }}')"
+                                                class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0D9488] hover:text-[#0D9488] text-slate-700 text-[11px] font-semibold cursor-pointer">
                                             + {{ __('shms.vitals') }}
                                         </button>
                                     @endif
@@ -224,235 +241,333 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="py-10 px-3 text-center text-slate-500">
-                                    <svg class="w-8 h-8 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                                    <p class="text-xs font-medium">{{ __('shms.no_doses_shift') }}</p>
+                                <td colspan="4" class="px-6 py-12 text-center">
+                                    <div class="text-sm font-bold text-[#0F172A]">{{ __('shms.no_doses_shift') }}</div>
+                                    <p class="text-xs text-slate-500 mt-1">{{ $sw ? 'Hakuna dawa zilizopangwa kwa zamu hii.' : 'No scheduled prescriptions due for this shift.' }}</p>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
+        </div>
 
-            {{-- Mobile MAR cards --}}
-            <div class="md:hidden divide-y divide-slate-100">
-                @forelse($duePrescriptions as $rx)
-                    @php
-                        $mar = $administered->get($rx->id);
-                        $isDetox = $rx->admission?->admitted_at && $rx->admission->admitted_at->diffInDays(now()) <= 14;
-                        $lv = $latestVitalByClient->get($rx->client_id);
-                        $highCiwa = $lv && $lv->withdrawal_score !== null && $lv->withdrawal_score >= 10;
-                        $isPastDue = ! $mar && $minutesDiff < 0;
-                        $statusLabel = $mar ? ($marLabels[$mar->status] ?? ucfirst((string) $mar->status)) : null;
-                        $statusTone = $mar ? ($marTones[$mar->status] ?? 'bg-slate-100 text-slate-600 border-slate-200') : '';
-                    @endphp
-                    <div data-search="{{ strtolower($rx->client->full_name . ' ' . $rx->client->client_code . ' ' . $rx->drug_name . ' ' . ($rx->admission?->bed?->displayLabel() ?? '')) }}"
-                         class="nurse-mar-row p-3.5 space-y-2 {{ $mar ? ($mar->status === 'given' ? 'bg-emerald-50/30' : 'bg-amber-50/30') : '' }}">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                                <a href="{{ route('clients.show', ['client' => $rx->client_id, 'tab' => 'vitals']) }}" class="font-bold text-slate-900 hover:text-[#0D9488]">{{ $rx->client->full_name }}</a>
-                                <div class="font-mono text-[10px] text-slate-500">{{ $rx->client->client_code }}{{ $rx->admission?->bed ? ' • ' . $rx->admission->bed->displayLabel() : '' }}</div>
-                            </div>
-                            <div class="flex flex-wrap gap-1 justify-end shrink-0">
-                                @if($isDetox)<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">{{ __('shms.detox') }}</span>@endif
-                                @if($highCiwa)<span class="px-1.5 py-0.5 rounded {{ $lv->withdrawal_score >= 15 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800' }} text-[10px] font-bold font-mono">{{ __('shms.ciwa_short') }} {{ $lv->withdrawal_score }}</span>@endif
-                            </div>
-                        </div>
-                        <div>
-                            <span class="font-semibold text-[#0F766E]">{{ $rx->drug_name }}</span>
-                            <span class="text-[11px] text-slate-500 ml-1">{{ $rx->dosage }} ({{ $rx->route }})</span>
-                        </div>
-                        @if($mar)
-                            <div class="flex items-center gap-2">
-                                <span class="px-2 py-0.5 rounded border text-[11px] font-bold {{ $statusTone }}">{{ $statusLabel }}</span>
-                                <span class="font-mono text-[11px] text-slate-500">{{ $mar->administered_at?->format('H:i') }}</span>
-                            </div>
-                            @if($mar->note)<div class="text-[10px] text-slate-500">{{ $mar->note }}</div>@endif
-                        @else
-                            <div>
-                                @if($isPastDue)
-                                    <span class="px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10.5px] font-bold">{{ __('shms.overdue_by', ['time' => $fmtDuration($minutesDiff)]) }}</span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 text-[10.5px] font-semibold">{{ __('shms.due_in', ['time' => $fmtDuration($minutesDiff)]) }}</span>
-                                @endif
-                            </div>
-                            <form method="POST" action="{{ route('clinical.nurse.mar.store') }}" data-mar-form class="mt-2 space-y-2">
-                                @csrf
-                                <input type="hidden" name="prescription_id" value="{{ $rx->id }}">
-                                <input type="hidden" name="scheduled_date" value="{{ $date }}">
-                                <input type="hidden" name="slot" value="{{ $slot }}">
-                                <label class="sr-only" for="mar-m-note-{{ $rx->id }}">{{ __('shms.notes') }}</label>
-                                <input id="mar-m-note-{{ $rx->id }}" type="text" name="note" placeholder="{{ __('shms.notes') }}" class="w-full rounded border border-slate-200 px-2 py-1.5 min-h-[34px] text-[11px]">
-                                <div class="grid grid-cols-3 gap-1.5">
-                                    <button type="submit" name="status" value="given"
-                                            data-confirm="{{ __('shms.confirm_mar_given_message', ['resident' => $rx->client->full_name]) }}"
-                                            data-confirm-title="{{ __('shms.confirm_mar_given_title') }}"
-                                            data-confirm-label="{{ __('shms.given') }}"
-                                            data-confirm-variant="primary"
-                                            class="px-2 py-1.5 min-h-[36px] rounded bg-emerald-600 text-white font-bold text-[11px] cursor-pointer">{{ __('shms.given') }}</button>
-                                    <button type="submit" name="status" value="refused"
-                                            data-confirm="{{ __('shms.confirm_mar_refused_message') }}"
-                                            data-confirm-title="{{ __('shms.confirm_mar_refused_title') }}"
-                                            data-confirm-label="{{ __('shms.refused') }}"
-                                            data-confirm-variant="danger"
-                                            class="px-2 py-1.5 min-h-[36px] rounded bg-rose-600 text-white font-semibold text-[11px] cursor-pointer">{{ __('shms.refused') }}</button>
-                                    <button type="submit" name="status" value="held"
-                                            data-confirm="{{ __('shms.confirm_mar_held_message') }}"
-                                            data-confirm-title="{{ __('shms.confirm_mar_held_title') }}"
-                                            data-confirm-label="{{ __('shms.held') }}"
-                                            data-confirm-variant="primary"
-                                            class="px-2 py-1.5 min-h-[36px] rounded bg-amber-500 text-white font-semibold text-[11px] cursor-pointer">{{ __('shms.held') }}</button>
-                                </div>
-                            </form>
-                        @endif
-                        @if($rx->admission_id)
-                            <button type="button" onclick="openNurseVitalsFor('{{ $rx->admission_id }}')" class="w-full px-2 py-1.5 min-h-[36px] rounded border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold cursor-pointer">+ {{ __('shms.vitals') }}</button>
-                        @endif
-                    </div>
-                @empty
-                    <div class="px-4 py-10 text-center text-slate-500">
-                        <p class="text-xs font-medium">{{ __('shms.no_doses_shift') }}</p>
-                    </div>
-                @endforelse
+    {{-- VIEW 2: DAY-1 ARRIVALS TRIAGE & RECENT VITALS LOG --}}
+    @elseif($viewMode === 'arrivals')
+        <div class="space-y-4">
+            {{-- New Arrivals Waiting for Baseline Vitals before Doctor Section R --}}
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between text-xs">
+                    <span class="font-bold text-[#0F172A]">{{ $sw ? 'Wageni Wapya — Vipimo vya Awali (Kabla ya Daktari)' : 'New Arrivals — Baseline Vitals & Initial Triage' }}</span>
+                    <span class="font-mono text-[11px] text-slate-500">{{ $pendingResidentialIntakes->count() }} {{ $sw ? 'wanasubiri' : 'waiting' }}</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50/50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-4 py-2.5">{{ $sw ? 'Mgeni' : 'Arrival' }}</th>
+                                <th scope="col" class="px-3 py-2.5">{{ $sw ? 'Maelezo ya Mapokezi' : 'Reception Handover' }}</th>
+                                <th scope="col" class="px-3 py-2.5">{{ $sw ? 'Vitals za Awali' : 'Baseline Vitals' }}</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">{{ $sw ? 'Hatua' : 'Action' }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($pendingResidentialIntakes as $rIntake)
+                                @php
+                                    $rVital = $rIntake->client?->nursingVitals
+                                        ?->filter(fn ($v) => (int) $v->admission_intake_id === (int) $rIntake->id)
+                                        ->sortByDesc('id')
+                                        ->first();
+                                @endphp
+                                <tr class="hover:bg-slate-50/70">
+                                    <td class="px-4 py-3">
+                                        <a href="{{ route('clients.show', $rIntake->client_id) }}" class="font-bold text-[#0F172A] hover:text-[#0D9488]">{{ $rIntake->client?->displayName() }}</a>
+                                        <div class="font-mono text-[11px] text-slate-500">
+                                            {{ $rIntake->intake_ref }} &middot; {{ $rIntake->arrival_at?->format('d M H:i') }}
+                                            @if($rIntake->emergency_flag)<span class="ml-1 px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[9.5px] font-bold">URGENT</span>@endif
+                                        </div>
+                                    </td>
+                                    <td class="px-3 py-3 text-slate-600 max-w-sm">
+                                        {{ $rIntake->reason_for_rehab ?: ($rIntake->administrative_notes ?: '—') }}
+                                    </td>
+                                    <td class="px-3 py-3 font-mono text-[11px]">
+                                        @if($rVital)
+                                            <span class="text-teal-700 font-bold">BP {{ $rVital->bp_systolic ?? '-' }}/{{ $rVital->bp_diastolic ?? '-' }}</span>
+                                            <span class="text-slate-600"> &middot; P {{ $rVital->pulse ?? '-' }} &middot; {{ $rVital->temp_c ?? '-' }}&deg;C</span>
+                                        @else
+                                            <span class="text-amber-700 font-sans font-semibold">Pending baseline vitals</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <button type="button" onclick="openNurseVitalsDrawer('intake', '{{ $rIntake->id }}')"
+                                                    class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
+                                                + Record Vitals
+                                            </button>
+                                            <a href="{{ route('clients.show', $rIntake->client_id) }}"
+                                               class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0D9488] text-slate-700 font-semibold">
+                                                Open Chart &rarr;
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4" class="px-6 py-8 text-center text-slate-500">
+                                        {{ $sw ? 'Hakuna mgeni mpya anayesubiri vitals za awali.' : 'No new arrivals awaiting baseline nursing vitals.' }}
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- Recent Vitals & Detox Monitoring Log --}}
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200 text-xs font-bold text-[#0F172A]">
+                    {{ __('shms.recent_vitals_detox') }}
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50/50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-4 py-2.5">{{ __('shms.resident') }}</th>
+                                <th scope="col" class="px-3 py-2.5">BP / Pulse</th>
+                                <th scope="col" class="px-3 py-2.5">Temp / Weight</th>
+                                <th scope="col" class="px-3 py-2.5">CIWA / Alert</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">{{ __('shms.recorded') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($recentVitals as $v)
+                                <tr class="hover:bg-slate-50/70">
+                                    <td class="px-4 py-2.5">
+                                        <a href="{{ route('clients.show', ['client' => $v->client_id, 'tab' => 'vitals']) }}" class="font-bold text-[#0F172A] hover:text-[#0D9488]">
+                                            {{ $v->client?->displayName() }}
+                                        </a>
+                                    </td>
+                                    <td class="px-3 py-2.5 font-mono text-slate-700">BP {{ $v->bp_systolic ?? '-' }}/{{ $v->bp_diastolic ?? '-' }} &middot; P {{ $v->pulse ?? '-' }}</td>
+                                    <td class="px-3 py-2.5 font-mono text-slate-600">{{ $v->temp_c ?? '-' }}&deg;C &middot; {{ $v->weight_kg ?? '-' }} kg</td>
+                                    <td class="px-3 py-2.5">
+                                        @if($v->withdrawal_score !== null)
+                                            <span class="px-2 py-0.5 rounded font-mono text-[10.5px] font-bold {{ $v->withdrawal_score >= 15 ? 'bg-red-100 text-[#DC2626]' : ($v->withdrawal_score >= 10 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700') }}">
+                                                CIWA {{ $v->withdrawal_score }}
+                                            </span>
+                                        @else
+                                            <span class="text-slate-400">—</span>
+                                        @endif
+                                        @if($v->is_abnormal_flagged)
+                                            <span class="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-bold">ABNORMAL</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-2.5 text-right font-mono text-[11px] text-slate-500">
+                                        {{ $v->recorded_at?->format('d M Y H:i') }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">{{ __('shms.no_vitals_logged') }}</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        {{-- Recent Vitals --}}
-        <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
-                {{ __('shms.recent_vitals_detox') }}
+    {{-- VIEW 3: ALL RESIDENTS (Replaces duplicate Clients Directory for Nurse!) --}}
+    @else
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-[#0F172A]">{{ $sw ? 'Wakazi Wote' : 'All Active Residents' }} ({{ $activeAdmissionsPaginated->total() }})</span>
+                <form method="GET" action="{{ route('clinical.nurse') }}" class="flex items-center gap-1.5">
+                    <input type="hidden" name="view" value="residents">
+                    <input type="hidden" name="centre_id" value="{{ $centreId }}">
+                    <input type="search" name="q" value="{{ $search }}" placeholder="{{ $sw ? 'Tafuta jina au namba...' : 'Search resident or ID...' }}"
+                           class="w-56 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-[#0D9488] outline-none">
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-[#0F172A] text-white font-semibold cursor-pointer">{{ $sw ? 'Tafuta' : 'Search' }}</button>
+                </form>
             </div>
-            <div class="divide-y divide-slate-100">
-                @forelse($recentVitals as $v)
-                    <div class="py-2.5 px-3">
-                        <div class="flex justify-between font-semibold text-slate-900 gap-2 text-xs">
-                            <span class="truncate">{{ $v->client?->full_name }}</span>
-                            <span class="font-mono text-[10px] text-slate-500 shrink-0">{{ $v->recorded_at->format('d M Y H:i') }}</span>
-                        </div>
-                        <div class="font-mono text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span>BP {{ $v->bp_systolic ?? '-' }}/{{ $v->bp_diastolic ?? '-' }}</span>
-                            <span>P {{ $v->pulse ?? '-' }}</span>
-                            <span>{{ $v->temp_c ?? '-' }}°C</span>
-                            @if($v->withdrawal_score !== null)
-                                <span class="px-1.5 py-0.5 rounded font-bold {{ $v->withdrawal_score >= 15 ? 'bg-rose-100 text-rose-800' : ($v->withdrawal_score >= 10 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600') }}">
-                                    CIWA {{ $v->withdrawal_score }}
-                                </span>
-                            @endif
-                        </div>
-                    </div>
-                @empty
-                    <div class="p-6 text-center text-slate-500 text-xs">
-                        <p class="font-medium">{{ __('shms.no_vitals_logged') }}</p>
-                    </div>
-                @endforelse
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50/50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th scope="col" class="px-4 py-3">{{ $sw ? 'Mgonjwa' : 'Patient' }}</th>
+                            <th scope="col" class="px-3 py-3">{{ $sw ? 'Kitanda' : 'Bed / Stay' }}</th>
+                            <th scope="col" class="px-3 py-3">{{ $sw ? 'Vitals za Mwisho' : 'Latest Vitals' }}</th>
+                            <th scope="col" class="px-3 py-3">{{ $sw ? 'Tahadhari' : 'Substance / Allergies' }}</th>
+                            <th scope="col" class="px-4 py-3 text-right">{{ $sw ? 'Hatua' : 'Action' }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($activeAdmissionsPaginated as $adm)
+                            @php
+                                $c = $adm->client;
+                                $lv = $c?->nursingVitals?->sortByDesc('recorded_at')->first();
+                            @endphp
+                            <tr class="hover:bg-slate-50/80 transition">
+                                <td class="px-4 py-3.5">
+                                    <a href="{{ route('clients.show', ['client' => $adm->client_id, 'tab' => 'vitals']) }}" class="flex items-center gap-3 group">
+                                        <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center shrink-0">
+                                            {{ $c?->initials() ?? 'RS' }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-[#0F172A] group-hover:text-[#0D9488] transition">{{ $c?->displayName() }}</div>
+                                            <div class="font-mono text-[11px] text-slate-500">{{ $c?->client_code }}</div>
+                                        </div>
+                                    </a>
+                                </td>
+                                <td class="px-3 py-3.5">
+                                    <div class="font-semibold text-slate-700">{{ $adm->bed?->displayLabel() ?? $adm->admission_code }}</div>
+                                    <div class="text-[11px] text-slate-500">Day {{ max(1, (int) ($adm->admitted_at?->diffInDays(now()) ?? 0) + 1) }}</div>
+                                </td>
+                                <td class="px-3 py-3.5 font-mono text-[11px]">
+                                    @if($lv)
+                                        <span class="text-slate-800 font-semibold">BP {{ $lv->bp_systolic ?? '-' }}/{{ $lv->bp_diastolic ?? '-' }}</span>
+                                        <span class="text-slate-500"> &middot; P {{ $lv->pulse ?? '-' }}</span>
+                                        <div class="text-[10px] text-slate-400">{{ $lv->recorded_at?->format('d M H:i') }}</div>
+                                    @else
+                                        <span class="text-slate-400 font-sans">No vitals yet</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3.5">
+                                    <div class="font-medium text-slate-700">{{ $c?->primary_substance ?: '—' }}</div>
+                                    @if($c?->allergies)<div class="text-[10.5px] font-bold text-[#DC2626] mt-0.5">ALLERGY: {{ $c->allergies }}</div>@endif
+                                </td>
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button type="button" onclick="openNurseVitalsDrawer('adm', '{{ $adm->id }}')"
+                                                class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0D9488] hover:text-[#0D9488] text-slate-700 font-semibold cursor-pointer">
+                                            + Vitals
+                                        </button>
+                                        <a href="{{ route('clients.show', ['client' => $adm->client_id, 'tab' => 'vitals']) }}"
+                                           class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0D9488] hover:text-[#0D9488] text-slate-800 font-semibold">
+                                            Open Patient &rarr;
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="px-6 py-10 text-center text-slate-500">{{ $sw ? 'Hakuna mkazi aliyepatikana.' : 'No active residents found.' }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
+            @if($activeAdmissionsPaginated->hasPages())
+                <div class="px-4 py-3 bg-slate-50 border-t border-slate-200">{{ $activeAdmissionsPaginated->links() }}</div>
+            @endif
         </div>
-    </div>
+    @endif
 </div>
 
-{{-- Record Vitals Drawer --}}
-<div id="recordVitalsDrawer" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="recordVitalsDrawer-title" aria-hidden="true">
-    <div onclick="closeShmsDrawer('recordVitalsDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+{{-- Focused Single-Task Drawer: Record Vitals & Withdrawal Score (Residents OR New Arrivals) --}}
+<div id="recordVitalsDrawer" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="recordVitalsDrawer-title">
+    <div onclick="closeShmsDrawer('recordVitalsDrawer')" class="fixed inset-0 bg-slate-900/50"></div>
     <div class="fixed inset-y-0 right-0 w-full max-w-lg bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-        <div class="shrink-0 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
-            <h2 id="recordVitalsDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.nurse_record_vitals_detox_score') }}</h2>
-            <button type="button" onclick="closeShmsDrawer('recordVitalsDrawer')" class="w-9 h-9 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer flex items-center justify-center shms-focus" aria-label="{{ __('shms.close') }}">{!! $closeIcon !!}</button>
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h2 id="recordVitalsDrawer-title" class="text-sm font-bold text-[#0F172A]">{{ __('shms.nurse_record_vitals_detox_score') }}</h2>
+                <p class="text-[11px] text-slate-500 mt-0.5">Abnormal thresholds automatically alert the centre Doctor.</p>
+            </div>
+            <button type="button" onclick="closeShmsDrawer('recordVitalsDrawer')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">&times;</button>
         </div>
-        <form method="POST" action="{{ route('clinical.nurse.vitals.store') }}" class="flex-1 min-h-0 flex flex-col text-xs">
+
+        <form method="POST" action="{{ route('clinical.nurse.vitals.store') }}" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
             @csrf
-            <div class="flex-1 overflow-y-auto p-5 space-y-3.5">
-                @include('clients.partials.form-errors')
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label for="vitalsAdmSelect" class="font-semibold text-slate-700">{{ __('shms.client') }} *</label>
-                        @if($triageOpdVisits->isNotEmpty())
-                            <div class="flex gap-1 text-[11px] font-bold" role="group" aria-label="{{ __('shms.client') }}">
-                                <button type="button" id="vModeAdmBtn" onclick="setVitalsMode('adm')" aria-pressed="true" class="px-2 py-0.5 rounded bg-[#0F172A] text-white cursor-pointer">{{ __('shms.nurse_residents') }}</button>
-                                <button type="button" id="vModeOpdBtn" onclick="setVitalsMode('opd')" aria-pressed="false" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer">{{ __('shms.doc_opd') }}</button>
-                            </div>
-                        @endif
-                    </div>
-                    <select id="vitalsAdmSelect" name="admission_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                        @foreach($activeAdmissions as $adm)
-                            <option value="{{ $adm->id }}" @selected((int) old('admission_id') === $adm->id)>{{ $adm->client->client_code }} — {{ $adm->client->full_name }}</option>
-                        @endforeach
-                    </select>
-                    @if($triageOpdVisits->isNotEmpty())
-                        <label for="vitalsOpdSelect" class="sr-only">{{ __('shms.doc_opd') }}</label>
-                        <select id="vitalsOpdSelect" name="opd_consultation_id" disabled class="hidden w-full rounded-lg border border-blue-300 px-3 py-2 bg-blue-50/40">
-                            @foreach($triageOpdVisits as $ov)
-                                <option value="{{ $ov->id }}">{{ $ov->visit_no }} — {{ $ov->client->full_name }}</option>
-                            @endforeach
-                        </select>
+            @include('clients.partials.form-errors')
+
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <label for="vitalsAdmSelect" class="font-semibold text-slate-700">{{ __('shms.client') }} *</label>
+                    @if($pendingResidentialIntakes->isNotEmpty())
+                        <div class="flex gap-1 text-[11px] font-semibold">
+                            <button type="button" id="vModeAdmBtn" onclick="setNurseVitalsTarget('adm')" class="px-2 py-0.5 rounded bg-[#0F172A] text-white cursor-pointer">Residents</button>
+                            <button type="button" id="vModeIntakeBtn" onclick="setNurseVitalsTarget('intake')" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer">New Arrivals</button>
+                        </div>
                     @endif
                 </div>
+                <select id="vitalsAdmSelect" name="admission_id" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 focus:border-[#0D9488] outline-none">
+                    @foreach($activeAdmissions as $adm)
+                        <option value="{{ $adm->id }}">{{ $adm->client?->client_code }} — {{ $adm->client?->full_name }}</option>
+                    @endforeach
+                </select>
+                @if($pendingResidentialIntakes->isNotEmpty())
+                    <select id="vitalsIntakeSelect" name="admission_intake_id" disabled class="hidden w-full rounded-xl border border-amber-300 bg-amber-50/30 px-3 py-2 focus:border-[#0D9488] outline-none">
+                        @foreach($pendingResidentialIntakes as $rIntake)
+                            <option value="{{ $rIntake->id }}">{{ $rIntake->intake_ref }} — {{ $rIntake->client?->full_name }}</option>
+                        @endforeach
+                    </select>
+                @endif
+            </div>
 
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label for="v_bp_sys" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_bp_systolic') }}</label>
-                        <input id="v_bp_sys" type="number" name="bp_systolic" value="{{ old('bp_systolic') }}" min="60" max="260" inputmode="numeric" placeholder="120" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                    <div>
-                        <label for="v_bp_dia" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_bp_diastolic') }}</label>
-                        <input id="v_bp_dia" type="number" name="bp_diastolic" value="{{ old('bp_diastolic') }}" min="30" max="160" inputmode="numeric" placeholder="80" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                    <div>
-                        <label for="v_pulse" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_pulse_bpm') }}</label>
-                        <input id="v_pulse" type="number" name="pulse" value="{{ old('pulse') }}" min="30" max="220" inputmode="numeric" placeholder="76" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                    <div>
-                        <label for="v_temp" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_temp_c') }}</label>
-                        <input id="v_temp" type="number" step="0.1" name="temp_c" value="{{ old('temp_c') }}" min="33" max="43" inputmode="decimal" placeholder="36.8" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                    <div>
-                        <label for="v_weight" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_weight_kg') }}</label>
-                        <input id="v_weight" type="number" step="0.1" name="weight_kg" value="{{ old('weight_kg') }}" min="20" max="250" inputmode="decimal" placeholder="68.5" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                    <div>
-                        <label for="v_ciwa" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_ciwa_detox') }}</label>
-                        <input id="v_ciwa" type="number" name="withdrawal_score" value="{{ old('withdrawal_score') }}" min="0" max="60" inputmode="numeric" placeholder="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                    </div>
-                </div>
-
+            <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label for="v_note" class="block font-semibold text-slate-700 mb-1">{{ __('shms.observation_note') }}</label>
-                    <textarea id="v_note" name="nursing_note" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('nursing_note') }}</textarea>
+                    <label for="v_bp_sys" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_bp_systolic') }}</label>
+                    <input id="v_bp_sys" type="number" name="bp_systolic" min="60" max="260" placeholder="120" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div>
+                    <label for="v_bp_dia" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_bp_diastolic') }}</label>
+                    <input id="v_bp_dia" type="number" name="bp_diastolic" min="30" max="160" placeholder="80" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div>
+                    <label for="v_pulse" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_pulse_bpm') }}</label>
+                    <input id="v_pulse" type="number" name="pulse" min="30" max="220" placeholder="76" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div>
+                    <label for="v_temp" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_temp_c') }}</label>
+                    <input id="v_temp" type="number" step="0.1" name="temp_c" min="33" max="43" placeholder="36.8" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div>
+                    <label for="v_weight" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_weight_kg') }}</label>
+                    <input id="v_weight" type="number" step="0.1" name="weight_kg" min="20" max="250" placeholder="68.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div>
+                    <label for="v_ciwa" class="block font-semibold text-slate-700 mb-1">{{ __('shms.nurse_ciwa_detox') }}</label>
+                    <input id="v_ciwa" type="number" name="withdrawal_score" min="0" max="40" placeholder="4" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
                 </div>
             </div>
-            <div class="shrink-0 px-5 py-3.5 border-t border-slate-200 bg-white flex justify-end gap-2">
-                <button type="button" onclick="closeShmsDrawer('recordVitalsDrawer')" class="px-4 py-2 min-h-[38px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="submit" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.save') }}</button>
+
+            <div>
+                <label for="v_note" class="block font-semibold text-slate-700 mb-1">{{ __('shms.observation_note') }}</label>
+                <textarea id="v_note" name="nursing_note" rows="3" placeholder="Nursing observations, symptoms, hydration..." class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-[#0D9488] outline-none"></textarea>
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('recordVitalsDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
-function setVitalsMode(mode) {
+function setNurseVitalsTarget(mode) {
     const admSel = document.getElementById('vitalsAdmSelect');
-    const opdSel = document.getElementById('vitalsOpdSelect');
+    const intakeSel = document.getElementById('vitalsIntakeSelect');
     const admBtn = document.getElementById('vModeAdmBtn');
-    const opdBtn = document.getElementById('vModeOpdBtn');
-    if (!admSel || !opdSel) return;
-    const isOpd = mode === 'opd';
-    admSel.classList.toggle('hidden', isOpd);
-    admSel.disabled = isOpd;
-    admSel.required = !isOpd;
-    opdSel.classList.toggle('hidden', !isOpd);
-    opdSel.disabled = !isOpd;
-    opdSel.required = isOpd;
-    if (admBtn && opdBtn) {
-        admBtn.className = isOpd ? 'px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer' : 'px-2 py-0.5 rounded bg-[#0F172A] text-white cursor-pointer';
-        opdBtn.className = isOpd ? 'px-2 py-0.5 rounded bg-[#0D9488] text-white cursor-pointer' : 'px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer';
-        admBtn.setAttribute('aria-pressed', isOpd ? 'false' : 'true');
-        opdBtn.setAttribute('aria-pressed', isOpd ? 'true' : 'false');
+    const intakeBtn = document.getElementById('vModeIntakeBtn');
+    if (!admSel || !intakeSel) return;
+    const isIntake = mode === 'intake';
+    admSel.classList.toggle('hidden', isIntake);
+    admSel.disabled = isIntake;
+    admSel.required = !isIntake;
+    intakeSel.classList.toggle('hidden', !isIntake);
+    intakeSel.disabled = !isIntake;
+    intakeSel.required = isIntake;
+    if (admBtn && intakeBtn) {
+        admBtn.className = isIntake ? 'px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer' : 'px-2 py-0.5 rounded bg-[#0F172A] text-white cursor-pointer';
+        intakeBtn.className = isIntake ? 'px-2 py-0.5 rounded bg-[#0D9488] text-white cursor-pointer' : 'px-2 py-0.5 rounded bg-slate-100 text-slate-700 cursor-pointer';
     }
 }
 
-function openNurseVitalsFor(admissionId) {
-    setVitalsMode('adm');
-    const admSel = document.getElementById('vitalsAdmSelect');
-    if (admSel && admissionId) admSel.value = admissionId;
+function openNurseVitalsDrawer(mode, id) {
+    setNurseVitalsTarget(mode);
+    if (mode === 'intake') {
+        const sel = document.getElementById('vitalsIntakeSelect');
+        if (sel && id) sel.value = id;
+    } else {
+        const sel = document.getElementById('vitalsAdmSelect');
+        if (sel && id) sel.value = id;
+    }
     openShmsDrawer('recordVitalsDrawer');
 }
 
@@ -466,22 +581,6 @@ function openNurseVitalsFor(admissionId) {
             });
         });
     }
-})();
-
-(function () {
-    document.querySelectorAll('form[data-mar-form] button[name="status"]').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const form = this.form;
-            if (!form) return;
-            form.dataset.confirm = this.dataset.confirm || '';
-            form.dataset.confirmTitle = this.dataset.confirmTitle || '';
-            form.dataset.confirmLabel = this.dataset.confirmLabel || '';
-            form.dataset.confirmVariant = this.dataset.confirmVariant || 'primary';
-        });
-    });
-})();
-
-(function () {
     @if($errors->any())
     openShmsDrawer('recordVitalsDrawer');
     @endif

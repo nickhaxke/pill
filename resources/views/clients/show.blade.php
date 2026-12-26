@@ -166,6 +166,16 @@
                         </details>
                     @endif
                 @endif
+                @if($canNurseWorkspace && ($isActiveStay || (isset($latestIntake) && $latestIntake)))
+                    <button type="button" onclick="openShmsDrawer('nursePatientVitalsDrawer')" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
+                        + {{ __('shms.record_vitals') }}
+                    </button>
+                    @if(! $canDoctorWorkspace && isset($latestIntake) && $latestIntake)
+                        <a href="{{ route('reception.intakes.show', $latestIntake) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold">
+                            Intake Sheet
+                        </a>
+                    @endif
+                @endif
                 @if($canManageAdm && !$isActiveStay)
                     <a href="{{ route('admissions.create', isset($latestIntake) && $latestIntake && $latestIntake->intake_stage === 'ready_for_bed' ? ['intake_id' => $latestIntake->id] : ($latestOpd ? ['opd_id' => $latestOpd->id] : [])) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
                         + {{ __('shms.admit_to_bed') }}
@@ -500,9 +510,6 @@
             <div class="space-y-4 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.tab_vitals_mar') }}</h2>
-                    @if($canNurseWorkspace && $activeAdmission)
-                        <a href="{{ route('clinical.nurse', ['centre_id' => $activeAdmission->centre_id]) }}" class="font-semibold text-[#0D9488] hover:underline">{{ __('shms.nav_nurse') }} &rarr;</a>
-                    @endif
                 </div>
 
                 @if($latestVital)
@@ -979,6 +986,7 @@
 
 @include('clients.partials.drawers-profile')
 @include('clients.partials.doctor-drawers')
+@include('clients.partials.nurse-drawers')
 
 <script>
 function filterTransferBeds(centreId) {
