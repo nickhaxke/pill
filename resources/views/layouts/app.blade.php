@@ -175,7 +175,7 @@
         </header>
 
         {{-- Scrollable Software Canvas --}}
-        <main class="app-main flex-1 overflow-y-auto px-4 lg:px-6 py-5">
+        <main class="app-main flex-1 overflow-y-auto px-4 lg:px-6 py-4">
             @if(session('success') || session('error') || $errors->any())
                 <div class="mb-4 space-y-2 no-print" role="status" aria-live="polite">
                     @if(session('success'))

@@ -58,6 +58,10 @@ class NavigationRegistry
 
         $receptionTab = (string) $req->query('tab', 'queue');
         $hrTab = (string) $req->query('tab', 'employees');
+        $doctorTab = (string) $req->query('tab', '');
+        if ($doctorTab === '' && $req->routeIs('clinical.doctor*')) {
+            $doctorTab = ($req->filled('admission_id') || $req->filled('client_id')) ? 'residents' : 'arrivals';
+        }
 
         // Default inventory category filter for dedicated kitchen/pharmacy specialists
         $inventoryParams = [];
@@ -137,13 +141,40 @@ class NavigationRegistry
                 'icon' => 'heart_pulse',
                 'items' => [
                     [
-                        'key' => 'clinical_doctor',
-                        'label' => __('shms.nav_sub_clinical_doctor'),
-                        'url' => route('clinical.doctor'),
+                        'key' => 'clinical_doctor_arrivals',
+                        'label' => 'Day-1 Arrivals',
+                        'url' => route('clinical.doctor', ['tab' => 'arrivals']),
                         'route' => 'clinical.doctor',
                         'permission' => 'clinical.doctor',
                         'allowed' => $has('clinical.doctor'),
-                        'active' => $req->routeIs('clinical.doctor*'),
+                        'active' => $req->routeIs('clinical.doctor*') && $doctorTab === 'arrivals',
+                    ],
+                    [
+                        'key' => 'clinical_doctor_residents',
+                        'label' => 'Active Residents',
+                        'url' => route('clinical.doctor', ['tab' => 'residents']),
+                        'route' => 'clinical.doctor',
+                        'permission' => 'clinical.doctor',
+                        'allowed' => $has('clinical.doctor'),
+                        'active' => $req->routeIs('clinical.doctor*') && $doctorTab === 'residents',
+                    ],
+                    [
+                        'key' => 'clinical_doctor_orders',
+                        'label' => 'Prescriptions & Labs',
+                        'url' => route('clinical.doctor', ['tab' => 'orders']),
+                        'route' => 'clinical.doctor',
+                        'permission' => 'clinical.doctor',
+                        'allowed' => $has('clinical.doctor'),
+                        'active' => $req->routeIs('clinical.doctor*') && $doctorTab === 'orders',
+                    ],
+                    [
+                        'key' => 'clinical_doctor_referrals',
+                        'label' => 'Referrals & Discharge',
+                        'url' => route('clinical.doctor', ['tab' => 'referrals']),
+                        'route' => 'clinical.doctor',
+                        'permission' => 'clinical.doctor',
+                        'allowed' => $has('clinical.doctor'),
+                        'active' => $req->routeIs('clinical.doctor*') && $doctorTab === 'referrals',
                     ],
                     [
                         'key' => 'clinical_nurse',
@@ -295,34 +326,7 @@ class NavigationRegistry
                         'route' => 'cashier.dashboard',
                         'permission' => 'finance.billing',
                         'allowed' => $has('finance.billing'),
-                        'active' => $req->routeIs('cashier.dashboard') || $req->routeIs('cashier.payments*') || $req->routeIs('cashier.receipts*'),
-                    ],
-                    [
-                        'key' => 'cashier_shifts',
-                        'label' => __('shms.cash_shifts'),
-                        'url' => route('cashier.shifts.index'),
-                        'route' => 'cashier.shifts.index',
-                        'permission' => 'finance.billing|finance.approve',
-                        'allowed' => $hasAny(['finance.billing', 'finance.approve']),
-                        'active' => $req->routeIs('cashier.shifts*'),
-                    ],
-                    [
-                        'key' => 'cashier_deposits',
-                        'label' => __('shms.cash_deposits'),
-                        'url' => route('cashier.deposits.index'),
-                        'route' => 'cashier.deposits.index',
-                        'permission' => 'finance.billing|finance.approve',
-                        'allowed' => $hasAny(['finance.billing', 'finance.approve']),
-                        'active' => $req->routeIs('cashier.deposits*'),
-                    ],
-                    [
-                        'key' => 'cashier_refunds',
-                        'label' => __('shms.cash_refunds'),
-                        'url' => route('cashier.refunds.index'),
-                        'route' => 'cashier.refunds.index',
-                        'permission' => 'finance.billing|finance.approve',
-                        'allowed' => $hasAny(['finance.billing', 'finance.approve']),
-                        'active' => $req->routeIs('cashier.refunds*'),
+                        'active' => $req->routeIs('cashier.*'),
                     ],
                     [
                         'key' => 'approvals_inbox',
