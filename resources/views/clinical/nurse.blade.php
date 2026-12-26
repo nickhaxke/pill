@@ -200,34 +200,36 @@
                                         </div>
                                         @if($mar->note)<div class="text-[11px] text-slate-500 mt-0.5">{{ $mar->note }}</div>@endif
                                     @else
-                                        <form method="POST" action="{{ route('clinical.nurse.mar.store') }}" class="flex flex-wrap items-center gap-1.5">
-                                            @csrf
-                                            <input type="hidden" name="prescription_id" value="{{ $rx->id }}">
-                                            <input type="hidden" name="scheduled_date" value="{{ $date }}">
-                                            <input type="hidden" name="slot" value="{{ $slot }}">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {{ $isPastDue ? 'bg-red-50 text-[#DC2626] border border-red-200' : 'bg-slate-100 text-slate-600' }}">
+                                        <div class="space-y-1">
+                                            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold {{ $isPastDue ? 'bg-red-50 text-[#DC2626] border border-red-200' : 'bg-slate-100 text-slate-600' }}">
                                                 {{ $isPastDue ? __('shms.overdue_by', ['time' => $fmtDuration($minutesDiff)]) : __('shms.due_in', ['time' => $fmtDuration($minutesDiff)]) }}
                                             </span>
-                                            <input type="text" name="note" placeholder="{{ __('shms.notes') }}" class="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] focus:border-[#0D9488] outline-none">
-                                            <button type="submit" name="status" value="given"
-                                                    data-confirm="{{ __('shms.confirm_mar_given_message', ['resident' => $rx->client?->full_name]) }}"
-                                                    data-confirm-title="{{ __('shms.confirm_mar_given_title') }}"
-                                                    data-confirm-label="{{ __('shms.given') }}"
-                                                    data-confirm-variant="primary"
-                                                    class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.given') }}</button>
-                                            <button type="submit" name="status" value="refused"
-                                                    data-confirm="{{ __('shms.confirm_mar_refused_message') }}"
-                                                    data-confirm-title="{{ __('shms.confirm_mar_refused_title') }}"
-                                                    data-confirm-label="{{ __('shms.refused') }}"
-                                                    data-confirm-variant="danger"
-                                                    class="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white font-semibold cursor-pointer">{{ __('shms.refused') }}</button>
-                                            <button type="submit" name="status" value="held"
-                                                    data-confirm="{{ __('shms.confirm_mar_held_message') }}"
-                                                    data-confirm-title="{{ __('shms.confirm_mar_held_title') }}"
-                                                    data-confirm-label="{{ __('shms.held') }}"
-                                                    data-confirm-variant="primary"
-                                                    class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white font-semibold cursor-pointer">{{ __('shms.held') }}</button>
-                                        </form>
+                                            <form method="POST" action="{{ route('clinical.nurse.mar.store') }}" class="flex items-center gap-1.5 flex-nowrap">
+                                                @csrf
+                                                <input type="hidden" name="prescription_id" value="{{ $rx->id }}">
+                                                <input type="hidden" name="scheduled_date" value="{{ $date }}">
+                                                <input type="hidden" name="slot" value="{{ $slot }}">
+                                                <input type="text" name="note" placeholder="{{ __('shms.notes') }}" class="w-24 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] focus:border-[#0D9488] outline-none">
+                                                <button type="submit" name="status" value="given"
+                                                        data-confirm="{{ __('shms.confirm_mar_given_message', ['resident' => $rx->client?->full_name]) }}"
+                                                        data-confirm-title="{{ __('shms.confirm_mar_given_title') }}"
+                                                        data-confirm-label="{{ __('shms.given') }}"
+                                                        data-confirm-variant="primary"
+                                                        class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold whitespace-nowrap cursor-pointer">{{ __('shms.given') }}</button>
+                                                <button type="submit" name="status" value="refused"
+                                                        data-confirm="{{ __('shms.confirm_mar_refused_message') }}"
+                                                        data-confirm-title="{{ __('shms.confirm_mar_refused_title') }}"
+                                                        data-confirm-label="{{ __('shms.refused') }}"
+                                                        data-confirm-variant="danger"
+                                                        class="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white font-semibold whitespace-nowrap cursor-pointer">{{ __('shms.refused') }}</button>
+                                                <button type="submit" name="status" value="held"
+                                                        data-confirm="{{ __('shms.confirm_mar_held_message') }}"
+                                                        data-confirm-title="{{ __('shms.confirm_mar_held_title') }}"
+                                                        data-confirm-label="{{ __('shms.held') }}"
+                                                        data-confirm-variant="primary"
+                                                        class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white font-semibold whitespace-nowrap cursor-pointer">{{ __('shms.held') }}</button>
+                                            </form>
+                                        </div>
                                     @endif
                                 </td>
                                 <td class="px-4 py-3.5 text-right whitespace-nowrap">

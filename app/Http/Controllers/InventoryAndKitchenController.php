@@ -27,7 +27,7 @@ class InventoryAndKitchenController extends Controller
     public function meals(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageKitchen(), 403);
+        abort_unless($user->hasPermission('kitchen.manage'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
@@ -76,7 +76,7 @@ class InventoryAndKitchenController extends Controller
     public function storeMeal(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageKitchen(), 403);
+        abort_unless($user->hasPermission('kitchen.manage'), 403);
 
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -136,7 +136,7 @@ class InventoryAndKitchenController extends Controller
             : 'asc';
 
         $role = $user->roleEnum();
-        abort_unless($role->canAccessInventory(), 403);
+        abort_unless($user->hasPermission('inventory.manage'), 403);
         $allowedCategories = match ($role) {
             UserRole::Cook => ['kitchen_food'],
             UserRole::Nurse => ['pharmacy_medical'],
@@ -185,6 +185,12 @@ class InventoryAndKitchenController extends Controller
         $recentMovements = InventoryMovement::query()
             ->with(['item', 'centre', 'recorder'])
             ->whereIn('centre_id', $scopedCentreIds)
+            ->whereHas('item', function ($q) use ($allowedCategories, $category) {
+                $q->whereIn('store_category', $allowedCategories);
+                if ($category !== 'all') {
+                    $q->where('store_category', $category);
+                }
+            })
             ->orderByDesc('moved_at')
             ->limit(20)
             ->get();
@@ -194,6 +200,7 @@ class InventoryAndKitchenController extends Controller
             ->where(function ($q) use ($scopedCentreIds) {
                 $q->whereIn('to_centre_id', $scopedCentreIds)->orWhereIn('from_centre_id', $scopedCentreIds);
             })
+            ->whereHas('item', fn ($q) => $q->whereIn('store_category', $allowedCategories))
             ->latest('id')
             ->limit(15)
             ->get();
@@ -201,6 +208,7 @@ class InventoryAndKitchenController extends Controller
         $stockTakes = StockTake::query()
             ->with(['centre', 'item', 'conductor'])
             ->whereIn('centre_id', $scopedCentreIds)
+            ->whereIn('store_category', $allowedCategories)
             ->latest('id')
             ->limit(10)
             ->get();
@@ -231,6 +239,9 @@ class InventoryAndKitchenController extends Controller
     public function storeItem(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
+        $role = $user->roleEnum();
+        abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to manage inventory.');
+
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
             'store_category' => ['required', 'in:kitchen_food,pharmacy_medical,housekeeping_supplies,maintenance_spares'],
@@ -240,6 +251,13 @@ class InventoryAndKitchenController extends Controller
             'unit_avg_cost' => ['required', 'numeric', 'min:0'],
             'tracks_expiry' => ['nullable', 'boolean'],
         ]);
+
+        if ($role === UserRole::Cook && $data['store_category'] !== 'kitchen_food') {
+            abort(403, 'Cook may only create Kitchen Food items.');
+        }
+        if ($role === UserRole::Nurse && $data['store_category'] !== 'pharmacy_medical') {
+            abort(403, 'Nurse may only create Pharmacy/Medical items.');
+        }
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
 
@@ -263,14 +281,19 @@ class InventoryAndKitchenController extends Controller
     public function recordMovement(Request $request, InventoryItem $item, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
     {
         $user = $request->user();
+        $role = $user->roleEnum();
+        abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to record inventory movements.');
+
         if ($item->centre_id) {
             $scope->assertCanAccessCentre($user, (int) $item->centre_id);
+        } elseif (! $user->isGlobalRole()) {
+            abort(403, 'Only HQ roles may modify global inventory items.');
         }
 
-        if ($user->roleEnum() === UserRole::Cook && $item->store_category !== 'kitchen_food') {
+        if ($role === UserRole::Cook && $item->store_category !== 'kitchen_food') {
             abort(403, 'Cook may only manage Kitchen Food stock.');
         }
-        if ($user->roleEnum() === UserRole::Nurse && $item->store_category !== 'pharmacy_medical') {
+        if ($role === UserRole::Nurse && $item->store_category !== 'pharmacy_medical') {
             abort(403, 'Nurse may only manage Pharmacy/Medical stock.');
         }
 
@@ -307,8 +330,20 @@ class InventoryAndKitchenController extends Controller
     public function storeStockTake(Request $request, InventoryItem $item, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
+        $role = $user->roleEnum();
+        abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to submit stock-takes.');
+
         if ($item->centre_id) {
             $scope->assertCanAccessCentre($user, (int) $item->centre_id);
+        } elseif (! $user->isGlobalRole()) {
+            abort(403, 'Only HQ roles may audit global inventory items.');
+        }
+
+        if ($role === UserRole::Cook && $item->store_category !== 'kitchen_food') {
+            abort(403, 'Cook may only audit Kitchen Food stock.');
+        }
+        if ($role === UserRole::Nurse && $item->store_category !== 'pharmacy_medical') {
+            abort(403, 'Nurse may only audit Pharmacy/Medical stock.');
         }
 
         $data = $request->validate([
@@ -359,7 +394,7 @@ class InventoryAndKitchenController extends Controller
     public function approveStockTake(Request $request, StockTake $stockTake, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveRequisition(), 403, 'Only Manager or Top Director can approve stock-take adjustments.');
+        abort_unless($user->hasPermission('finance.requisitions.approve'), 403, 'Only Manager or Top Director can approve stock-take adjustments.');
         $scope->assertCanAccessCentre($user, (int) $stockTake->centre_id);
         abort_unless($stockTake->status === 'submitted', 422, 'Stock-Take has already been approved.');
 
@@ -398,7 +433,14 @@ class InventoryAndKitchenController extends Controller
     public function dispatchTransfer(Request $request, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403, 'Only HQ or Head Supervisor can dispatch inter-centre transfers.');
+        $role = $user->roleEnum();
+        abort_unless(
+            ($user->hasPermission('inventory.manage') && ! in_array($role, [UserRole::Cook, UserRole::Nurse], true))
+            || $user->hasPermission('inventory.manage'),
+            403,
+            'Only authorized inventory/HQ staff can dispatch inter-centre transfers.'
+        );
+        abort_if($role === UserRole::Accountant && ! $user->hasPermission('inventory.manage'), 403, 'Accountant cannot dispatch inventory transfers.');
 
         $data = $request->validate([
             'inventory_item_id' => ['required', 'integer', 'exists:inventory_items,id'],
@@ -447,8 +489,18 @@ class InventoryAndKitchenController extends Controller
     public function receiveTransfer(Request $request, StockTransfer $transfer, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
     {
         $user = $request->user();
+        $role = $user->roleEnum();
+        abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to receive inventory transfers.');
         $scope->assertCanAccessCentre($user, (int) $transfer->to_centre_id);
         abort_unless($transfer->status === 'dispatched', 422, 'Transfer is already processed.');
+
+        $sourceCategory = $transfer->item?->store_category;
+        if ($role === UserRole::Cook && $sourceCategory !== 'kitchen_food') {
+            abort(403, 'Cook may only receive Kitchen Food transfers.');
+        }
+        if ($role === UserRole::Nurse && $sourceCategory !== 'pharmacy_medical') {
+            abort(403, 'Nurse may only receive Pharmacy/Medical transfers.');
+        }
 
         DB::transaction(function () use ($transfer, $user, $invSvc) {
             $source = $transfer->item;

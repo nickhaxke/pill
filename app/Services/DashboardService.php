@@ -759,7 +759,7 @@ class DashboardService
             $quickActions[] = ['label' => __('shms.nav_sub_kitchen_service'), 'url' => route('kitchen.meals', $singleCentreParam), 'badge' => $kitchen['meals_served_today'].'/3', 'mode' => 'action'];
         }
         if ($canInventory) {
-            $quickActions[] = ['label' => __('shms.nav_sub_inv_stock'), 'url' => route('inventory.index', $inventoryCategoryLock ? ['category' => $inventoryCategoryLock] : []), 'badge' => $inventory['low_stock_count'] > 0 ? (string) $inventory['low_stock_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => $isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'), 'url' => route('inventory.index', $inventoryCategoryLock ? ['category' => $inventoryCategoryLock] : []), 'badge' => $inventory['low_stock_count'] > 0 ? (string) $inventory['low_stock_count'] : null, 'mode' => 'action'];
         }
         if ($canMaintenance) {
             $quickActions[] = ['label' => __('shms.nav_sub_inv_maintenance'), 'url' => route('maintenance.index'), 'badge' => $openTicketsCount > 0 ? (string) $openTicketsCount : null, 'mode' => 'action'];
