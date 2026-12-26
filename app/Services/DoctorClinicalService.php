@@ -108,6 +108,46 @@ class DoctorClinicalService
 
             $assessment->save();
 
+            // Optionally record Doctor-captured Day-1 baseline vitals if provided
+            if (
+                filled($data['bp_systolic'] ?? null)
+                || filled($data['bp_diastolic'] ?? null)
+                || filled($data['pulse'] ?? null)
+                || filled($data['temp_c'] ?? null)
+                || filled($data['weight_kg'] ?? null)
+                || filled($data['withdrawal_score'] ?? null)
+            ) {
+                $sysMax = AppSetting::intVal('vital_alert_bp_sys_max', 160);
+                $diaMax = AppSetting::intVal('vital_alert_bp_dia_max', 100);
+                $pulseMax = AppSetting::intVal('vital_alert_pulse_max', 115);
+                $tempMax = (float) AppSetting::getVal('vital_alert_temp_max', '38.0');
+                $withdrawalMin = AppSetting::intVal('vital_alert_withdrawal_min', 15);
+                $isAbn = (filled($data['bp_systolic'] ?? null) && (int) $data['bp_systolic'] >= $sysMax)
+                    || (filled($data['bp_diastolic'] ?? null) && (int) $data['bp_diastolic'] >= $diaMax)
+                    || (filled($data['pulse'] ?? null) && (int) $data['pulse'] >= $pulseMax)
+                    || (filled($data['temp_c'] ?? null) && (float) $data['temp_c'] >= $tempMax)
+                    || (filled($data['withdrawal_score'] ?? null) && (int) $data['withdrawal_score'] >= $withdrawalMin);
+
+                NursingVital::create([
+                    'centre_id' => $locked->centre_id,
+                    'admission_id' => $locked->admission_id,
+                    'admission_intake_id' => $locked->id,
+                    'client_id' => $locked->client_id,
+                    'nurse_id' => $doctor->id,
+                    'recorded_at' => now(),
+                    'bp_systolic' => filled($data['bp_systolic'] ?? null) ? (int) $data['bp_systolic'] : null,
+                    'bp_diastolic' => filled($data['bp_diastolic'] ?? null) ? (int) $data['bp_diastolic'] : null,
+                    'pulse' => filled($data['pulse'] ?? null) ? (int) $data['pulse'] : null,
+                    'temp_c' => filled($data['temp_c'] ?? null) ? (float) $data['temp_c'] : null,
+                    'weight_kg' => filled($data['weight_kg'] ?? null) ? (float) $data['weight_kg'] : null,
+                    'withdrawal_score' => filled($data['withdrawal_score'] ?? null) ? (int) $data['withdrawal_score'] : null,
+                    'nursing_note' => 'Day-1 baseline vitals recorded during Doctor assessment.',
+                    'is_abnormal_flagged' => $isAbn,
+                    'doctor_reviewed_by' => $doctor->id,
+                    'doctor_reviewed_at' => now(),
+                ]);
+            }
+
             // Record Day-1 initial medical consultation if examination findings or diagnosis were captured
             if (filled($data['chief_complaint'] ?? null) || filled($data['clinical_findings'] ?? null) || filled($data['diagnosis'] ?? null)) {
                 $existingDay1 = MedicalConsultation::query()

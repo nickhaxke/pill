@@ -301,8 +301,13 @@ class DashboardService
             'show_c1' => $canDoctor,
             'show_c2' => $canNurse,
             'show_c3' => $canDoctor || $canPsych,
-            'show_c4' => $canDoctor || $canNurse || $canPsych || $canProgramItp,
+            'show_c4' => $canNurse || $canPsych || $canProgramItp,
             'doctor_opd_queue_count' => 0,
+            'arrivals_list' => collect(),
+            'pending_lab_reviews_count' => 0,
+            'flagged_vitals_count' => 0,
+            'reviews_due_count' => 0,
+            'open_referrals_count' => 0,
             'mar_done_today' => 0,
             'mar_active_rx' => 0,
             'high_risk_active' => collect(),
@@ -318,13 +323,39 @@ class DashboardService
             : $clinicalCentreIds;
 
         if ($clinical['show_c1'] && ! empty($scopedClinicalCentreIds)) {
-            $clinical['doctor_opd_queue_count'] = AdmissionIntake::query()
+            $arrivalsBase = AdmissionIntake::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->whereIn('intake_stage', [
                     AdmissionIntake::STAGE_EMERGENCY_HOLD,
                     AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                    AdmissionIntake::STAGE_CLINICAL_COMPLETED,
                     AdmissionIntake::STAGE_PENDING_ASSESSMENT,
-                ])
+                ]);
+            $clinical['doctor_opd_queue_count'] = (clone $arrivalsBase)->count();
+            $clinical['arrivals_list'] = (clone $arrivalsBase)
+                ->with(['client:id,full_name,alias_name,client_code,gender', 'centre:id,code,name'])
+                ->orderByDesc('emergency_flag')
+                ->orderByDesc('arrival_at')
+                ->limit(6)
+                ->get();
+            $clinical['pending_lab_reviews_count'] = \App\Models\ClinicalLabRecord::query()
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->whereNull('reviewed_at')
+                ->count();
+            $clinical['flagged_vitals_count'] = \App\Models\NursingVital::query()
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->where('is_abnormal_flagged', true)
+                ->whereNull('doctor_reviewed_at')
+                ->count();
+            $clinical['reviews_due_count'] = \App\Models\MedicalConsultation::query()
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->whereNotNull('follow_up_date')
+                ->whereDate('follow_up_date', '<=', today()->addDays(3))
+                ->whereHas('admission', fn ($q) => $q->where('admission_status', 'active'))
+                ->count();
+            $clinical['open_referrals_count'] = \App\Models\ClinicalReferral::query()
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->whereIn('status', \App\Models\ClinicalReferral::OPEN_STATUSES)
                 ->count();
         }
 
@@ -699,7 +730,9 @@ class DashboardService
             $quickActions[] = ['label' => __('shms.nav_sub_ops_roll_call'), 'url' => route('operations.roll-call', $singleCentreParam), 'badge' => null, 'mode' => 'action'];
         }
         if ($canDoctor) {
-            $quickActions[] = ['label' => __('shms.nav_sub_clinical_doctor'), 'url' => route('clinical.doctor', $singleCentreParam), 'badge' => $clinical['doctor_opd_queue_count'] > 0 ? (string) $clinical['doctor_opd_queue_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'Arrivals & Section R', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'arrivals'])), 'badge' => $clinical['doctor_opd_queue_count'] > 0 ? (string) $clinical['doctor_opd_queue_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'Prescriptions & Labs', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'orders'])), 'badge' => $clinical['pending_lab_reviews_count'] > 0 ? (string) $clinical['pending_lab_reviews_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'Referrals & Discharge', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'referrals'])), 'badge' => $clinical['open_referrals_count'] > 0 ? (string) $clinical['open_referrals_count'] : null, 'mode' => 'action'];
         }
         if ($canNurse) {
             $quickActions[] = ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse', $singleCentreParam), 'badge' => null, 'mode' => 'action'];
@@ -787,11 +820,22 @@ class DashboardService
         if ($canDoctor && count($kpiCards) < 4) {
             $kpiCards[] = [
                 'key' => 'doctor_opd',
-                'label' => __('shms.dash_kpi_opd_doctor'),
+                'label' => 'New Arrivals (Day-1)',
                 'value' => (string) $clinical['doctor_opd_queue_count'],
-                'sub' => __('shms.nav_sub_clinical_doctor'),
-                'tone' => $clinical['doctor_opd_queue_count'] > 0 ? 'amber' : 'teal',
-                'url' => route('clinical.doctor'),
+                'sub' => $clinical['doctor_opd_queue_count'] > 0 ? 'Awaiting Section R clearance' : 'All arrivals cleared',
+                'tone' => $clinical['doctor_opd_queue_count'] > 0 ? 'amber' : 'emerald',
+                'url' => route('clinical.doctor', ['tab' => 'arrivals']),
+            ];
+        }
+        if ($canDoctor && count($kpiCards) < 4) {
+            $pendingClin = $clinical['pending_lab_reviews_count'] + $clinical['flagged_vitals_count'];
+            $kpiCards[] = [
+                'key' => 'mar_today',
+                'label' => 'Labs & Vitals To Review',
+                'value' => (string) $pendingClin,
+                'sub' => "{$clinical['pending_lab_reviews_count']} labs · {$clinical['flagged_vitals_count']} flagged vitals",
+                'tone' => $pendingClin > 0 ? 'red' : 'emerald',
+                'url' => route('clinical.doctor', ['tab' => $clinical['flagged_vitals_count'] > 0 ? 'residents' : 'orders']),
             ];
         }
         if ($canNurse && count($kpiCards) < 4) {
@@ -810,7 +854,7 @@ class DashboardService
                 'key' => 'active_high_risk',
                 'label' => __('shms.dash_kpi_high_risk'),
                 'value' => (string) $riskCnt,
-                'sub' => __('shms.dash_active_only'),
+                'sub' => $canDoctor ? "{$clinical['reviews_due_count']} reviews due · {$clinical['open_referrals_count']} referrals" : __('shms.dash_active_only'),
                 'tone' => $riskCnt > 0 ? 'red' : 'emerald',
                 'url' => '#clinical-panels',
             ];

@@ -1040,6 +1040,12 @@ class ClinicalController extends Controller
             'withdrawal_risk_level' => ['nullable', 'in:low,moderate,high,severe'],
             'observation_status' => ['nullable', 'in:routine,detox_supervision,special_observation,high_watch'],
             'follow_up_date' => ['nullable', 'date'],
+            'bp_systolic' => ['nullable', 'integer', 'min:50', 'max:260'],
+            'bp_diastolic' => ['nullable', 'integer', 'min:30', 'max:160'],
+            'pulse' => ['nullable', 'integer', 'min:30', 'max:220'],
+            'temp_c' => ['nullable', 'numeric', 'min:33', 'max:43'],
+            'weight_kg' => ['nullable', 'numeric', 'min:20', 'max:250'],
+            'withdrawal_score' => ['nullable', 'integer', 'min:0', 'max:40'],
         ]);
 
         $updated = $doctorSvc->recordSectionR($request->user(), $intake, $data);
