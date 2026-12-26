@@ -96,6 +96,23 @@ class DoctorDepartmentWorkspaceTest extends TestCase
         $this->assertNotNull($vital);
         $this->assertSame($intake->client_id, $vital->client_id);
 
+        // Doctor opens /clinical/doctor with NO query params (multi-centre default All My Centres)
+        // and immediately sees the KIG-ME arrival in Tab 1 instead of being hidden behind KIG-VIP!
+        $this->actingAs($doctor)
+            ->get(route('clinical.doctor'))
+            ->assertOk()
+            ->assertSee($intake->intake_ref)
+            ->assertSee('Family brought resident for residential alcohol recovery.')
+            ->assertSee('138/88')
+            ->assertSee('All My Centres');
+
+        // Even when filtered to KIG-VIP (centre 1), Doctor receives an explicit alert about arrivals in KIG-ME
+        $kigVip = Centre::where('code', 'KIG-VIP')->firstOrFail();
+        $this->actingAs($doctor)
+            ->get(route('clinical.doctor', ['centre_id' => $kigVip->id]))
+            ->assertOk()
+            ->assertSee('awaiting Doctor review in your other assigned centre(s)');
+
         // Doctor opens Tab 1 with intake_id and sees Reception handover + Nurse vitals
         $this->actingAs($doctor)
             ->get(route('clinical.doctor', ['tab' => 'arrivals', 'intake_id' => $intake->id]))

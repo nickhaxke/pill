@@ -44,20 +44,43 @@ class ClinicalController extends Controller
         $clinicalCentreIds = $authz->accessibleClinicalCentreIds($user);
         abort_if(empty($clinicalCentreIds), 403, 'No clinical centre assigned to your account.');
         $accessibleCentres = $scope->accessibleCentres($user)->whereIn('id', $clinicalCentreIds)->values();
-        $requestedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
-        if ($requestedCentreId !== null) {
+
+        $rawCentreParam = $request->input('centre_id');
+        if ($rawCentreParam === 'all' && count($clinicalCentreIds) > 1) {
+            $centreId = 0; // All assigned clinical centres
+        } elseif (is_numeric($rawCentreParam) && (int) $rawCentreParam > 0) {
+            $requestedCentreId = (int) $rawCentreParam;
             $authz->assertClinicalCentreScope($user, $requestedCentreId);
             $centreId = $requestedCentreId;
         } else {
             $sessionCentre = session('active_centre_id');
-            $centreId = (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true))
-                ? (int) $sessionCentre
-                : $clinicalCentreIds[0];
+            if (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true)) {
+                $centreId = (int) $sessionCentre;
+            } elseif (count($clinicalCentreIds) > 1) {
+                $centreId = 0; // Default multi-centre doctors to All My Centres so arrivals in any centre are never hidden
+            } else {
+                $centreId = $clinicalCentreIds[0];
+            }
         }
 
-        $activeTab = in_array((string) $request->input('tab'), ['arrivals', 'residents', 'orders', 'referrals'], true)
+        $scopedCentreIds = $centreId > 0 ? [$centreId] : $clinicalCentreIds;
+        $otherCentresPendingArrivalsCount = ($centreId > 0 && count($clinicalCentreIds) > 1)
+            ? AdmissionIntake::query()
+                ->whereIn('centre_id', array_values(array_diff($clinicalCentreIds, [$centreId])))
+                ->whereIn('intake_stage', [
+                    AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                    AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                    AdmissionIntake::STAGE_CLINICAL_COMPLETED,
+                    AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+                ])
+                ->count()
+            : 0;
+
+        $explicitTab = in_array((string) $request->input('tab'), ['arrivals', 'residents', 'orders', 'referrals'], true)
             ? (string) $request->input('tab')
-            : ($request->filled('intake_id') ? 'arrivals' : ($request->filled('client_id') || $request->filled('admission_id') ? 'residents' : 'arrivals'));
+            : null;
+        $activeTab = $explicitTab
+            ?? ($request->filled('intake_id') ? 'arrivals' : ($request->filled('client_id') || $request->filled('admission_id') ? 'residents' : 'arrivals'));
 
         $search = trim((string) $request->input('q', ''));
         $obsFilter = trim((string) $request->input('obs', ''));
@@ -65,7 +88,7 @@ class ClinicalController extends Controller
 
         $pushedOpdVisits = OpdConsultation::query()
             ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->where('requires_doctor_review', true)
             ->whereNotIn('consultation_status', ['waiting_payment', 'converted_to_admission'])
             ->orderByRaw('CASE WHEN doctor_reviewed_at IS NULL THEN 0 ELSE 1 END')
@@ -74,7 +97,7 @@ class ClinicalController extends Controller
 
         $pendingResidentialIntakes = AdmissionIntake::query()
             ->with(['client.primaryGuardian', 'client.latestAssessment', 'assessment', 'centre', 'creator'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->whereIn('intake_stage', [
                 AdmissionIntake::STAGE_EMERGENCY_HOLD,
                 AdmissionIntake::STAGE_AWAITING_CLINICAL,
@@ -92,9 +115,25 @@ class ClinicalController extends Controller
             ->orderByDesc('arrival_at')
             ->get();
 
+        $recentlyClearedIntakes = AdmissionIntake::query()
+            ->with(['client:id,client_code,full_name,alias_name', 'centre:id,code,name', 'doctorClearer:id,name'])
+            ->whereIn('centre_id', $scopedCentreIds)
+            ->whereNotNull('doctor_cleared_at')
+            ->whereIn('intake_stage', [
+                AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE,
+                AdmissionIntake::STAGE_AWAITING_RECOMMENDATION,
+                AdmissionIntake::STAGE_AWAITING_GM_DECISION,
+                AdmissionIntake::STAGE_READY_FOR_BED,
+                AdmissionIntake::STAGE_ADMITTED,
+            ])
+            ->where('doctor_cleared_at', '>=', now()->subDays(14))
+            ->orderByDesc('doctor_cleared_at')
+            ->limit(8)
+            ->get();
+
         $activeAdmissionsQuery = Admission::query()
             ->with(['client.latestAssessment', 'bed', 'centre'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->where('admission_status', 'active')
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.$search.'%';
@@ -124,14 +163,12 @@ class ClinicalController extends Controller
         $clientRelations = ['medicalConsultations.doctor', 'labRecords.reviewer', 'labRecords.orderer', 'prescriptions.doctor', 'prescriptions.inventoryItem', 'nursingVitals.nurse', 'nursingVitals.doctorReviewer', 'primaryGuardian', 'latestAssessment', 'admissions.bed', 'admissions.centre'];
 
         if ($request->filled('intake_id')) {
-            $selectedIntake = AdmissionIntake::with(['client', 'centre', 'assessment', 'creator'])->findOrFail((int) $request->input('intake_id'));
+            $selectedIntake = AdmissionIntake::with(['client', 'centre', 'assessment', 'creator', 'doctorClearer', 'decider'])->findOrFail((int) $request->input('intake_id'));
             $authz->assertClinicalCentreScope($user, (int) $selectedIntake->centre_id);
-            $centreId = (int) $selectedIntake->centre_id;
             $selectedClient = Client::with($clientRelations)->findOrFail($selectedIntake->client_id);
         } elseif ($request->filled('admission_id')) {
             $selectedAdmission = Admission::with(['client', 'bed', 'centre'])->findOrFail((int) $request->input('admission_id'));
             $authz->assertClinicalCentreScope($user, (int) $selectedAdmission->centre_id);
-            $centreId = (int) $selectedAdmission->centre_id;
             $selectedClient = Client::with($clientRelations)->findOrFail($selectedAdmission->client_id);
         } elseif ($request->filled('opd_id')) {
             $selectedOpdVisit = OpdConsultation::with('client')->findOrFail((int) $request->input('opd_id'));
@@ -147,7 +184,7 @@ class ClinicalController extends Controller
         } elseif ($activeAdmissions->isNotEmpty()) {
             $selectedAdmission = $activeAdmissions->first();
             $selectedClient = Client::with($clientRelations)->find($selectedAdmission->client_id);
-            if ($activeTab === 'arrivals' && $pendingResidentialIntakes->isEmpty()) {
+            if ($explicitTab === null && $activeTab === 'arrivals' && $pendingResidentialIntakes->isEmpty() && $otherCentresPendingArrivalsCount === 0 && $recentlyClearedIntakes->isEmpty()) {
                 $activeTab = 'residents';
             }
         }
@@ -156,10 +193,10 @@ class ClinicalController extends Controller
             $selectedAdmission = $selectedClient->activeAdmission ?? $selectedClient->latestAdmission;
         }
 
-        // Pending results review queue, abnormal vitals, referrals & medical closures for this centre
+        // Pending results review queue, abnormal vitals, referrals & medical closures for scoped centres
         $pendingLabReviews = ClinicalLabRecord::query()
             ->with(['client', 'orderer', 'uploader'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->whereNull('reviewed_at')
             ->latest('id')
             ->limit(25)
@@ -167,7 +204,7 @@ class ClinicalController extends Controller
 
         $flaggedVitals = NursingVital::query()
             ->with(['client', 'nurse'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->where('is_abnormal_flagged', true)
             ->whereNull('doctor_reviewed_at')
             ->latest('recorded_at')
@@ -176,25 +213,25 @@ class ClinicalController extends Controller
 
         $referrals = ClinicalReferral::query()
             ->with(['client', 'admission', 'intake', 'doctor', 'reassessor'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->latest('id')
             ->paginate(15, ['*'], 'ref_page')
             ->withQueryString();
 
         $openReferralsCount = ClinicalReferral::query()
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->whereIn('status', ClinicalReferral::OPEN_STATUSES)
             ->count();
 
         $medicalClosures = ClinicalMedicalClosure::query()
             ->with(['client', 'admission', 'doctor'])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->latest('closed_at')
             ->limit(20)
             ->get();
 
         $reviewsDueCount = MedicalConsultation::query()
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->whereNotNull('follow_up_date')
             ->whereDate('follow_up_date', '<=', today()->addDays(3))
             ->whereHas('admission', fn ($q) => $q->where('admission_status', 'active'))
@@ -202,7 +239,7 @@ class ClinicalController extends Controller
 
         $kpis = [
             'arrivals_awaiting' => $pendingResidentialIntakes->count(),
-            'active_residents' => Admission::where('centre_id', $centreId)->where('admission_status', 'active')->count(),
+            'active_residents' => Admission::whereIn('centre_id', $scopedCentreIds)->where('admission_status', 'active')->count(),
             'pending_actions' => $pendingLabReviews->count() + $flaggedVitals->count() + $openReferralsCount,
             'reviews_due' => $reviewsDueCount,
         ];
@@ -224,9 +261,10 @@ class ClinicalController extends Controller
         $doneLabTypes = $selectedClient ? $selectedClient->labRecords->pluck('test_type')->all() : [];
         $pendingOrderedLabs = collect($orderedCodes)->reject(fn ($code) => in_array($code, $doneLabTypes, true))->values();
 
+        $effectiveCentreId = (int) ($selectedIntake?->centre_id ?? $selectedAdmission?->centre_id ?? ($centreId > 0 ? $centreId : $clinicalCentreIds[0]));
         $labTests = SystemLookup::forGroup('screening_test');
         $pharmacyItems = InventoryItem::query()
-            ->where('centre_id', $centreId)
+            ->where('centre_id', $effectiveCentreId)
             ->where('store_category', 'pharmacy_medical')
             ->where('is_active', true)
             ->orderBy('item_name')
@@ -240,6 +278,7 @@ class ClinicalController extends Controller
         return view('clinical.doctor', compact(
             'accessibleCentres',
             'centreId',
+            'otherCentresPendingArrivalsCount',
             'activeTab',
             'search',
             'obsFilter',
@@ -247,6 +286,7 @@ class ClinicalController extends Controller
             'kpis',
             'pushedOpdVisits',
             'pendingResidentialIntakes',
+            'recentlyClearedIntakes',
             'activeAdmissions',
             'activeAdmissionsPaginated',
             'selectedIntake',
@@ -1002,12 +1042,13 @@ class ClinicalController extends Controller
             'follow_up_date' => ['nullable', 'date'],
         ]);
 
-        $doctorSvc->recordSectionR($request->user(), $intake, $data);
+        $updated = $doctorSvc->recordSectionR($request->user(), $intake, $data);
 
         $isDraft = ($data['submit_mode'] ?? 'finalize') === 'draft';
+        $nextDept = $updated->nextResponsibleDepartment();
 
         return back()->with('success', $isDraft
-            ? "Section R Day-1 assessment draft saved for {$intake->intake_ref}."
-            : "Doctor Section R medical clearance finalized for {$intake->intake_ref}.");
+            ? "Section R Day-1 assessment draft saved for {$updated->intake_ref}."
+            : "Section R Medical Clearance finalized (" . strtoupper(str_replace('_', ' ', (string) $updated->doctor_clearance_status)) . ") for {$updated->intake_ref}. Next step: {$nextDept}.");
     }
 }

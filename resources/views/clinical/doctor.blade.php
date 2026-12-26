@@ -40,6 +40,9 @@
         <form method="GET" action="{{ route('clinical.doctor') }}" class="flex flex-wrap items-center gap-2 text-xs">
             <input type="hidden" name="tab" value="{{ $activeTab }}">
             <select name="centre_id" onchange="this.form.submit()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white font-semibold text-slate-700">
+                @if($accessibleCentres->count() > 1)
+                    <option value="all" @selected($centreId === 0)>All My Centres ({{ $accessibleCentres->pluck('code')->implode(', ') }})</option>
+                @endif
                 @foreach($accessibleCentres as $c)
                     <option value="{{ $c->id }}" @selected($c->id === $centreId)>{{ $c->code }} — {{ $c->name }}</option>
                 @endforeach
@@ -55,24 +58,38 @@
         </form>
     </div>
 
+    @if(($otherCentresPendingArrivalsCount ?? 0) > 0)
+        <div class="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <div class="font-semibold">
+                <span class="inline-block px-1.5 py-0.5 rounded bg-[#D97706] text-white font-mono text-[10px] mr-1.5">ACTION REQUIRED</span>
+                {{ $otherCentresPendingArrivalsCount }} new arrival(s) awaiting Doctor review in your other assigned centre(s).
+            </div>
+            <a href="{{ route('clinical.doctor', ['centre_id' => 'all', 'tab' => 'arrivals']) }}"
+               class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-bold">
+                View All My Centres &rarr;
+            </a>
+        </div>
+    @endif
+
+    @php $centreQueryParam = $centreId > 0 ? $centreId : 'all'; @endphp
     {{-- Maximum 4 Operational KPI Cards (Zero Clinical PHI) --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'arrivals']) }}"
+        <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'arrivals']) }}"
            class="bg-white border border-slate-200 hover:border-[#0D9488] rounded-xl p-3.5 transition">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">New Arrivals Awaiting Review</div>
             <div class="mt-1 text-2xl font-extrabold font-mono {{ $kpis['arrivals_awaiting'] > 0 ? 'text-[#D97706]' : 'text-[#0F172A]' }}">{{ $kpis['arrivals_awaiting'] }}</div>
         </a>
-        <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'residents']) }}"
+        <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'residents']) }}"
            class="bg-white border border-slate-200 hover:border-[#0D9488] rounded-xl p-3.5 transition">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Active Residents</div>
             <div class="mt-1 text-2xl font-extrabold font-mono text-[#0D9488]">{{ $kpis['active_residents'] }}</div>
         </a>
-        <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'orders']) }}"
+        <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'orders']) }}"
            class="bg-white border border-slate-200 hover:border-[#0D9488] rounded-xl p-3.5 transition">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pending Clinical Actions</div>
             <div class="mt-1 text-2xl font-extrabold font-mono {{ $kpis['pending_actions'] > 0 ? 'text-[#DC2626]' : 'text-[#0F172A]' }}">{{ $kpis['pending_actions'] }}</div>
         </a>
-        <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'residents', 'review_filter' => 'due']) }}"
+        <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'residents', 'review_filter' => 'due']) }}"
            class="bg-white border border-slate-200 hover:border-[#0D9488] rounded-xl p-3.5 transition">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Reviews Due / Overdue</div>
             <div class="mt-1 text-2xl font-extrabold font-mono {{ $kpis['reviews_due'] > 0 ? 'text-[#D97706]' : 'text-[#0F172A]' }}">{{ $kpis['reviews_due'] }}</div>
@@ -82,7 +99,7 @@
     {{-- 4 Operational Workspace Tabs --}}
     <div class="bg-white border border-slate-200 rounded-xl p-1.5 flex flex-wrap gap-1.5 text-xs" role="tablist">
         @foreach($tabs as $tabKey => $tabMeta)
-            <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreId, 'tab' => $tabKey, 'intake_id' => $selectedIntake?->id, 'admission_id' => $selectedAdmission?->id, 'client_id' => $selectedClient?->id])) }}"
+            <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'tab' => $tabKey, 'intake_id' => $selectedIntake?->id, 'admission_id' => $selectedAdmission?->id, 'client_id' => $selectedClient?->id])) }}"
                role="tab" aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
                class="px-3.5 py-2 rounded-lg font-semibold inline-flex items-center gap-2 transition {{ $activeTab === $tabKey ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-100' }}">
                 <span>{{ $tabMeta['label'] }}</span>
@@ -105,41 +122,94 @@
     {{-- TAB 1: ARRIVALS & MEDICAL CLEARANCE (SECTION R) --}}
     @if($activeTab === 'arrivals')
         <div class="grid lg:grid-cols-12 gap-4 items-start">
-            <div class="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-                    <span class="font-bold text-[#0F172A]">New Residential Arrivals</span>
-                    <span class="font-mono font-bold text-[#D97706]">{{ $pendingResidentialIntakes->count() }} awaiting</span>
+            <div class="lg:col-span-4 space-y-4">
+                <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                        <span class="font-bold text-[#0F172A]">New Residential Arrivals</span>
+                        <span class="font-mono font-bold text-[#D97706]">{{ $pendingResidentialIntakes->count() }} awaiting</span>
+                    </div>
+                    <div class="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
+                        @forelse($pendingResidentialIntakes as $rIntake)
+                            @php $isSel = $selectedIntake && $selectedIntake->id === $rIntake->id; @endphp
+                            <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'arrivals', 'intake_id' => $rIntake->id]) }}"
+                               class="block px-4 py-3 text-xs transition {{ $isSel ? 'bg-teal-50/70 border-l-4 border-[#0D9488]' : 'hover:bg-slate-50' }}">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-bold text-[#0F172A] truncate">{{ $rIntake->client?->displayName() }}</span>
+                                    @if($rIntake->emergency_flag)
+                                        <span class="px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold">EMERGENCY</span>
+                                    @else
+                                        <span class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[#D97706] text-[10px] font-bold">{{ $rIntake->stageLabel() }}</span>
+                                    @endif
+                                </div>
+                                <div class="font-mono text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">{{ $rIntake->centre?->code }}</span>
+                                    <span>{{ $rIntake->intake_ref }}</span>
+                                    <span>&bull; {{ $rIntake->arrival_at?->format('d M Y H:i') }}</span>
+                                </div>
+                            </a>
+                        @empty
+                            <div class="p-6 text-center text-xs text-slate-500">No residential arrivals currently awaiting Doctor review in this scope.</div>
+                        @endforelse
+                    </div>
                 </div>
-                <div class="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-                    @forelse($pendingResidentialIntakes as $rIntake)
-                        @php $isSel = $selectedIntake && $selectedIntake->id === $rIntake->id; @endphp
-                        <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'arrivals', 'intake_id' => $rIntake->id]) }}"
-                           class="block px-4 py-3 text-xs transition {{ $isSel ? 'bg-teal-50/70 border-l-4 border-[#0D9488]' : 'hover:bg-slate-50' }}">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-bold text-[#0F172A] truncate">{{ $rIntake->client?->displayName() }}</span>
-                                @if($rIntake->emergency_flag)
-                                    <span class="px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold">EMERGENCY</span>
-                                @else
-                                    <span class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[#D97706] text-[10px] font-bold">{{ $rIntake->stageLabel() }}</span>
-                                @endif
-                            </div>
-                            <div class="font-mono text-[11px] text-slate-500 mt-0.5">
-                                {{ $rIntake->intake_ref }} &bull; {{ $rIntake->arrival_at?->format('d M Y H:i') }}
-                            </div>
-                        </a>
-                    @empty
-                        <div class="p-6 text-center text-xs text-slate-500">No residential arrivals currently awaiting Doctor review in this centre.</div>
-                    @endforelse
-                </div>
+
+                @if(isset($recentlyClearedIntakes) && $recentlyClearedIntakes->isNotEmpty())
+                    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                            <span class="font-bold text-slate-700">Recently Cleared — Handover Tracking</span>
+                            <span class="font-mono text-[11px] text-[#0D9488] font-bold">{{ $recentlyClearedIntakes->count() }}</span>
+                        </div>
+                        <div class="divide-y divide-slate-100 max-h-[260px] overflow-y-auto">
+                            @foreach($recentlyClearedIntakes as $rc)
+                                <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'arrivals', 'intake_id' => $rc->id]) }}"
+                                   class="block px-4 py-2.5 text-xs hover:bg-slate-50 {{ $selectedIntake && $selectedIntake->id === $rc->id ? 'bg-teal-50/50 border-l-4 border-[#0D9488]' : '' }}">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-semibold text-slate-800 truncate">{{ $rc->client?->displayName() }}</span>
+                                        <span class="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0F766E] text-[10px] font-bold">{{ $rc->nextResponsibleDepartment() }}</span>
+                                    </div>
+                                    <div class="font-mono text-[10.5px] text-slate-500 mt-0.5">
+                                        {{ $rc->centre?->code }} &bull; {{ $rc->intake_ref }} &bull; {{ strtoupper(str_replace('_', ' ', (string) $rc->doctor_clearance_status)) }}
+                                    </div>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
 
             <div class="lg:col-span-8 space-y-4">
                 @if($selectedIntake && $selectedClient)
-                    @php $isSectionRFinalized = (bool) ($selectedIntake->assessment?->is_finalized); @endphp
+                    @php
+                        $isSectionRFinalized = (bool) ($selectedIntake->assessment?->is_finalized);
+                        $docDone = $selectedIntake->hasValidDoctorClearance();
+                        $finDone = $selectedIntake->hasValidFinancialClearance() || $selectedIntake->hasValidEmergencyBypass();
+                        $authDone = $selectedIntake->hasValidAdmissionApproval();
+                        $bedDone = $selectedIntake->intake_stage === \App\Models\AdmissionIntake::STAGE_ADMITTED;
+                    @endphp
                     <div class="bg-white border border-slate-200 rounded-xl p-4 text-xs space-y-3">
+                        {{-- 5-Step Admission Progress Tracker (Reception -> Doctor -> Cashier -> Approval -> Bed) --}}
+                        <div class="grid grid-cols-5 gap-1.5 text-[10.5px]">
+                            <div class="px-2 py-1.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-900 font-semibold">
+                                1. Reception ✓
+                            </div>
+                            <div class="px-2 py-1.5 rounded-lg border {{ $docDone ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-950 ring-1 ring-amber-300' }} font-bold">
+                                2. Doctor {{ $docDone ? '✓' : '← NOW' }}
+                            </div>
+                            <div class="px-2 py-1.5 rounded-lg border {{ $finDone ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : ($docDone ? 'bg-teal-50 border-teal-200 text-teal-900' : 'bg-slate-50 border-slate-200 text-slate-500') }} font-semibold">
+                                3. Cashier {{ $finDone ? '✓' : '' }}
+                            </div>
+                            <div class="px-2 py-1.5 rounded-lg border {{ $authDone ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-500' }} font-semibold">
+                                4. Approval {{ $authDone ? '✓' : '' }}
+                            </div>
+                            <div class="px-2 py-1.5 rounded-lg border {{ $bedDone ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-500' }} font-semibold">
+                                5. Bed/Room {{ $bedDone ? '✓' : '' }}
+                            </div>
+                        </div>
+
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                             <div>
                                 <span class="font-mono font-bold text-[#0D9488]">{{ $selectedIntake->intake_ref }}</span>
+                                <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-bold text-[10px]">{{ $selectedIntake->centre?->code }}</span>
                                 <h2 class="text-base font-bold text-[#0F172A]">{{ $selectedClient->displayName() }} <span class="font-mono text-xs text-slate-500">({{ $selectedClient->client_code }})</span></h2>
                                 <div class="text-[11px] text-slate-500">
                                     {{ $selectedClient->gender }} &bull; {{ $selectedClient->ageYears() !== null ? $selectedClient->ageYears().' yrs' : 'Age N/A' }}
@@ -157,6 +227,9 @@
                             <div>
                                 <div class="font-semibold text-slate-500">Arrival Mode &amp; Handover</div>
                                 <div class="font-bold text-slate-800 mt-0.5">{{ ucfirst(str_replace('_', ' ', (string) $selectedIntake->arrival_mode)) }}</div>
+                                @if($selectedIntake->reason_for_rehab)
+                                    <div class="text-slate-700 mt-1"><span class="font-semibold">Reason:</span> {{ $selectedIntake->reason_for_rehab }}</div>
+                                @endif
                                 @if($selectedIntake->administrative_notes)
                                     <div class="text-slate-600 mt-1">{{ $selectedIntake->administrative_notes }}</div>
                                 @endif
@@ -339,7 +412,7 @@
     @elseif($activeTab === 'residents')
         <div class="space-y-4">
             <form method="GET" action="{{ route('clinical.doctor') }}" class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs">
-                <input type="hidden" name="centre_id" value="{{ $centreId }}">
+                <input type="hidden" name="centre_id" value="{{ $centreQueryParam }}">
                 <input type="hidden" name="tab" value="residents">
                 <input type="search" name="q" value="{{ $search }}" placeholder="Resident name, code, or admission..." class="rounded-lg border border-slate-300 px-3 py-1.5 bg-white w-56">
                 <select name="obs" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
@@ -354,7 +427,7 @@
                     <option value="overdue" @selected($reviewFilter === 'overdue')>Review Overdue</option>
                 </select>
                 <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">Apply</button>
-                <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'residents']) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 font-semibold">Reset</a>
+                <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'residents']) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 font-semibold">Reset</a>
             </form>
 
             @if($flaggedVitals->isNotEmpty())
@@ -388,7 +461,7 @@
                                 $isSelectedAdm = $selectedAdmission && $selectedAdmission->id === $adm->id;
                                 $obs = $adm->client?->latestAssessment?->observation_status ?? 'routine';
                             @endphp
-                            <a href="{{ route('clinical.doctor', ['centre_id' => $centreId, 'tab' => 'residents', 'admission_id' => $adm->id]) }}"
+                            <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam, 'tab' => 'residents', 'admission_id' => $adm->id]) }}"
                                class="block px-4 py-3 transition {{ $isSelectedAdm ? 'bg-teal-50/70 border-l-4 border-[#0D9488]' : 'hover:bg-slate-50' }}">
                                 <div class="flex items-center justify-between gap-2">
                                     <span class="font-bold text-[#0F172A]">{{ $adm->client?->displayName() }}</span>
@@ -419,7 +492,7 @@
                                 </div>
                                 @if($selectedClient->admissions->count() > 1)
                                     <form method="GET" action="{{ route('clinical.doctor') }}" class="flex items-center gap-1.5">
-                                        <input type="hidden" name="centre_id" value="{{ $centreId }}">
+                                        <input type="hidden" name="centre_id" value="{{ $centreQueryParam }}">
                                         <input type="hidden" name="tab" value="residents">
                                         <select name="admission_id" onchange="this.form.submit()" class="rounded-lg border border-slate-300 px-2 py-1 bg-white font-mono text-[11px]">
                                             @foreach($selectedClient->admissions as $ep)
