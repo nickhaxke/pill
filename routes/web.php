@@ -97,6 +97,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/operations/roll-call', [OperationsController::class, 'storeRollCall'])->name('operations.roll-call.store');
     Route::get('/operations/sessions', [OperationsController::class, 'sessions'])->name('operations.sessions');
     Route::post('/operations/sessions', [OperationsController::class, 'storeSession'])->name('operations.sessions.store');
+    Route::get('/operations/sessions/{session}', [OperationsController::class, 'showSession'])->name('operations.sessions.show');
+    Route::put('/operations/sessions/{session}', [OperationsController::class, 'updateSession'])->name('operations.sessions.update');
     Route::get('/operations/incidents', [OperationsController::class, 'incidents'])->name('operations.incidents');
     Route::post('/operations/incidents', [OperationsController::class, 'storeIncident'])->name('operations.incidents.store');
     Route::post('/operations/incidents/{incident}/review', [OperationsController::class, 'reviewIncident'])->name('operations.incidents.review');

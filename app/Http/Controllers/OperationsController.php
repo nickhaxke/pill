@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\AuditLog;
 use App\Models\BehaviorIncident;
 use App\Models\DailyCentreHandover;
 use App\Models\DailyRollCall;
@@ -27,7 +28,7 @@ class OperationsController extends Controller
     public function rollCall(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
@@ -64,7 +65,7 @@ class OperationsController extends Controller
     public function storeRollCall(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -165,36 +166,102 @@ class OperationsController extends Controller
     public function sessions(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
+        $scopedCentreIds = $scope->activeScopeCentreIds($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
+        $search = trim((string) $request->input('q', ''));
+        $typeFilter = trim((string) $request->input('type', ''));
 
         $admissions = Admission::query()
-            ->with('client')
+            ->with(['client', 'bed'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
             ->orderBy('id')
             ->get();
 
         $recentSessions = ProgramSession::query()
-            ->with(['centre', 'attendances'])
-            ->whereIn('centre_id', $scope->activeScopeCentreIds($user))
+            ->with(['centre', 'logger', 'attendances'])
+            ->whereIn('centre_id', $scopedCentreIds)
+            ->when($typeFilter !== '', fn ($q) => $q->where('session_type', $typeFilter))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('topic', 'like', $like)
+                        ->orWhere('facilitator_name', 'like', $like)
+                        ->orWhere('summary_notes', 'like', $like)
+                        ->orWhereHas('attendances.client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
             ->orderByDesc('session_date')
             ->orderByDesc('id')
-            ->limit(15)
+            ->paginate(15)
+            ->withQueryString();
+
+        $sessionTypes = SystemLookup::forGroup('session_type');
+        $sessionTopics = SystemLookup::forGroup('session_topic');
+
+        return view('operations.sessions', compact(
+            'accessibleCentres',
+            'centreId',
+            'admissions',
+            'recentSessions',
+            'sessionTypes',
+            'sessionTopics',
+            'search',
+            'typeFilter',
+        ));
+    }
+
+    public function showSession(Request $request, ProgramSession $session, CentreScopeService $scope): View
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+        $scope->assertCanAccessCentre($user, (int) $session->centre_id);
+
+        $session->load([
+            'centre',
+            'logger',
+            'facilitator',
+            'attendances.client',
+            'attendances.admission.bed',
+        ]);
+
+        $existingAdmissionIds = $session->attendances->pluck('admission_id')->all();
+        $missingAdmissions = Admission::query()
+            ->with(['client', 'bed'])
+            ->where('centre_id', $session->centre_id)
+            ->where('admission_status', 'active')
+            ->when(! empty($existingAdmissionIds), fn ($q) => $q->whereNotIn('id', $existingAdmissionIds))
+            ->orderBy('id')
+            ->get();
+
+        $sessionLogs = AuditLog::query()
+            ->with('user:id,name')
+            ->where('auditable_type', ProgramSession::class)
+            ->where('auditable_id', $session->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(25)
             ->get();
 
         $sessionTypes = SystemLookup::forGroup('session_type');
         $sessionTopics = SystemLookup::forGroup('session_topic');
 
-        return view('operations.sessions', compact('accessibleCentres', 'centreId', 'admissions', 'recentSessions', 'sessionTypes', 'sessionTopics'));
+        return view('operations.session-show', compact(
+            'session',
+            'missingAdmissions',
+            'sessionLogs',
+            'sessionTypes',
+            'sessionTopics',
+        ));
     }
 
     public function storeSession(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -207,6 +274,7 @@ class OperationsController extends Controller
             'summary_notes' => ['nullable', 'string'],
             'attended' => ['nullable', 'array'],
             'participation' => ['nullable', 'array'],
+            'remark' => ['nullable', 'array'],
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
@@ -230,6 +298,7 @@ class OperationsController extends Controller
 
             foreach ($admissions as $adm) {
                 $wasPresent = in_array($adm->id, $attendedIds, true);
+                $remarkText = trim((string) ($data['remark'][$adm->id] ?? ''));
                 SessionAttendance::create([
                     'program_session_id' => $session->id,
                     'admission_id' => $adm->id,
@@ -238,24 +307,114 @@ class OperationsController extends Controller
                     'participation_level' => $wasPresent
                         ? ($data['participation'][$adm->id] ?? 'active')
                         : 'absent',
+                    'remark' => $remarkText !== '' ? mb_substr($remarkText, 0, 255) : null,
                 ]);
             }
 
             AuditLogger::record('session.logged', $session, $centreId, null, [
                 'topic' => $session->topic,
                 'attended_count' => count($attendedIds),
+                'total_residents' => $admissions->count(),
             ]);
 
             return $session;
         });
 
-        return back()->with('success', "Session '{$session->topic}' saved to all client master files.");
+        return redirect()
+            ->route('operations.sessions.show', $session)
+            ->with('success', "Session '{$session->topic}' started and saved. You can search residents, update attendance, or add remarks below.");
+    }
+
+    public function updateSession(Request $request, ProgramSession $session, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+        $scope->assertCanAccessCentre($user, (int) $session->centre_id);
+
+        $data = $request->validate([
+            'topic' => ['required', 'string', 'max:255'],
+            'facilitator_name' => ['required', 'string', 'max:191'],
+            'start_time' => ['required', 'string', 'max:10'],
+            'end_time' => ['required', 'string', 'max:10'],
+            'summary_notes' => ['nullable', 'string'],
+            'attended' => ['nullable', 'array'],
+            'participation' => ['nullable', 'array'],
+            'remark' => ['nullable', 'array'],
+            'admission_ids' => ['nullable', 'array'],
+        ]);
+
+        DB::transaction(function () use ($session, $data) {
+            $session->update([
+                'topic' => $data['topic'],
+                'facilitator_name' => $data['facilitator_name'],
+                'start_time' => $data['start_time'],
+                'end_time' => $data['end_time'],
+                'summary_notes' => $data['summary_notes'] ?? null,
+            ]);
+
+            $attendedIds = array_map('intval', array_keys($data['attended'] ?? []));
+            $submittedAdmissionIds = array_values(array_unique(array_map('intval', $data['admission_ids'] ?? [])));
+
+            $existingByAdm = $session->attendances()->get()->keyBy('admission_id');
+            $validAdmissions = Admission::query()
+                ->where('centre_id', $session->centre_id)
+                ->whereIn('id', $submittedAdmissionIds)
+                ->get()
+                ->keyBy('id');
+
+            $presentCount = 0;
+            $absentCount = 0;
+
+            foreach ($submittedAdmissionIds as $admId) {
+                $wasPresent = in_array($admId, $attendedIds, true);
+                $level = $wasPresent ? ($data['participation'][$admId] ?? 'active') : 'absent';
+                if (! in_array($level, ['active', 'quiet', 'resistant', 'absent'], true)) {
+                    $level = $wasPresent ? 'active' : 'absent';
+                }
+                $remarkText = trim((string) ($data['remark'][$admId] ?? ''));
+                $remarkVal = $remarkText !== '' ? mb_substr($remarkText, 0, 255) : null;
+
+                if ($existingByAdm->has($admId)) {
+                    $existingByAdm->get($admId)->update([
+                        'attended' => $wasPresent,
+                        'participation_level' => $level,
+                        'remark' => $remarkVal,
+                    ]);
+                } elseif ($validAdmissions->has($admId)) {
+                    $adm = $validAdmissions->get($admId);
+                    SessionAttendance::create([
+                        'program_session_id' => $session->id,
+                        'admission_id' => $adm->id,
+                        'client_id' => $adm->client_id,
+                        'attended' => $wasPresent,
+                        'participation_level' => $level,
+                        'remark' => $remarkVal,
+                    ]);
+                }
+
+                if ($wasPresent) {
+                    $presentCount++;
+                } else {
+                    $absentCount++;
+                }
+            }
+
+            AuditLogger::record('session.updated', $session, (int) $session->centre_id, null, [
+                'topic' => $session->topic,
+                'attended_count' => $presentCount,
+                'absent_count' => $absentCount,
+            ]);
+        });
+
+        return redirect()
+            ->route('operations.sessions.show', $session)
+            ->with('success', "Attendance & session log updated for '{$session->topic}'.");
     }
 
     public function incidents(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
@@ -282,7 +441,7 @@ class OperationsController extends Controller
     public function storeIncident(Request $request, CentreScopeService $scope, BillingService $billing): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $data = $request->validate([
             'admission_id' => ['required', 'integer', 'exists:admissions,id'],
@@ -316,7 +475,7 @@ class OperationsController extends Controller
         }
 
         $damageFee = (float) ($data['damage_fee_amount'] ?? 0);
-        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store('incidents', 'public') : null;
+        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store('incidents', 'local') : null;
 
         $incident = BehaviorIncident::create([
             'centre_id' => $admission->centre_id,
@@ -372,7 +531,7 @@ class OperationsController extends Controller
     public function reviewIncident(Request $request, BehaviorIncident $incident, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canOverrideDailyLock(), 403);
+        abort_unless($user->hasPermission('operations.override'), 403);
         $scope->assertCanAccessCentre($user, (int) $incident->centre_id);
 
         $incident->update([
@@ -388,7 +547,7 @@ class OperationsController extends Controller
     public function handover(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
@@ -420,7 +579,7 @@ class OperationsController extends Controller
     public function storeHandover(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -462,7 +621,7 @@ class OperationsController extends Controller
     public function visitors(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
@@ -532,7 +691,7 @@ class OperationsController extends Controller
             }
         }
 
-        if ($inProbation && ! $overrideApproved && $overrideReason === '') {
+        if ($inProbation) {
             abort_unless($role->canOverrideDailyLock(), 403, '90-Day Probation Rule: Visits and passes during the first 90 days require House Manager approval.');
         }
 
@@ -568,7 +727,7 @@ class OperationsController extends Controller
     public function completeVisitorPass(Request $request, ResidentVisitPass $visitPass, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
         $scope->assertCanAccessCentre($user, (int) $visitPass->centre_id);
 
         $visitPass->update([

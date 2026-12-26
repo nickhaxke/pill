@@ -172,6 +172,18 @@
                 $breadcrumbs = [
                     ['label' => __('shms.nav_sub_ops_sessions'), 'url' => route('operations.sessions'), 'active' => true],
                 ];
+            } elseif ($routeName === 'operations.sessions.show') {
+                $sessTopic = optional($routeParams['session'] ?? null)?->topic ?? __('shms.nav_sessions');
+                $breadcrumbs = $isPurePsychOps
+                    ? [
+                        ['label' => __('shms.nav_sub_ops_sessions'), 'url' => route('operations.sessions'), 'active' => false],
+                        ['label' => $sessTopic, 'url' => '#', 'active' => true],
+                    ]
+                    : [
+                        ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => false],
+                        ['label' => __('shms.nav_sessions'), 'url' => route('operations.sessions'), 'active' => false],
+                        ['label' => $sessTopic, 'url' => '#', 'active' => true],
+                    ];
             } else {
                 $breadcrumbs = [
                     ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => false],
