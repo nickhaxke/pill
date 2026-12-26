@@ -208,13 +208,19 @@ class ClinicalController extends Controller
         $clientRelations = ['medicalConsultations.doctor', 'labRecords.reviewer', 'labRecords.orderer', 'prescriptions.doctor', 'prescriptions.inventoryItem', 'nursingVitals.nurse', 'nursingVitals.doctorReviewer', 'primaryGuardian', 'latestAssessment', 'admissions.bed', 'admissions.centre'];
 
         if ($request->filled('intake_id')) {
-            $selectedIntake = AdmissionIntake::with(['client', 'centre', 'assessment', 'creator', 'doctorClearer', 'decider'])->findOrFail((int) $request->input('intake_id'));
-            $authz->assertClinicalCentreScope($user, (int) $selectedIntake->centre_id);
-            $selectedClient = Client::with($clientRelations)->findOrFail($selectedIntake->client_id);
+            $candidateIntake = AdmissionIntake::with(['client', 'centre', 'assessment', 'creator', 'doctorClearer', 'decider'])->findOrFail((int) $request->input('intake_id'));
+            $authz->assertClinicalCentreScope($user, (int) $candidateIntake->centre_id);
+            if (in_array((int) $candidateIntake->centre_id, $scopedCentreIds, true)) {
+                $selectedIntake = $candidateIntake;
+                $selectedClient = Client::with($clientRelations)->findOrFail($selectedIntake->client_id);
+            }
         } elseif ($request->filled('admission_id')) {
-            $selectedAdmission = Admission::with(['client', 'bed', 'centre'])->findOrFail((int) $request->input('admission_id'));
-            $authz->assertClinicalCentreScope($user, (int) $selectedAdmission->centre_id);
-            $selectedClient = Client::with($clientRelations)->findOrFail($selectedAdmission->client_id);
+            $candidateAdm = Admission::with(['client', 'bed', 'centre'])->findOrFail((int) $request->input('admission_id'));
+            $authz->assertClinicalCentreScope($user, (int) $candidateAdm->centre_id);
+            if (in_array((int) $candidateAdm->centre_id, $scopedCentreIds, true)) {
+                $selectedAdmission = $candidateAdm;
+                $selectedClient = Client::with($clientRelations)->findOrFail($selectedAdmission->client_id);
+            }
         } elseif ($request->filled('opd_id')) {
             $selectedOpdVisit = OpdConsultation::with('client')->findOrFail((int) $request->input('opd_id'));
             $authz->assertClinicalCentreScope($user, (int) $selectedOpdVisit->centre_id);
@@ -223,15 +229,20 @@ class ClinicalController extends Controller
             $selectedClient = Client::with($clientRelations)->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
             $authz->assertClinicalCentreScope($user, $cCentre);
-        } elseif ($pendingResidentialIntakes->isNotEmpty()) {
-            $selectedIntake = $pendingResidentialIntakes->first();
-            $selectedClient = Client::with($clientRelations)->find($selectedIntake->client_id);
-        } elseif ($observationHoldIntakes->isNotEmpty()) {
-            $selectedIntake = $observationHoldIntakes->first();
-            $selectedClient = Client::with($clientRelations)->find($selectedIntake->client_id);
-        } elseif ($attentionAdmissions->isNotEmpty()) {
-            $selectedAdmission = $attentionAdmissions->first();
-            $selectedClient = Client::with($clientRelations)->find($selectedAdmission->client_id);
+        }
+
+        // Fallback when nothing selected OR previous selection belonged to another centre after topbar switch
+        if (! $selectedIntake && ! $selectedAdmission && ! $selectedOpdVisit && ! $selectedClient) {
+            if ($pendingResidentialIntakes->isNotEmpty()) {
+                $selectedIntake = $pendingResidentialIntakes->first();
+                $selectedClient = Client::with($clientRelations)->find($selectedIntake->client_id);
+            } elseif ($observationHoldIntakes->isNotEmpty()) {
+                $selectedIntake = $observationHoldIntakes->first();
+                $selectedClient = Client::with($clientRelations)->find($selectedIntake->client_id);
+            } elseif ($attentionAdmissions->isNotEmpty()) {
+                $selectedAdmission = $attentionAdmissions->first();
+                $selectedClient = Client::with($clientRelations)->find($selectedAdmission->client_id);
+            }
         }
 
         if (! $selectedAdmission && $selectedClient) {

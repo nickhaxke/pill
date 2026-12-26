@@ -77,39 +77,30 @@
         <input type="hidden" name="dir" value="{{ $dir }}">
         <input type="hidden" name="per_page" value="{{ $perPage }}">
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-            <div class="lg:col-span-4 relative">
-                <label for="clientSearch" class="sr-only">{{ __('shms.search_clients') }}</label>
-                <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input id="clientSearch" type="search" name="q" value="{{ $search }}" placeholder="{{ __('shms.search_clients') }}"
-                       class="w-full pl-9 pr-4 py-2 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-xs focus:ring-2 focus:ring-[#0D9488] outline-none">
+        <div class="space-y-2.5">
+            {{-- Row 1: Clean Full-Width Stage Pills (No Clipping / No Scrollbar) --}}
+            <div class="flex flex-wrap gap-1.5" role="navigation" aria-label="{{ __('shms.stage') }}">
+                @foreach($stageTabs as $stKey => $stLabel)
+                    <a href="{{ route('clients.index', array_merge(request()->except('page'), ['status' => $stKey, 'per_page' => $perPage])) }}"
+                       aria-current="{{ $statusFilter === $stKey ? 'page' : 'false' }}"
+                       class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $statusFilter === $stKey ? 'bg-teal-50 text-[#0F766E] border-teal-300' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }}">
+                        {{ $stLabel }}
+                        <span class="ml-1 font-mono text-[10px] opacity-70">{{ $statusCounts[$stKey] ?? 0 }}</span>
+                    </a>
+                @endforeach
             </div>
 
-            <div class="lg:col-span-5">
-                <div class="flex gap-1 overflow-x-auto pb-1" role="navigation" aria-label="{{ __('shms.stage') }}">
-                    @foreach($stageTabs as $stKey => $stLabel)
-                        <a href="{{ route('clients.index', array_merge(request()->except('page'), ['status' => $stKey, 'per_page' => $perPage])) }}"
-                           aria-current="{{ $statusFilter === $stKey ? 'page' : 'false' }}"
-                           class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition {{ $statusFilter === $stKey ? 'bg-teal-50 text-[#0F766E] border-teal-300' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }} shrink-0">
-                            {{ $stLabel }}
-                            <span class="ml-1 font-mono text-[10px] opacity-70">{{ $statusCounts[$stKey] ?? 0 }}</span>
-                        </a>
-                    @endforeach
+            {{-- Row 2: Single Clean Aligned Control Row (No Duplicate Centre Dropdown) --}}
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="relative flex-1 min-w-[200px]">
+                    <label for="clientSearch" class="sr-only">{{ __('shms.search_clients') }}</label>
+                    <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-4a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input id="clientSearch" type="search" name="q" value="{{ $search }}" placeholder="{{ __('shms.search_clients') }}"
+                           class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:ring-2 focus:ring-[#0D9488] outline-none">
                 </div>
-            </div>
-
-            <div class="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-1.5">
-                @if($accessibleCentres->count() > 1)
-                    <select name="centre_id" aria-label="{{ __('shms.centre') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
-                        <option value="">{{ __('shms.all_centres') }}</option>
-                        @foreach($accessibleCentres as $c)
-                            <option value="{{ $c->id }}" @selected($centreFilter === $c->id)>{{ $c->name }}</option>
-                        @endforeach
-                    </select>
-                @endif
 
                 @if($canClinical)
-                    <select name="substance" aria-label="{{ __('shms.substance') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                    <select name="substance" aria-label="{{ __('shms.substance') }}" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
                         <option value="">{{ __('shms.all_substances') }}</option>
                         @foreach($substances as $sub)
                             <option value="{{ $sub->label_en }}" @selected($substanceFilter === $sub->label_en)>{{ $sub->label($locale) }}</option>
@@ -117,18 +108,18 @@
                     </select>
                 @endif
 
-                <select name="per_page" onchange="this.form.submit()" aria-label="{{ __('shms.page_size') }}" class="rounded-md border border-slate-200 px-2.5 py-1.5 min-h-[34px] text-[11px] bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
+                <select name="per_page" onchange="this.form.submit()" aria-label="{{ __('shms.page_size') }}" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#0D9488]">
                     @foreach([15 => 15, 25 => 25, 50 => 50, 100 => 100] as $size)
                         <option value="{{ $size }}" @selected($perPage == $size)>{{ $size }} {{ __('shms.page_size') }}</option>
                     @endforeach
                 </select>
 
-                <button type="submit" class="px-3 py-1.5 min-h-[34px] rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer shrink-0">
+                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0">
                     {{ __('shms.filter') }}
                 </button>
                 @if($hasFilters)
                     <a href="{{ route('clients.index') }}"
-                       class="px-2.5 py-1.5 min-h-[34px] inline-flex items-center rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-500 hover:text-slate-800 shrink-0">
+                       class="px-2.5 py-1.5 inline-flex items-center rounded-lg border border-slate-200 text-xs font-semibold text-slate-500 hover:text-slate-800 shrink-0">
                         {{ __('shms.clear') }}
                     </a>
                 @endif

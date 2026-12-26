@@ -38,24 +38,16 @@
     $isNewArrivalWaiting = $selectedIntake && $selectedIntake->doctor_cleared_at === null && ! (bool) ($selectedIntake->assessment?->is_finalized);
 @endphp
 
-<div class="max-w-[1440px] mx-auto space-y-4">
-    {{-- Clean Single-Line Header (Zero Duplicate Tabs or Search Controls) --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <div class="flex flex-wrap items-center gap-2.5">
-                <h1 class="text-lg font-bold text-[#0F172A] tracking-tight">Doctor Clinical Queue</h1>
-                <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">{{ $scopeLabel }}</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-0.5">Only patients needing clinical action: new arrivals, scheduled follow-ups, observation holds, abnormal vitals &amp; pending labs.</p>
-        </div>
-
-        @if(($otherCentresPendingArrivalsCount ?? 0) > 0)
-            <a href="{{ route('clinical.doctor', ['centre_id' => 'all']) }}"
-               class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition">
-                {{ $otherCentresPendingArrivalsCount }} arrival(s) awaiting Doctor review in your other assigned centre(s) &rarr;
+<div class="max-w-[1440px] mx-auto space-y-3">
+    {{-- Compact Header (Obeys Topbar Centre Switcher — Zero Redundant Subtitles) --}}
+    @if(($otherCentresPendingArrivalsCount ?? 0) > 0)
+        <div class="bg-amber-50 border border-amber-300 rounded-xl px-4 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <span><strong>{{ $otherCentresPendingArrivalsCount }} arrival(s)</strong> awaiting Doctor review in your other assigned centre(s).</span>
+            <a href="{{ route('clinical.doctor', ['centre_id' => 'all']) }}" class="px-3 py-1 rounded-lg bg-[#0F172A] text-white font-semibold">
+                View All My Centres &rarr;
             </a>
-        @endif
-    </div>
+        </div>
+    @endif
 
     @if($errors->any())
         <div role="alert" class="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-xs">
@@ -75,19 +67,18 @@
             {{-- Filter Strip + Quick Resident Lookup --}}
             <div class="p-3 bg-slate-50/80 border-b border-slate-200/80 space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                    <span class="font-bold text-[#0F172A]">Needs Attention</span>
+                    <span class="font-bold text-[#0F172A]">Doctor Queue</span>
                     <span class="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 font-mono text-[10.5px] font-bold">{{ $totalQueueCount }}</span>
                 </div>
                 <form method="GET" action="{{ route('clinical.doctor') }}" class="flex gap-1.5 text-xs">
-                    <input type="hidden" name="centre_id" value="{{ $centreQueryParam }}">
-                    <input type="search" name="q" value="{{ $search }}" placeholder="Search any resident..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#0D9488] outline-none">
+                    <input type="search" name="q" value="{{ $search }}" placeholder="Filter queue..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#0D9488] outline-none">
                     @if($search !== '')
-                        <a href="{{ route('clinical.doctor', ['centre_id' => $centreQueryParam]) }}" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 font-semibold">×</a>
+                        <a href="{{ route('clinical.doctor') }}" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 font-semibold">×</a>
                     @endif
                 </form>
                 <div class="flex gap-1 text-[10.5px] font-semibold">
                     @foreach(['all' => 'All', 'arrivals' => 'Arrivals (' . $pendingResidentialIntakes->count() . ')', 'followups' => 'Follow-Up'] as $fk => $fl)
-                        <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'filter' => $fk === 'all' ? null : $fk, 'q' => $search ?: null])) }}"
+                        <a href="{{ route('clinical.doctor', array_filter(['filter' => $fk === 'all' ? null : $fk, 'q' => $search ?: null])) }}"
                            class="flex-1 py-1 px-1.5 rounded-md text-center transition {{ $queueFilter === $fk ? 'bg-[#0F172A] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100' }}">
                             {{ $fl }}
                         </a>
@@ -100,7 +91,7 @@
                 @if(in_array($queueFilter, ['all', 'arrivals'], true))
                     @foreach($pendingResidentialIntakes as $rIntake)
                         @php $isSel = $selectedIntake && $selectedIntake->id === $rIntake->id; @endphp
-                        <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'filter' => $queueFilter === 'all' ? null : $queueFilter, 'intake_id' => $rIntake->id])) }}"
+                        <a href="{{ route('clinical.doctor', array_filter(['filter' => $queueFilter === 'all' ? null : $queueFilter, 'intake_id' => $rIntake->id])) }}"
                            class="flex items-start gap-2.5 px-3.5 py-3 transition {{ $isSel ? 'bg-teal-50/70 border-l-[3px] border-[#0D9488]' : 'hover:bg-slate-50 border-l-[3px] border-transparent' }}">
                             <div class="w-8 h-8 rounded-lg {{ $isSel ? 'bg-[#0D9488] text-white' : 'bg-amber-50 text-[#D97706]' }} font-bold text-[11px] flex items-center justify-center shrink-0">
                                 {{ $rIntake->client?->initials() ?? 'CL' }}
@@ -125,7 +116,7 @@
                 @if(in_array($queueFilter, ['all', 'followups'], true))
                     @foreach($observationHoldIntakes as $oIntake)
                         @php $isSel = $selectedIntake && $selectedIntake->id === $oIntake->id; @endphp
-                        <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'filter' => $queueFilter === 'all' ? null : $queueFilter, 'intake_id' => $oIntake->id])) }}"
+                        <a href="{{ route('clinical.doctor', array_filter(['filter' => $queueFilter === 'all' ? null : $queueFilter, 'intake_id' => $oIntake->id])) }}"
                            class="flex items-start gap-2.5 px-3.5 py-3 transition {{ $isSel ? 'bg-teal-50/70 border-l-[3px] border-[#0D9488]' : 'hover:bg-slate-50 border-l-[3px] border-transparent' }}">
                             <div class="w-8 h-8 rounded-lg {{ $isSel ? 'bg-[#0D9488] text-white' : 'bg-slate-100 text-slate-700' }} font-bold text-[11px] flex items-center justify-center shrink-0">
                                 {{ $oIntake->client?->initials() ?? 'OB' }}
@@ -158,7 +149,7 @@
                                         ? ['label' => ucfirst(str_replace('_', ' ', $obsStatus)), 'cls' => 'bg-teal-50 text-[#0F766E]']
                                         : ['label' => $search !== '' ? 'Resident' : 'Review Due', 'cls' => 'bg-slate-100 text-slate-700']));
                         @endphp
-                        <a href="{{ route('clinical.doctor', array_filter(['centre_id' => $centreQueryParam, 'filter' => $queueFilter === 'all' ? null : $queueFilter, 'q' => $search ?: null, 'admission_id' => $adm->id])) }}"
+                        <a href="{{ route('clinical.doctor', array_filter(['filter' => $queueFilter === 'all' ? null : $queueFilter, 'q' => $search ?: null, 'admission_id' => $adm->id])) }}"
                            class="flex items-start gap-2.5 px-3.5 py-3 transition {{ $isSel ? 'bg-teal-50/70 border-l-[3px] border-[#0D9488]' : 'hover:bg-slate-50 border-l-[3px] border-transparent' }}">
                             <div class="w-8 h-8 rounded-lg {{ $isSel ? 'bg-[#0D9488] text-white' : 'bg-slate-100 text-slate-700' }} font-bold text-[11px] flex items-center justify-center shrink-0">
                                 {{ $adm->client?->initials() ?? 'RS' }}
@@ -197,40 +188,36 @@
                 @endphp
 
                 <div class="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden text-xs">
-                    {{-- Patient Clinical Context Header --}}
-                    <div class="px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-11 h-11 rounded-xl bg-[#0F172A] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                    {{-- Patient Clinical Context Header (Single Crisp Row, No Wrapping) --}}
+                    <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <div class="w-10 h-10 rounded-xl bg-[#0F172A] text-white font-bold text-sm flex items-center justify-center shrink-0">
                                 {{ $selectedClient->initials() }}
                             </div>
                             <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <h2 class="text-base font-bold text-[#0F172A]">{{ $selectedClient->displayName() }}</h2>
-                                    <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">{{ $selectedClient->client_code }}</span>
-                                    <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0F766E] font-semibold">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <h2 class="text-sm sm:text-base font-bold text-[#0F172A] truncate">{{ $selectedClient->displayName() }}</h2>
+                                    <span class="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">{{ $selectedClient->client_code }}</span>
+                                    <span class="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0F766E] font-semibold">
                                         {{ $selectedIntake?->centre?->code ?? $selectedAdmission?->centre?->code }}
                                     </span>
                                     @if($selectedClient->substancesSummary())
-                                        <span class="text-[11px] px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">{{ $selectedClient->substancesSummary() }}</span>
+                                        <span class="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">{{ $selectedClient->substancesSummary() }}</span>
                                     @endif
                                 </div>
-                                <div class="text-[11.5px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
-                                    <span>{{ $selectedClient->gender }}@if($selectedClient->ageYears() !== null), {{ $selectedClient->ageYears() }} yrs @endif</span>
-                                    <span>&middot;</span>
-                                    <span class="font-mono">{{ $selectedAdmission ? ($selectedAdmission->bed?->displayLabel() ?? $selectedAdmission->admission_code) : $selectedIntake?->intake_ref }}</span>
-                                    @if($guardian)
-                                        <span>&middot;</span>
-                                        <span>Guardian: <strong class="text-slate-700">{{ $guardian->full_name }}</strong> ({{ $guardian->phone }})</span>
-                                    @endif
+                                <div class="text-[11px] text-slate-500 mt-0.5 truncate">
+                                    {{ $selectedClient->gender }}@if($selectedClient->ageYears() !== null), {{ $selectedClient->ageYears() }} yrs @endif
+                                    &middot; <span class="font-mono">{{ $selectedAdmission ? ($selectedAdmission->bed?->displayLabel() ?? $selectedAdmission->admission_code) : $selectedIntake?->intake_ref }}</span>
+                                    @if($guardian) &middot; {{ $guardian->full_name }} ({{ $guardian->phone }}) @endif
                                 </div>
                             </div>
                         </div>
 
                         <div class="flex items-center gap-2 shrink-0">
                             @if($selectedIntake)
-                                <a href="{{ route('reception.intakes.show', $selectedIntake) }}" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Intake Sheet</a>
+                                <a href="{{ route('reception.intakes.show', $selectedIntake) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold whitespace-nowrap">Intake</a>
                             @endif
-                            <a href="{{ route('clients.show', $selectedClient) }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold">Client File &rarr;</a>
+                            <a href="{{ route('clients.show', $selectedClient) }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold whitespace-nowrap">Client File &rarr;</a>
                         </div>
                     </div>
 
@@ -263,8 +250,8 @@
                                 <form method="POST" action="{{ route('clinical.doctor.labs.review', $plab) }}" class="bg-white border border-amber-200 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
                                     @csrf
                                     <div>
-                                        <span class="px-1.5 py-0.5 rounded bg-[#D97706] text-white text-[10px] font-bold mr-1.5">LAB TO SIGN</span>
-                                        <strong class="text-[#0F172A]">{{ strtoupper($plab->test_type) }}:</strong>
+                                        <span class="px-1.5 py-0.5 rounded bg-[#D97706] text-white text-[10px] font-bold mr-1.5">LAB</span>
+                                        <strong class="text-[#0F172A]">{{ ucwords(str_replace('_', ' ', strtolower((string) $plab->test_type))) }}:</strong>
                                         <span class="text-slate-600">{{ $plab->result_summary }}</span>
                                     </div>
                                     <div class="flex items-center gap-2">
@@ -413,21 +400,21 @@
                                 @elseif($selectedIntake)
                                     <input type="hidden" name="admission_intake_id" value="{{ $selectedIntake->id }}">
                                 @endif
-                                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Clinical Progress Review &amp; Schedule Next Follow-Up</h3>
+                                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Medical Review</h3>
                                 <div class="grid sm:grid-cols-2 gap-3">
-                                    <div><label class="block font-semibold text-slate-700 mb-1">Review Complaint / Focus *</label><input type="text" name="chief_complaint" required placeholder="e.g. Weekly medical review & sleep check" class="w-full rounded-lg border border-slate-300 px-3 py-2"></div>
-                                    <div><label class="block font-semibold text-slate-700 mb-1">Diagnosis / Clinical Impression</label><input type="text" name="diagnosis" placeholder="Working diagnosis" class="w-full rounded-lg border border-slate-300 px-3 py-2"></div>
-                                    <div><label class="block font-semibold text-slate-700 mb-1">Examination Findings</label><textarea name="clinical_findings" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea></div>
-                                    <div><label class="block font-semibold text-slate-700 mb-1">Medical Plan</label><textarea name="treatment_plan" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea></div>
+                                    <div><label class="block font-semibold text-slate-700 mb-1">Complaint / Focus *</label><input type="text" name="chief_complaint" required placeholder="e.g. Weekly review & sleep check" class="w-full rounded-lg border border-slate-300 px-3 py-1.5"></div>
+                                    <div><label class="block font-semibold text-slate-700 mb-1">Diagnosis</label><input type="text" name="diagnosis" placeholder="Working diagnosis" class="w-full rounded-lg border border-slate-300 px-3 py-1.5"></div>
+                                    <div><label class="block font-semibold text-slate-700 mb-1">Findings</label><textarea name="clinical_findings" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-1.5"></textarea></div>
+                                    <div><label class="block font-semibold text-slate-700 mb-1">Plan</label><textarea name="treatment_plan" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-1.5"></textarea></div>
                                 </div>
                                 <div class="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-100">
                                     <div class="flex flex-wrap items-center gap-3">
                                         <div>
-                                            <label class="block font-semibold text-slate-700 mb-1">Next Review Date (Auto-queues when due)</label>
-                                            <input type="date" name="follow_up_date" value="{{ today()->addDays(7)->toDateString() }}" class="rounded-lg border border-slate-300 px-3 py-1.5 font-mono">
+                                            <label class="block font-semibold text-slate-700 mb-1">Next Review</label>
+                                            <input type="date" name="follow_up_date" value="{{ today()->addDays(7)->toDateString() }}" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono">
                                         </div>
                                         <div>
-                                            <label class="block font-semibold text-slate-700 mb-1">Observation Level</label>
+                                            <label class="block font-semibold text-slate-700 mb-1">Observation</label>
                                             <select name="observation_status" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
                                                 <option value="routine">Routine</option>
                                                 <option value="detox_supervision">Detox Supervision</option>
@@ -436,7 +423,7 @@
                                             </select>
                                         </div>
                                     </div>
-                                    <button type="submit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Save Medical Review</button>
+                                    <button type="submit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Save Review</button>
                                 </div>
                             </form>
 

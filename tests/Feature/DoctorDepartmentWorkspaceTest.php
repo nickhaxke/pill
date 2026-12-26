@@ -104,7 +104,7 @@ class DoctorDepartmentWorkspaceTest extends TestCase
             ->assertSee($intake->intake_ref)
             ->assertSee('Family brought resident for residential alcohol recovery.')
             ->assertSee('138/88')
-            ->assertSee('All My Centres');
+            ->assertSee('All Centres');
 
         // Even when filtered to KIG-VIP (centre 1), Doctor receives an explicit alert about arrivals in KIG-ME
         $kigVip = Centre::where('code', 'KIG-VIP')->firstOrFail();
