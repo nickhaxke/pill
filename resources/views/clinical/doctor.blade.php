@@ -137,9 +137,7 @@
                                         <div class="min-w-0">
                                             <div class="font-bold text-[#0F172A] group-hover:text-[#0D9488] transition">{{ $rClient?->displayName() }}</div>
                                             <div class="font-mono text-[11px] text-slate-500">
-                                                {{ $rClient?->client_code }}
-                                                @if($rClient?->gender) &middot; {{ ucfirst((string) $rClient->gender) }}@endif
-                                                @if($rClient?->ageYears() !== null), {{ $rClient->ageYears() }} yrs @endif
+                                                {{ $rClient?->client_code }}@if($rClient?->gender) &middot; {{ ucfirst((string) $rClient->gender) }}{{ $rClient?->ageYears() !== null ? ', ' . $rClient->ageYears() . ' yrs' : '' }}@elseif($rClient?->ageYears() !== null) &middot; {{ $rClient->ageYears() }} yrs @endif
                                             </div>
                                         </div>
                                     </a>
@@ -229,10 +227,13 @@
                                     $flagVital = $flaggedVitals->firstWhere('client_id', $adm->client_id);
                                     $pendLab = $pendingLabReviews->firstWhere('client_id', $adm->client_id);
                                     $obsStatus = $c?->latestAssessment?->observation_status;
+                                    $humanLab = $pendLab
+                                        ? preg_replace_callback('/\b(Hiv|Tb|Fbc|Lft|Rft|Uds|Hbsag|Hcv)\b/i', fn ($m) => strtoupper($m[1]), ucwords(str_replace('_', ' ', strtolower((string) $pendLab->test_type))))
+                                        : '';
                                     $badge = $flagVital
                                         ? ['label' => 'Abnormal Vital', 'cls' => 'bg-red-50 text-[#DC2626] border border-red-200', 'detail' => 'BP ' . $flagVital->bp_systolic . '/' . $flagVital->bp_diastolic . ' · Pulse ' . $flagVital->pulse]
                                         : ($pendLab
-                                            ? ['label' => 'Lab Result To Review', 'cls' => 'bg-amber-50 text-amber-900 border border-amber-200', 'detail' => ucwords(str_replace('_', ' ', strtolower((string) $pendLab->test_type)))]
+                                            ? ['label' => 'Lab Result To Review', 'cls' => 'bg-amber-50 text-amber-900 border border-amber-200', 'detail' => $humanLab]
                                             : (in_array($obsStatus, ['detox_supervision', 'special_observation', 'high_watch'], true)
                                                 ? ['label' => ucwords(str_replace('_', ' ', $obsStatus)), 'cls' => 'bg-teal-50 text-[#0F766E] border border-teal-200', 'detail' => 'Active medical watchlist']
                                                 : ['label' => 'Follow-Up Review Due', 'cls' => 'bg-slate-100 text-slate-700 border border-slate-200', 'detail' => 'Scheduled clinical review']));
@@ -246,9 +247,7 @@
                                             <div class="min-w-0">
                                                 <div class="font-bold text-[#0F172A] group-hover:text-[#0D9488] transition">{{ $c?->displayName() }}</div>
                                                 <div class="font-mono text-[11px] text-slate-500">
-                                                    {{ $c?->client_code }}
-                                                    @if($c?->gender) &middot; {{ ucfirst((string) $c->gender) }}@endif
-                                                    @if($c?->ageYears() !== null), {{ $c->ageYears() }} yrs @endif
+                                                    {{ $c?->client_code }}@if($c?->gender) &middot; {{ ucfirst((string) $c->gender) }}{{ $c?->ageYears() !== null ? ', ' . $c->ageYears() . ' yrs' : '' }}@elseif($c?->ageYears() !== null) &middot; {{ $c->ageYears() }} yrs @endif
                                                 </div>
                                             </div>
                                         </a>
@@ -307,9 +306,7 @@
                                         <div class="min-w-0">
                                             <div class="font-bold text-[#0F172A] group-hover:text-[#0D9488] transition">{{ $c?->displayName() }}</div>
                                             <div class="font-mono text-[11px] text-slate-500">
-                                                {{ $c?->client_code }}
-                                                @if($c?->gender) &middot; {{ ucfirst((string) $c->gender) }}@endif
-                                                @if($c?->ageYears() !== null), {{ $c->ageYears() }} yrs @endif
+                                                {{ $c?->client_code }}@if($c?->gender) &middot; {{ ucfirst((string) $c->gender) }}{{ $c?->ageYears() !== null ? ', ' . $c->ageYears() . ' yrs' : '' }}@elseif($c?->ageYears() !== null) &middot; {{ $c->ageYears() }} yrs @endif
                                             </div>
                                         </div>
                                     </a>
