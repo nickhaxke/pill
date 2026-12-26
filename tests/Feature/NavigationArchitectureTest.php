@@ -56,8 +56,8 @@ class NavigationArchitectureTest extends TestCase
             'cook' => ['domains' => ['kitchen_meals', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
             'doctor' => ['domains' => ['clinical_recovery', 'reports_intelligence'], 'gov' => false],
             'nurse' => ['domains' => ['clinical_recovery', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
-            'psychologist' => ['domains' => ['client_management', 'clinical_recovery', 'house_operations', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
-            'counsellor' => ['domains' => ['client_management', 'clinical_recovery', 'house_operations', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
+            'psychologist' => ['domains' => ['clinical_recovery', 'house_operations', 'reports_intelligence'], 'gov' => false],
+            'counsellor' => ['domains' => ['clinical_recovery', 'house_operations', 'reports_intelligence'], 'gov' => false],
         ];
 
         foreach ($systemRoleExpectations as $roleSlug => $expected) {

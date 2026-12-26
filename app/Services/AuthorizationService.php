@@ -228,7 +228,15 @@ class AuthorizationService
     {
         $p = $perms ?? $this->effectivePermissions($user);
 
-        if (isset($p['operations.write']) || isset($p['operations.override']) || isset($p['admissions.manage']) || isset($p['settings.centres'])) {
+        if (isset($p['operations.override']) || isset($p['admissions.manage']) || isset($p['settings.centres'])) {
+            return true;
+        }
+
+        // Pure clinical Psychologist/Counsellor hold operations.write for therapy sessions only, not facility maintenance
+        $isPurePsychOrCounsellor = (isset($p['clinical.psychology']) || isset($p['clinical.counselling']))
+            && ! isset($p['inventory.manage']);
+
+        if (isset($p['operations.write']) && ! $isPurePsychOrCounsellor) {
             return true;
         }
 

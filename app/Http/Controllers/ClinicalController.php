@@ -946,21 +946,92 @@ class ClinicalController extends Controller
                 : $clinicalCentreIds[0];
         }
 
+        $viewMode = in_array((string) $request->input('view'), ['attention', 'risk', 'all'], true)
+            ? (string) $request->input('view')
+            : 'attention';
+        $search = trim((string) $request->input('q', ''));
+
         $activeAdmissions = Admission::query()
-            ->with(['client.latestAssessment', 'bed'])
+            ->with([
+                'client.latestAssessment',
+                'client.latestTreatmentPlan',
+                'client.therapySessions' => fn ($q) => $q->latest('session_date')->latest('id'),
+                'bed',
+                'centre',
+            ])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('admission_code', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
             ->orderBy('id')
             ->get();
 
+        $activeAdmissionsPaginated = Admission::query()
+            ->with([
+                'client.latestAssessment',
+                'client.latestTreatmentPlan',
+                'client.therapySessions' => fn ($q) => $q->latest('session_date')->latest('id'),
+                'bed',
+                'centre',
+            ])
+            ->where('centre_id', $centreId)
+            ->where('admission_status', 'active')
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('admission_code', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
+            ->orderBy('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $highRiskAdmissions = $activeAdmissions->filter(function (Admission $adm): bool {
+            $assess = $adm->client?->latestAssessment;
+            $latestSess = $adm->client?->therapySessions?->first();
+
+            return ($assess && ($assess->isHighSuicideRisk() || $assess->isHighWithdrawalRisk()))
+                || ($latestSess && strtolower((string) $latestSess->relapse_risk) === 'high');
+        })->values();
+
+        $fourteenDaysAgo = now()->subDays(14)->startOfDay();
+        $attentionAdmissions = $activeAdmissions->filter(function (Admission $adm) use ($fourteenDaysAgo): bool {
+            $assess = $adm->client?->latestAssessment;
+            $itp = $adm->client?->latestTreatmentPlan;
+            $latestSess = $adm->client?->therapySessions?->first();
+
+            $isHighRisk = ($assess && ($assess->isHighSuicideRisk() || $assess->isHighWithdrawalRisk()))
+                || ($latestSess && strtolower((string) $latestSess->relapse_risk) === 'high');
+            $missingItp = $itp === null;
+            $overdueSession = $latestSess === null || ($latestSess->session_date && $latestSess->session_date->lt($fourteenDaysAgo));
+
+            return $isHighRisk || $missingItp || $overdueSession;
+        })->sortByDesc(function (Admission $adm): int {
+            $assess = $adm->client?->latestAssessment;
+            if ($assess && $assess->isHighSuicideRisk()) {
+                return 3;
+            }
+            $latestSess = $adm->client?->therapySessions?->first();
+            if (($assess && $assess->isHighWithdrawalRisk()) || ($latestSess && strtolower((string) $latestSess->relapse_risk) === 'high')) {
+                return 2;
+            }
+
+            return $adm->client?->latestTreatmentPlan === null ? 1 : 0;
+        })->values();
+
+        $explicitClientSelected = $request->filled('client_id');
         $selectedClient = null;
         $clientRelations = ['therapySessions.psychologist', 'latestAssessment'];
-        if ($request->filled('client_id')) {
+        if ($explicitClientSelected) {
             $selectedClient = Client::with($clientRelations)->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
             $authz->assertClinicalCentreScope($user, $cCentre);
-        } elseif ($activeAdmissions->isNotEmpty()) {
-            $selectedClient = Client::with($clientRelations)->find($activeAdmissions->first()->client_id);
         }
 
         $canConfidential = $authz->canViewConfidentialPsychNotes($user);
@@ -984,7 +1055,13 @@ class ClinicalController extends Controller
         return view('clinical.psychologist', compact(
             'accessibleCentres',
             'centreId',
+            'viewMode',
+            'search',
             'activeAdmissions',
+            'activeAdmissionsPaginated',
+            'highRiskAdmissions',
+            'attentionAdmissions',
+            'explicitClientSelected',
             'selectedClient',
             'selectedAdmission',
             'canConfidential',

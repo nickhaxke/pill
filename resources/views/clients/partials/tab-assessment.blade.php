@@ -9,6 +9,8 @@
         && ! ($canAccessPsychOrCounselling ?? false)
         && ! ($canAccessDoctorWorkspace ?? false);
     $showAssessmentWriteTools = $canAssess && ! $isPureDoctor && ! $isPureNurse;
+    $canShowTriageBtn = $showAssessmentWriteTools && ($canClear || ($canAccessNurseWorkspace ?? false));
+    $canShowMseBtn = $showAssessmentWriteTools && (($canViewConfidentialPsych ?? false) || (auth()->user()?->hasPermission('clinical.psychology') ?? false) || $canClear);
     $mseFields = [
         'appearance' => __('shms.mse_appearance'),
         'behaviour' => __('shms.mse_behaviour'),
@@ -140,12 +142,16 @@
         <div class="text-sm font-bold text-slate-900">{{ __('shms.assess_title') }}</div>
         @if($showAssessmentWriteTools)
             <div class="flex flex-wrap gap-1.5">
-                <button type="button" onclick="openShmsDrawer('pimifoTriageDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
-                    {{ __('shms.assess_triage_clearance') }}
-                </button>
-                <button type="button" onclick="openShmsDrawer('pimifoSafetyMseDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
-                    {{ __('shms.assess_mse_safety_btn') }}
-                </button>
+                @if($canShowTriageBtn)
+                    <button type="button" onclick="openShmsDrawer('pimifoTriageDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                        {{ __('shms.assess_triage_clearance') }}
+                    </button>
+                @endif
+                @if($canShowMseBtn)
+                    <button type="button" onclick="openShmsDrawer('pimifoSafetyMseDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                        {{ __('shms.assess_mse_safety_btn') }}
+                    </button>
+                @endif
                 <button type="button" onclick="openShmsDrawer('pimifoPsychosocialDrawer')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
                     {{ __('shms.assess_psychosocial') }}
                 </button>

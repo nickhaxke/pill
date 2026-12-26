@@ -49,6 +49,7 @@
     ];
     $statusLabel = $statusLabels[$client->status] ?? ucfirst(str_replace('_', ' ', (string) $client->status));
     $isPureClinicalRole = $canClinical && ! $canWriteOps && ! $canManageAdm && ! $canApproveAdm;
+    $isPurePsychRole = $canPsychWorkspace && ! $canDoctorWorkspace && ! $canNurseWorkspace && ! $canManageAdm && ! $canApproveAdm && ! $canOverrideOps;
     $hasAnyAdmission = $isActiveStay || $client->admissions->isNotEmpty();
     $visibleTabs = [];
     foreach ($tabs as $key => $label) {
@@ -71,8 +72,12 @@
         if (! $hasAnyAdmission && $key === 'vitals' && $client->nursingVitals->isEmpty()) {
             continue;
         }
-        // Pure clinical staff (e.g. Doctor) see clinical chart tabs only — hide House Operations & Admin contract tabs
+        // Pure clinical staff (e.g. Doctor / Nurse) see clinical chart tabs only — hide House Operations & Admin contract tabs
         if ($isPureClinicalRole && in_array($key, ['sessions', 'behavior', 'belongings'], true)) {
+            continue;
+        }
+        // Pure Psychologist / Counsellor hide Behavior & Contract/Stays admin tabs (keep AA/NA Sessions + clinical tabs)
+        if ($isPurePsychRole && in_array($key, ['behavior', 'belongings'], true)) {
             continue;
         }
         $visibleTabs[$key] = $label;
@@ -175,6 +180,11 @@
                             Intake Sheet
                         </a>
                     @endif
+                @endif
+                @if($canPsychWorkspace && $isActiveStay)
+                    <button type="button" onclick="openShmsDrawer('psychPatientSessionDrawer')" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
+                        + {{ __('shms.log_session') }}
+                    </button>
                 @endif
                 @if($canManageAdm && !$isActiveStay)
                     <a href="{{ route('admissions.create', isset($latestIntake) && $latestIntake && $latestIntake->intake_stage === 'ready_for_bed' ? ['intake_id' => $latestIntake->id] : ($latestOpd ? ['opd_id' => $latestOpd->id] : [])) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
@@ -724,9 +734,6 @@
             <div class="space-y-3 text-xs">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-bold text-slate-900">{{ __('shms.psychotherapy_sessions') }}</h2>
-                    @if($canPsychWorkspace)
-                        <a href="{{ route('clinical.psychologist', ['client_id' => $client->id]) }}" class="font-semibold text-[#0D9488] hover:underline">+ {{ __('shms.clishow_record_session') }} &rarr;</a>
-                    @endif
                 </div>
 
                 @forelse($client->therapySessions as $ts)
@@ -761,8 +768,8 @@
                 @empty
                     <div class="py-10 text-center text-slate-500">
                         <p class="text-xs font-medium">{{ __('shms.no_data') }}</p>
-                        @if($canPsychWorkspace)
-                            <a href="{{ route('clinical.psychologist', ['client_id' => $client->id]) }}" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold">{{ __('shms.therapy_empty_cta') }}</a>
+                        @if($canPsychWorkspace && $isActiveStay)
+                            <button type="button" onclick="openShmsDrawer('psychPatientSessionDrawer')" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.therapy_empty_cta') }}</button>
                         @endif
                     </div>
                 @endforelse
@@ -987,6 +994,7 @@
 @include('clients.partials.drawers-profile')
 @include('clients.partials.doctor-drawers')
 @include('clients.partials.nurse-drawers')
+@include('clients.partials.psych-drawers')
 
 <script>
 function filterTransferBeds(centreId) {

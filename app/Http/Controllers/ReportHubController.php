@@ -105,13 +105,15 @@ class ReportHubController extends Controller
         $code = strtoupper($code);
 
         $canViewClinicalChart = $authz->canViewClinicalChart($user);
-        $canViewHouseOps = $authz->canViewHouseOps($user);
+        $isPurePsychOrCounsellor = $authz->canAccessPsychologyOrCounselling($user)
+            && ! $authz->hasAnyPermission($user, ['admissions.manage', 'operations.override', 'reports.executive', 'reception.manage', 'finance.billing', 'inventory.manage']);
+        $canViewHouseOps = $authz->canViewHouseOps($user) && ! $isPurePsychOrCounsellor;
         $canViewExecutive = $authz->hasPermission($user, 'reports.executive');
         $canViewIntakeBelongings = $canViewHouseOps || $authz->hasAnyPermission($user, ['admissions.manage', 'reception.manage', 'reports.executive']);
         $canViewOpsReports = $canViewHouseOps || $canViewExecutive;
         $canViewMaintenanceReport = $authz->canAccessMaintenance($user);
         $canViewComplianceScorecard = $authz->hasAnyPermission($user, ['operations.override', 'reports.executive', 'admissions.approve']);
-        $canViewRequisitionsReport = $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']);
+        $canViewRequisitionsReport = ! $isPurePsychOrCounsellor && $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']);
 
         // Enforce strict privacy boundaries by report category (zero legacy enum fallback)
         if ($code === 'RPT-02') {
@@ -448,7 +450,9 @@ class ReportHubController extends Controller
     {
         $canViewClients = $authz->hasPermission($user, 'clients.view');
         $canViewClinicalChart = $authz->canViewClinicalChart($user);
-        $canViewHouseOps = $authz->canViewHouseOps($user);
+        $isPurePsychOrCounsellor = $authz->canAccessPsychologyOrCounselling($user)
+            && ! $authz->hasAnyPermission($user, ['admissions.manage', 'operations.override', 'reports.executive', 'reception.manage', 'finance.billing', 'inventory.manage']);
+        $canViewHouseOps = $authz->canViewHouseOps($user) && ! $isPurePsychOrCounsellor;
         $canViewExecutive = $authz->hasPermission($user, 'reports.executive');
         $canViewIntakeBelongings = $canViewHouseOps || $authz->hasAnyPermission($user, ['admissions.manage', 'reception.manage', 'reports.executive']);
         $canViewOpsReports = $canViewHouseOps || $canViewExecutive;
@@ -474,7 +478,7 @@ class ReportHubController extends Controller
             ['code' => 'RPT-16', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Multi-Store Stock Balance, Valuation & Reorder Report', 'allowed' => $authz->hasPermission($user, 'inventory.manage'), 'csv' => true],
             ['code' => 'RPT-17', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Stock Movement (Bin Card), Expiry & Physical Audit Variance', 'allowed' => $authz->hasPermission($user, 'inventory.manage')],
             ['code' => 'RPT-18', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Facility Maintenance & Asset Condition Report', 'allowed' => $canViewMaintenanceReport],
-            ['code' => 'RPT-19', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Expense Requisitions & Petty Cash Retirement (Marejesho)', 'allowed' => $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']), 'csv' => true],
+            ['code' => 'RPT-19', 'cat' => '5. Kitchen, Stock & Marejesho', 'title' => 'Expense Requisitions & Petty Cash Retirement (Marejesho)', 'allowed' => ! $isPurePsychOrCounsellor && $authz->hasAnyPermission($user, ['finance.billing', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.write']), 'csv' => true],
             ['code' => 'RPT-20', 'cat' => '6. Executive & DCEA Statutory', 'title' => 'Executive & DCEA Statutory Impact Summary', 'allowed' => $authz->hasPermission($user, 'finance.approve') || $authz->hasPermission($user, 'reports.executive'), 'csv' => true],
         ];
 

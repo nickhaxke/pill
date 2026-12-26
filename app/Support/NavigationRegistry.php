@@ -79,6 +79,8 @@ class NavigationRegistry
             && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling']);
         $isPureNurse = $has('clinical.nurse')
             && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.doctor', 'clinical.psychology', 'clinical.counselling']);
+        $isPurePsych = $hasPsychOrCounselling
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.override', 'clinical.doctor', 'clinical.nurse', 'finance.billing', 'inventory.manage', 'kitchen.manage']);
 
         $canViewReports = $hasAny([
             'clients.view',
@@ -134,7 +136,7 @@ class NavigationRegistry
                         'url' => route('clients.index'),
                         'route' => 'clients.index',
                         'permission' => 'clients.view',
-                        'allowed' => $has('clients.view') && ! $isPureDoctor && ! $isPureNurse,
+                        'allowed' => $has('clients.view') && ! $isPureDoctor && ! $isPureNurse && ! $isPurePsych,
                         'active' => $req->routeIs('clients.*'),
                     ],
                 ],
@@ -169,7 +171,7 @@ class NavigationRegistry
                         'route' => 'clinical.psychologist',
                         'permission' => 'clinical.psychology',
                         'allowed' => $hasPsychOrCounselling,
-                        'active' => $req->routeIs('clinical.psychologist*'),
+                        'active' => $req->routeIs('clinical.psychologist*') || ($isPurePsych && $req->routeIs('clients.*')),
                     ],
                 ],
             ],
@@ -184,7 +186,7 @@ class NavigationRegistry
                         'url' => route('operations.roll-call'),
                         'route' => 'operations.roll-call',
                         'permission' => 'operations.write',
-                        'allowed' => $has('operations.write'),
+                        'allowed' => $has('operations.write') && ! $isPurePsych,
                         'active' => $req->routeIs('operations.roll-call*'),
                     ],
                     [
@@ -202,7 +204,7 @@ class NavigationRegistry
                         'url' => route('operations.incidents'),
                         'route' => 'operations.incidents',
                         'permission' => 'operations.write',
-                        'allowed' => $has('operations.write'),
+                        'allowed' => $has('operations.write') && ! $isPurePsych,
                         'active' => $req->routeIs('operations.incidents*'),
                     ],
                     [
@@ -211,7 +213,7 @@ class NavigationRegistry
                         'url' => route('operations.visitors'),
                         'route' => 'operations.visitors',
                         'permission' => 'operations.write',
-                        'allowed' => $has('operations.write'),
+                        'allowed' => $has('operations.write') && ! $isPurePsych,
                         'active' => $req->routeIs('operations.visitors*'),
                     ],
                     [
@@ -220,7 +222,7 @@ class NavigationRegistry
                         'url' => route('operations.handover'),
                         'route' => 'operations.handover',
                         'permission' => 'operations.write',
-                        'allowed' => $has('operations.write'),
+                        'allowed' => $has('operations.write') && ! $isPurePsych,
                         'active' => $req->routeIs('operations.handover*'),
                     ],
                 ],
@@ -286,7 +288,7 @@ class NavigationRegistry
                         'url' => route('requisitions.index'),
                         'route' => 'requisitions.index',
                         'permission' => 'finance.billing|finance.requisitions.endorse|inventory.manage|kitchen.manage|operations.write',
-                        'allowed' => $this->authz->canAccessRequisitions($user, $perms) && ! $isPureNurse,
+                        'allowed' => $this->authz->canAccessRequisitions($user, $perms) && ! $isPureNurse && ! $isPurePsych,
                         'active' => $req->routeIs('requisitions.*'),
                     ],
                 ],
