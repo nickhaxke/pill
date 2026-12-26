@@ -15,7 +15,9 @@
         'high' => 'bg-red-50 text-[#DC2626] border-red-200',
     ];
     $modeLabels = ['individual' => __('shms.mode_individual'), 'group' => __('shms.mode_group'), 'family' => __('shms.mode_family')];
-    $currentCentreName = $accessibleCentres->firstWhere('id', $centreId)?->name ?? 'Assigned Centre';
+    $currentCentreName = $centreId === 0
+        ? 'All Centres (' . $accessibleCentres->pluck('code')->implode(', ') . ')'
+        : ($accessibleCentres->firstWhere('id', $centreId)?->name ?? 'Assigned Centre');
 
     $effectiveView = $viewMode ?? 'attention';
     $tableAdmissions = match ($effectiveView) {
@@ -42,22 +44,13 @@
 
         <form method="GET" action="{{ route('clinical.psychologist') }}" class="flex flex-wrap items-center gap-2 text-xs">
             @if($effectiveView !== 'attention')<input type="hidden" name="view" value="{{ $effectiveView }}">@endif
-            @if($accessibleCentres->count() > 1)
-                <select name="centre_id" onchange="this.form.submit()" class="rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700">
-                    @foreach($accessibleCentres as $c)
-                        <option value="{{ $c->id }}" @selected($c->id === $centreId)>{{ $c->name }}</option>
-                    @endforeach
-                </select>
-            @else
-                <input type="hidden" name="centre_id" value="{{ $centreId }}">
-            @endif
             <input type="search" name="q" value="{{ $search }}" placeholder="{{ $sw ? 'Tafuta jina au namba...' : 'Search resident or ID...' }}"
                    class="w-56 sm:w-64 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-[#0D9488] outline-none">
             <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">
                 {{ $sw ? 'Tafuta' : 'Search' }}
             </button>
             @if($search !== '')
-                <a href="{{ route('clinical.psychologist', array_filter(['centre_id' => $centreId, 'view' => $effectiveView === 'attention' ? null : $effectiveView])) }}"
+                <a href="{{ route('clinical.psychologist', array_filter(['view' => $effectiveView === 'attention' ? null : $effectiveView])) }}"
                    class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold">
                     {{ $sw ? 'Futa' : 'Reset' }}
                 </a>
@@ -130,7 +123,7 @@
         @endphp
         @foreach($views as $vKey => $vMeta)
             @php $isActive = $effectiveView === $vKey; @endphp
-            <a href="{{ route('clinical.psychologist', array_filter(['centre_id' => $centreId, 'view' => $vKey === 'attention' ? null : $vKey, 'q' => $search ?: null])) }}"
+            <a href="{{ route('clinical.psychologist', array_filter(['view' => $vKey === 'attention' ? null : $vKey, 'q' => $search ?: null])) }}"
                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition {{ $isActive ? 'bg-[#0F172A] text-white shadow-2xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50' }}">
                 <span>{{ $vMeta['label'] }}</span>
                 <span class="px-1.5 py-0.5 rounded-md font-mono text-[10.5px] font-bold {{ $isActive ? 'bg-white/15 text-white' : ($vMeta['tone'] === 'red' && $vMeta['count'] > 0 ? 'bg-red-100 text-[#DC2626]' : 'bg-slate-100 text-slate-600') }}">
@@ -179,8 +172,11 @@
                                 </a>
                             </td>
                             <td class="px-3 py-3.5">
-                                <div class="font-semibold text-slate-700">{{ $adm->bed?->displayLabel() ?? $adm->admission_code }}</div>
-                                <div class="font-mono text-[11px] {{ $adm->isInProbation() ? 'text-[#D97706] font-semibold' : 'text-slate-500' }}">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-700">{{ $adm->centre?->code }}</span>
+                                    <span class="font-semibold text-slate-700">{{ $adm->bed?->displayLabel() ?? $adm->admission_code }}</span>
+                                </div>
+                                <div class="font-mono text-[11px] mt-0.5 {{ $adm->isInProbation() ? 'text-[#D97706] font-semibold' : 'text-slate-500' }}">
                                     {{ $adm->isInProbation() ? 'Probation ' . $adm->stayDayCount() . '/90d' : 'Day ' . $adm->stayDayCount() }}
                                 </div>
                             </td>

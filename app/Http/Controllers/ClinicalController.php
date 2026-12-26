@@ -935,16 +935,24 @@ class ClinicalController extends Controller
         $clinicalCentreIds = $authz->accessibleClinicalCentreIds($user);
         abort_if(empty($clinicalCentreIds), 403, 'No clinical centre assigned to your account.');
         $accessibleCentres = $scope->accessibleCentres($user)->whereIn('id', $clinicalCentreIds)->values();
-        $requestedCentreId = $request->filled('centre_id') ? (int) $request->input('centre_id') : null;
-        if ($requestedCentreId !== null) {
+        $rawCentreParam = $request->input('centre_id');
+        if ($rawCentreParam === 'all' && count($clinicalCentreIds) > 1) {
+            $centreId = 0;
+        } elseif (is_numeric($rawCentreParam) && (int) $rawCentreParam > 0) {
+            $requestedCentreId = (int) $rawCentreParam;
             $authz->assertClinicalCentreScope($user, $requestedCentreId);
             $centreId = $requestedCentreId;
         } else {
             $sessionCentre = session('active_centre_id');
-            $centreId = (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true))
-                ? (int) $sessionCentre
-                : $clinicalCentreIds[0];
+            if (is_numeric($sessionCentre) && in_array((int) $sessionCentre, $clinicalCentreIds, true)) {
+                $centreId = (int) $sessionCentre;
+            } elseif (count($clinicalCentreIds) > 1) {
+                $centreId = 0;
+            } else {
+                $centreId = $clinicalCentreIds[0];
+            }
         }
+        $scopedCentreIds = $centreId > 0 ? [$centreId] : $clinicalCentreIds;
 
         $viewMode = in_array((string) $request->input('view'), ['attention', 'risk', 'all'], true)
             ? (string) $request->input('view')
@@ -959,7 +967,7 @@ class ClinicalController extends Controller
                 'bed',
                 'centre',
             ])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->where('admission_status', 'active')
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.$search.'%';
@@ -979,7 +987,7 @@ class ClinicalController extends Controller
                 'bed',
                 'centre',
             ])
-            ->where('centre_id', $centreId)
+            ->whereIn('centre_id', $scopedCentreIds)
             ->where('admission_status', 'active')
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.$search.'%';
@@ -1042,7 +1050,7 @@ class ClinicalController extends Controller
                 $session->confidential_clinical_notes = null;
             });
         } elseif ($selectedClient && $canConfidential && $selectedClient->therapySessions->isNotEmpty()) {
-            AuditLogger::record('clinical.confidential_notes_viewed', $selectedClient, $centreId, null, [
+            AuditLogger::record('clinical.confidential_notes_viewed', $selectedClient, $selectedClient->currentCentreId() ?? $clinicalCentreIds[0], null, [
                 'client_id' => $selectedClient->id,
                 'source' => 'psychology_workspace',
             ]);
