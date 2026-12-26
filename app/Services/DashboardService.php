@@ -325,6 +325,7 @@ class DashboardService
         if ($clinical['show_c1'] && ! empty($scopedClinicalCentreIds)) {
             $arrivalsBase = AdmissionIntake::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->whereNull('doctor_cleared_at')
                 ->whereIn('intake_stage', [
                     AdmissionIntake::STAGE_EMERGENCY_HOLD,
                     AdmissionIntake::STAGE_AWAITING_CLINICAL,
