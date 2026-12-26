@@ -22,6 +22,7 @@ class Client extends Model
         'gender',
         'dob',
         'phone',
+        'home_phone',
         'secondary_phone',
         'email',
         'national_id',
@@ -30,6 +31,7 @@ class Client extends Model
         'tribe',
         'region',
         'district_ward',
+        'ward',
         'marital_status',
         'children_count',
         'education_level',
@@ -279,7 +281,7 @@ class Client extends Model
 
     public function photoUrl(): ?string
     {
-        return $this->photo_path ? asset('storage/'.$this->photo_path) : null;
+        return $this->photo_path ? route('files.client.photo', $this) : null;
     }
 
     public function initials(): string
@@ -310,11 +312,31 @@ class Client extends Model
             : $this->primary_substance;
     }
 
+    public function admissionIntakes(): HasMany
+    {
+        return $this->hasMany(AdmissionIntake::class)->orderByDesc('arrival_at');
+    }
+
+    public function latestIntake(): HasOne
+    {
+        return $this->hasOne(AdmissionIntake::class)->latestOfMany('id');
+    }
+
+    public function cautionDeposits(): HasMany
+    {
+        return $this->hasMany(ClientCautionDeposit::class)->orderByDesc('id');
+    }
+
     public function currentCentreId(): ?int
     {
         $admission = $this->activeAdmission ?? $this->latestAdmission;
         if ($admission) {
             return (int) $admission->centre_id;
+        }
+
+        $intake = $this->admissionIntakes()->latest('id')->first();
+        if ($intake) {
+            return (int) $intake->centre_id;
         }
 
         $opd = $this->opdConsultations()->latest('id')->first();

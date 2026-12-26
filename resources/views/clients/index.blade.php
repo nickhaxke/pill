@@ -169,6 +169,13 @@
                     @forelse($clients as $client)
                         @php
                             $adm = $client->activeAdmission ?? $client->latestAdmission;
+                            $intake = $client->latestIntake;
+                            $awaitingDoctorIntake = $intake && in_array($intake->intake_stage, [
+                                \App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                                \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                                \App\Models\AdmissionIntake::STAGE_CLINICAL_COMPLETED,
+                                \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+                            ], true);
                             $isActiveStay = $adm && $adm->admission_status === 'active';
                             $stayDays = $isActiveStay ? $adm->stayDayCount() : null;
                             $inProbation = $isActiveStay && $adm->isInProbation();
@@ -234,15 +241,34 @@
                                         </div>
                                     @endif
                                 @else
-                                    <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold {{ in_array($client->status, ['prospect', 'opd_intake'], true) ? 'bg-blue-50 text-blue-700' : ($client->status === 'aftercare' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600') }}">
-                                        {{ $statusLabel($client->status) }}
-                                    </span>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        @if($awaitingDoctorIntake)
+                                            <span class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-50 text-[#D97706] border border-amber-200">
+                                                {{ $intake->stageLabel() }}
+                                            </span>
+                                            @if($canDoctorWorkspace ?? false)
+                                                <a href="{{ route('clinical.doctor', ['tab' => 'arrivals', 'intake_id' => $intake->id]) }}"
+                                                   onclick="event.stopPropagation()"
+                                                   class="px-2 py-0.5 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white text-[10px] font-bold">
+                                                    Doctor Check &rarr;
+                                                </a>
+                                            @endif
+                                        @elseif($intake && ! in_array($intake->intake_stage, \App\Models\AdmissionIntake::TERMINAL_STAGES, true))
+                                            <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-teal-50 text-[#0F766E] border border-teal-200">
+                                                {{ $intake->stageLabel() }}
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold {{ in_array($client->status, ['prospect', 'opd_intake'], true) ? 'bg-blue-50 text-blue-700' : ($client->status === 'aftercare' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600') }}">
+                                                {{ $statusLabel($client->status) }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
 
                             <td class="py-3 px-4 font-mono text-[10px] text-slate-600">
-                                {{ $adm?->centre?->code ?? '—' }}
-                                <div class="text-[10px] font-sans text-slate-500">{{ $adm?->bed?->displayLabel() ?? __('shms.no_bed') }}</div>
+                                {{ $adm?->centre?->code ?? $intake?->centre?->code ?? '—' }}
+                                <div class="text-[10px] font-sans text-slate-500">{{ $adm?->bed?->displayLabel() ?? ($intake ? $intake->intake_ref : __('shms.no_bed')) }}</div>
                             </td>
 
                             @if($canClinical)

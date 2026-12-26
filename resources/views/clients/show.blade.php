@@ -107,6 +107,15 @@
 
             {{-- Compact Top-Right Actions: one primary action per state --}}
             <div class="flex flex-wrap items-center gap-1.5">
+                @if($canDoctorWorkspace && isset($latestIntake) && $latestIntake && in_array($latestIntake->intake_stage, [\App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD, \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL, \App\Models\AdmissionIntake::STAGE_CLINICAL_COMPLETED, \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT], true))
+                    <a href="{{ route('clinical.doctor', ['tab' => 'arrivals', 'intake_id' => $latestIntake->id]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold">
+                        Doctor Check &amp; Section R Clearance &rarr;
+                    </a>
+                @elseif($canDoctorWorkspace && $isActiveStay)
+                    <a href="{{ route('clinical.doctor', ['tab' => 'residents', 'admission_id' => $activeAdmission->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
+                        Doctor Workspace &rarr;
+                    </a>
+                @endif
                 @if($canManageAdm && !$isActiveStay)
                     <a href="{{ route('admissions.create', isset($latestIntake) && $latestIntake && $latestIntake->intake_stage === 'ready_for_bed' ? ['intake_id' => $latestIntake->id] : ($latestOpd ? ['opd_id' => $latestOpd->id] : [])) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
                         + {{ __('shms.admit_to_bed') }}

@@ -75,6 +75,7 @@ class ClientController extends Controller
                 'activeAdmission.sessionAttendances',
                 'latestAdmission.centre',
                 'latestAdmission.bed',
+                'latestIntake.centre',
                 'primaryGuardian',
                 'sponsorGuardian',
                 'invoices',
@@ -131,6 +132,7 @@ class ClientController extends Controller
         $canWriteDailyOps = $authz->hasPermission($user, 'operations.write');
         $canOverrideDailyLock = $authz->hasPermission($user, 'operations.override');
         $canManageAdmissions = $authz->hasPermission($user, 'admissions.manage');
+        $canDoctorWorkspace = $authz->hasPermission($user, 'clinical.doctor');
 
         return view('clients.index', compact(
             'clients',
@@ -147,6 +149,7 @@ class ClientController extends Controller
             'canViewClinicalChart',
             'canViewBillingTab',
             'canManageAdmissions',
+            'canDoctorWorkspace',
         ));
     }
 
