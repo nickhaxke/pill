@@ -4,8 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Admission;
 use App\Models\AdmissionIntake;
+use App\Models\AppSetting;
 use App\Models\Client;
+use App\Models\ClientAssessment;
+use App\Models\ClinicalBreakGlassGrant;
 use App\Models\ClinicalLabRecord;
+use App\Models\ClinicalMedicalClosure;
+use App\Models\ClinicalReferral;
 use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\MedicalConsultation;
@@ -21,6 +26,7 @@ use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
+use App\Services\DoctorClinicalService;
 use App\Services\InventoryService;
 use App\Services\ResidentialIntakeService;
 use Illuminate\Http\RedirectResponse;
@@ -49,6 +55,14 @@ class ClinicalController extends Controller
                 : $clinicalCentreIds[0];
         }
 
+        $activeTab = in_array((string) $request->input('tab'), ['arrivals', 'residents', 'orders', 'referrals'], true)
+            ? (string) $request->input('tab')
+            : ($request->filled('intake_id') ? 'arrivals' : ($request->filled('client_id') || $request->filled('admission_id') ? 'residents' : 'arrivals'));
+
+        $search = trim((string) $request->input('q', ''));
+        $obsFilter = trim((string) $request->input('obs', ''));
+        $reviewFilter = trim((string) $request->input('review_filter', ''));
+
         $pushedOpdVisits = OpdConsultation::query()
             ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
             ->where('centre_id', $centreId)
@@ -59,7 +73,7 @@ class ClinicalController extends Controller
             ->get();
 
         $pendingResidentialIntakes = AdmissionIntake::query()
-            ->with(['client.primaryGuardian', 'client.latestAssessment', 'centre'])
+            ->with(['client.primaryGuardian', 'client.latestAssessment', 'assessment', 'centre', 'creator'])
             ->where('centre_id', $centreId)
             ->whereIn('intake_stage', [
                 AdmissionIntake::STAGE_EMERGENCY_HOLD,
@@ -67,43 +81,143 @@ class ClinicalController extends Controller
                 AdmissionIntake::STAGE_CLINICAL_COMPLETED,
                 AdmissionIntake::STAGE_PENDING_ASSESSMENT,
             ])
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('intake_ref', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
             ->orderByDesc('emergency_flag')
             ->orderByDesc('arrival_at')
             ->get();
 
-        $activeAdmissions = Admission::query()
-            ->with(['client.latestAssessment', 'bed'])
+        $activeAdmissionsQuery = Admission::query()
+            ->with(['client.latestAssessment', 'bed', 'centre'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
-            ->orderBy('id')
-            ->get();
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('admission_code', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
+            ->when($obsFilter !== '', function ($q) use ($obsFilter) {
+                $q->whereHas('client.latestAssessment', fn ($aq) => $aq->where('observation_status', $obsFilter));
+            })
+            ->when($reviewFilter === 'overdue', function ($q) {
+                $q->whereHas('client.medicalConsultations', fn ($mq) => $mq->whereNotNull('follow_up_date')->whereDate('follow_up_date', '<', today()));
+            })
+            ->when($reviewFilter === 'due', function ($q) {
+                $q->whereHas('client.medicalConsultations', fn ($mq) => $mq->whereNotNull('follow_up_date')->whereDate('follow_up_date', '<=', today()->addDays(3)));
+            })
+            ->orderBy('id');
 
+        $activeAdmissions = (clone $activeAdmissionsQuery)->get();
+        $activeAdmissionsPaginated = $activeAdmissionsQuery->paginate(15)->withQueryString();
+
+        $selectedIntake = null;
         $selectedOpdVisit = null;
         $selectedClient = null;
-        $clientRelations = ['medicalConsultations.doctor', 'labRecords', 'prescriptions', 'nursingVitals', 'primaryGuardian', 'latestAssessment'];
+        $selectedAdmission = null;
+        $clientRelations = ['medicalConsultations.doctor', 'labRecords.reviewer', 'labRecords.orderer', 'prescriptions.doctor', 'prescriptions.inventoryItem', 'nursingVitals.nurse', 'nursingVitals.doctorReviewer', 'primaryGuardian', 'latestAssessment', 'admissions.bed', 'admissions.centre'];
 
-        if ($request->filled('opd_id')) {
+        if ($request->filled('intake_id')) {
+            $selectedIntake = AdmissionIntake::with(['client', 'centre', 'assessment', 'creator'])->findOrFail((int) $request->input('intake_id'));
+            $authz->assertClinicalCentreScope($user, (int) $selectedIntake->centre_id);
+            $centreId = (int) $selectedIntake->centre_id;
+            $selectedClient = Client::with($clientRelations)->findOrFail($selectedIntake->client_id);
+        } elseif ($request->filled('admission_id')) {
+            $selectedAdmission = Admission::with(['client', 'bed', 'centre'])->findOrFail((int) $request->input('admission_id'));
+            $authz->assertClinicalCentreScope($user, (int) $selectedAdmission->centre_id);
+            $centreId = (int) $selectedAdmission->centre_id;
+            $selectedClient = Client::with($clientRelations)->findOrFail($selectedAdmission->client_id);
+        } elseif ($request->filled('opd_id')) {
             $selectedOpdVisit = OpdConsultation::with('client')->findOrFail((int) $request->input('opd_id'));
             $authz->assertClinicalCentreScope($user, (int) $selectedOpdVisit->centre_id);
-            $selectedClient = Client::with($clientRelations)
-                ->findOrFail($selectedOpdVisit->client_id);
+            $selectedClient = Client::with($clientRelations)->findOrFail($selectedOpdVisit->client_id);
         } elseif ($request->filled('client_id')) {
-            $selectedClient = Client::with($clientRelations)
-                ->findOrFail((int) $request->input('client_id'));
+            $selectedClient = Client::with($clientRelations)->findOrFail((int) $request->input('client_id'));
             $cCentre = $selectedClient->currentCentreId();
             $authz->assertClinicalCentreScope($user, $cCentre);
-        } elseif ($pushedOpdVisits->whereNull('doctor_reviewed_at')->isNotEmpty()) {
-            $selectedOpdVisit = $pushedOpdVisits->whereNull('doctor_reviewed_at')->first();
-            $selectedClient = Client::with($clientRelations)
-                ->find($selectedOpdVisit->client_id);
+        } elseif ($activeTab === 'arrivals' && $pendingResidentialIntakes->isNotEmpty()) {
+            $selectedIntake = $pendingResidentialIntakes->first();
+            $selectedClient = Client::with($clientRelations)->find($selectedIntake->client_id);
         } elseif ($activeAdmissions->isNotEmpty()) {
-            $selectedClient = Client::with($clientRelations)
-                ->find($activeAdmissions->first()->client_id);
+            $selectedAdmission = $activeAdmissions->first();
+            $selectedClient = Client::with($clientRelations)->find($selectedAdmission->client_id);
+            if ($activeTab === 'arrivals' && $pendingResidentialIntakes->isEmpty()) {
+                $activeTab = 'residents';
+            }
         }
 
-        $selectedAdmission = $selectedClient
-            ? ($selectedClient->activeAdmission ?? $selectedClient->latestAdmission)
-            : null;
+        if (! $selectedAdmission && $selectedClient) {
+            $selectedAdmission = $selectedClient->activeAdmission ?? $selectedClient->latestAdmission;
+        }
+
+        // Pending results review queue, abnormal vitals, referrals & medical closures for this centre
+        $pendingLabReviews = ClinicalLabRecord::query()
+            ->with(['client', 'orderer', 'uploader'])
+            ->where('centre_id', $centreId)
+            ->whereNull('reviewed_at')
+            ->latest('id')
+            ->limit(25)
+            ->get();
+
+        $flaggedVitals = NursingVital::query()
+            ->with(['client', 'nurse'])
+            ->where('centre_id', $centreId)
+            ->where('is_abnormal_flagged', true)
+            ->whereNull('doctor_reviewed_at')
+            ->latest('recorded_at')
+            ->limit(20)
+            ->get();
+
+        $referrals = ClinicalReferral::query()
+            ->with(['client', 'admission', 'intake', 'doctor', 'reassessor'])
+            ->where('centre_id', $centreId)
+            ->latest('id')
+            ->paginate(15, ['*'], 'ref_page')
+            ->withQueryString();
+
+        $openReferralsCount = ClinicalReferral::query()
+            ->where('centre_id', $centreId)
+            ->whereIn('status', ClinicalReferral::OPEN_STATUSES)
+            ->count();
+
+        $medicalClosures = ClinicalMedicalClosure::query()
+            ->with(['client', 'admission', 'doctor'])
+            ->where('centre_id', $centreId)
+            ->latest('closed_at')
+            ->limit(20)
+            ->get();
+
+        $reviewsDueCount = MedicalConsultation::query()
+            ->where('centre_id', $centreId)
+            ->whereNotNull('follow_up_date')
+            ->whereDate('follow_up_date', '<=', today()->addDays(3))
+            ->whereHas('admission', fn ($q) => $q->where('admission_status', 'active'))
+            ->count();
+
+        $kpis = [
+            'arrivals_awaiting' => $pendingResidentialIntakes->count(),
+            'active_residents' => Admission::where('centre_id', $centreId)->where('admission_status', 'active')->count(),
+            'pending_actions' => $pendingLabReviews->count() + $flaggedVitals->count() + $openReferralsCount,
+            'reviews_due' => $reviewsDueCount,
+        ];
+
+        $breakGlassEnabled = AppSetting::getVal('clinical_break_glass_enabled', '0') === '1';
+        $specialObsAllowsBed = AppSetting::getVal('clinical_special_observation_allows_bed', '0') === '1';
+        $activeBreakGlassGrants = $selectedClient
+            ? ClinicalBreakGlassGrant::query()
+                ->where('client_id', $selectedClient->id)
+                ->where('requested_by', $user->id)
+                ->whereNull('revoked_at')
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->get()
+            : collect();
 
         $linkedOpd = $selectedOpdVisit ?? ($selectedAdmission?->opd_consultation_id ? OpdConsultation::find($selectedAdmission->opd_consultation_id) : null);
         $orderedCodes = $linkedOpd?->followup_tests_ordered ?? [];
@@ -126,13 +240,27 @@ class ClinicalController extends Controller
         return view('clinical.doctor', compact(
             'accessibleCentres',
             'centreId',
+            'activeTab',
+            'search',
+            'obsFilter',
+            'reviewFilter',
+            'kpis',
             'pushedOpdVisits',
             'pendingResidentialIntakes',
             'activeAdmissions',
+            'activeAdmissionsPaginated',
+            'selectedIntake',
             'selectedOpdVisit',
             'selectedClient',
             'selectedAdmission',
             'pendingOrderedLabs',
+            'pendingLabReviews',
+            'flaggedVitals',
+            'referrals',
+            'medicalClosures',
+            'breakGlassEnabled',
+            'specialObsAllowsBed',
+            'activeBreakGlassGrants',
             'labTests',
             'pharmacyItems',
             'chargeableTariffs',
@@ -192,126 +320,97 @@ class ClinicalController extends Controller
         return back()->with('success', "Doctor assessment completed for {$consultation->visit_no}.");
     }
 
-    public function storeConsultation(Request $request, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
+    public function storeConsultation(Request $request, DoctorClinicalService $doctorSvc): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
-
         $data = $request->validate([
-            'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
+            'admission_id' => ['nullable', 'required_without_all:admission_intake_id,opd_consultation_id', 'integer', 'exists:admissions,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
             'opd_consultation_id' => ['nullable', 'integer', 'exists:opd_consultations,id'],
+            'review_date' => ['nullable', 'date'],
+            'review_type' => ['nullable', 'in:day1_initial,routine_review,urgent_review,return_assessment,discharge_review'],
+            'review_status' => ['nullable', 'in:draft,finalized'],
+            'observation_status' => ['nullable', 'in:routine,detox_supervision,special_observation,high_watch'],
             'chief_complaint' => ['required', 'string'],
             'clinical_findings' => ['nullable', 'string'],
             'diagnosis' => ['nullable', 'string', 'max:255'],
             'treatment_plan' => ['nullable', 'string'],
             'hospital_referral_name' => ['nullable', 'string', 'max:191'],
             'parent_safe_note' => ['nullable', 'string'],
+            'follow_up_date' => ['nullable', 'date'],
         ]);
 
-        $admission = ! empty($data['admission_id']) ? Admission::findOrFail((int) $data['admission_id']) : null;
-        $opd = ! empty($data['opd_consultation_id']) ? OpdConsultation::findOrFail((int) $data['opd_consultation_id']) : null;
-        $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
-        $clientId = (int) ($admission?->client_id ?? $opd->client_id);
-        $authz->assertClinicalCentreScope($user, $centreId);
+        $doctorSvc->recordMedicalReview($request->user(), $data);
 
-        $consult = MedicalConsultation::create([
-            'centre_id' => $centreId,
-            'admission_id' => $admission?->id,
-            'opd_consultation_id' => $opd?->id,
-            'client_id' => $clientId,
-            'doctor_id' => $user->id,
-            'consulted_at' => now(),
-            'chief_complaint' => $data['chief_complaint'],
-            'clinical_findings' => $data['clinical_findings'] ?? null,
-            'diagnosis' => $data['diagnosis'] ?? null,
-            'treatment_plan' => $data['treatment_plan'] ?? null,
-            'hospital_referral_name' => $data['hospital_referral_name'] ?? null,
-            'parent_safe_note' => $data['parent_safe_note'] ?? null,
-        ]);
-
-        AuditLogger::record('clinical.consultation_created', $consult, $centreId, null, [
-            'client_id' => $clientId,
-            'consultation_id' => $consult->id,
-            'has_diagnosis' => filled($consult->diagnosis),
-        ]);
-
-        return back()->with('success', 'Doctor consultation recorded cleanly.');
+        return back()->with('success', 'Doctor clinical review recorded cleanly.');
     }
 
-    public function storeLabRecord(Request $request, CentreScopeService $scope, BillingService $billing, AuthorizationService $authz): RedirectResponse
+    public function storeLabRecord(Request $request, BillingService $billing, DoctorClinicalService $doctorSvc): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
-
         $data = $request->validate([
-            'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
+            'admission_id' => ['nullable', 'required_without_all:admission_intake_id,opd_consultation_id', 'integer', 'exists:admissions,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
             'opd_consultation_id' => ['nullable', 'integer', 'exists:opd_consultations,id'],
             'test_type' => ['required', 'string', 'max:60'],
+            'clinical_indication' => ['nullable', 'string', 'max:500'],
+            'collection_status' => ['nullable', 'in:ordered,collected,result_received,cancelled'],
+            'result_status' => ['nullable', 'in:pending,normal,abnormal,critical'],
             'facility_name' => ['nullable', 'string', 'max:191'],
-            'tested_at' => ['required', 'date'],
-            'result_summary' => ['required', 'string', 'max:500'],
+            'tested_at' => ['nullable', 'date'],
+            'result_summary' => ['nullable', 'string', 'max:500'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
             'post_charge_tariff_id' => ['nullable', 'integer', 'exists:service_tariffs,id'],
         ]);
-
-        $admission = ! empty($data['admission_id']) ? Admission::with('client')->findOrFail((int) $data['admission_id']) : null;
-        $opd = ! empty($data['opd_consultation_id']) ? OpdConsultation::with('client')->findOrFail((int) $data['opd_consultation_id']) : null;
-        $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
-        $client = $admission?->client ?? $opd->client;
-        $authz->assertClinicalCentreScope($user, $centreId);
 
         $path = $request->hasFile('attachment')
             ? $request->file('attachment')->store('labs', 'local')
             : null;
 
-        $lab = ClinicalLabRecord::create([
-            'centre_id' => $centreId,
-            'admission_id' => $admission?->id,
-            'client_id' => $client->id,
-            'test_type' => $data['test_type'],
-            'facility_name' => $data['facility_name'] ?? 'Partner Hospital',
-            'tested_at' => $data['tested_at'],
-            'result_summary' => $data['result_summary'],
-            'attachment_path' => $path,
-            'is_confidential' => true,
-            'uploaded_by' => $user->id,
-        ]);
+        $doctorSvc->storeInvestigationOrResult($request->user(), $data, $path, $billing);
 
-        if (! empty($data['post_charge_tariff_id'])) {
-            $tariff = ServiceTariff::with('centreOverrides')->findOrFail((int) $data['post_charge_tariff_id']);
-            $billing->postBillItem(
-                $client,
-                $centreId,
-                "{$tariff->name} (Ordered by {$user->name})",
-                1,
-                $tariff->priceForCentre($centreId),
-                'lab_order',
-                $lab->id,
-                $tariff
-            );
-        }
-
-        AuditLogger::record('clinical.lab_uploaded', $lab, $centreId, null, [
-            'client_id' => $client->id,
-            'lab_record_id' => $lab->id,
-            'is_confidential' => (bool) $lab->is_confidential,
-        ]);
-
-        return back()->with('success', 'Lab screening record saved.');
+        return back()->with('success', 'Laboratory investigation / result saved cleanly.');
     }
 
-    public function storePrescription(Request $request, CentreScopeService $scope, BillingService $billing, AuthorizationService $authz): RedirectResponse
+    public function reviewLabRecord(Request $request, ClinicalLabRecord $labRecord, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'result_status' => ['required', 'in:normal,abnormal,critical'],
+            'result_summary' => ['nullable', 'string', 'max:500'],
+            'review_interpretation' => ['required', 'string', 'max:1000'],
+            'follow_up_action' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $doctorSvc->reviewLabResult($request->user(), $labRecord, $data);
+
+        return back()->with('success', 'Laboratory result clinically reviewed and signed.');
+    }
+
+    public function acknowledgeVital(Request $request, NursingVital $vital, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'doctor_review_note' => ['required', 'string', 'max:500'],
+        ]);
+
+        $doctorSvc->acknowledgeVital($request->user(), $vital, $data['doctor_review_note']);
+
+        return back()->with('success', 'Abnormal vital observation reviewed and acknowledged.');
+    }
+
+    public function storePrescription(Request $request, BillingService $billing, AuthorizationService $authz, DoctorClinicalService $doctorSvc): RedirectResponse
     {
         $user = $request->user();
         abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
 
         $data = $request->validate([
-            'admission_id' => ['required', 'integer', 'exists:admissions,id'],
+            'admission_id' => ['nullable', 'required_without:admission_intake_id', 'integer', 'exists:admissions,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
             'inventory_item_id' => ['nullable', 'integer', 'exists:inventory_items,id'],
             'drug_name' => ['required', 'string', 'max:191'],
+            'strength' => ['nullable', 'string', 'max:80'],
             'dosage' => ['required', 'string', 'max:80'],
             'qty_per_dose' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
             'route' => ['required', 'string', 'max:40'],
+            'frequency_text' => ['nullable', 'string', 'max:120'],
+            'duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'freq_morning' => ['nullable', 'boolean'],
             'freq_noon' => ['nullable', 'boolean'],
             'freq_evening' => ['nullable', 'boolean'],
@@ -323,80 +422,113 @@ class ClinicalController extends Controller
             'interaction_acknowledge' => ['nullable', 'boolean'],
         ]);
 
-        if (! $request->boolean('freq_morning') && ! $request->boolean('freq_noon') && ! $request->boolean('freq_evening') && ! $request->boolean('freq_night')) {
-            return back()->withInput()->withErrors(['freq_morning' => 'Select at least one medication administration time slot.']);
-        }
+        $admission = ! empty($data['admission_id']) ? Admission::with('client')->findOrFail((int) $data['admission_id']) : null;
+        $intake = ! empty($data['admission_intake_id']) ? AdmissionIntake::with('client')->findOrFail((int) $data['admission_intake_id']) : null;
+        $client = $admission?->client ?? $intake->client;
 
-        $admission = Admission::with('client')->findOrFail((int) $data['admission_id']);
-        $authz->assertClinicalCentreScope($user, (int) $admission->centre_id);
-
-        if (! empty($data['inventory_item_id'])) {
-            $invItem = InventoryItem::findOrFail((int) $data['inventory_item_id']);
-            abort_unless($invItem->store_category === 'pharmacy_medical', 422, 'Prescription item must belong to Pharmacy/Medical store.');
-            if ($invItem->centre_id !== null) {
-                abort_unless((int) $invItem->centre_id === (int) $admission->centre_id, 403, 'Pharmacy item does not belong to this centre.');
-            }
-        }
-
-        $safetyWarnings = $this->prescriptionSafetyWarnings($admission->client, (string) $data['drug_name'], $admission->id);
+        $safetyWarnings = $this->prescriptionSafetyWarnings($client, (string) $data['drug_name'], (int) ($admission?->id ?? 0));
         if ($safetyWarnings !== [] && ! $request->boolean('interaction_acknowledge')) {
             return back()->withInput()->withErrors([
                 'interaction_acknowledge' => __('shms.interaction_warning_title').': '.implode(' ', $safetyWarnings).' '.__('shms.interaction_acknowledge'),
             ]);
         }
 
-        $rx = Prescription::create([
-            'centre_id' => $admission->centre_id,
-            'admission_id' => $admission->id,
-            'client_id' => $admission->client_id,
-            'doctor_id' => $user->id,
-            'inventory_item_id' => $data['inventory_item_id'] ?? null,
-            'drug_name' => $data['drug_name'],
-            'dosage' => $data['dosage'],
-            'qty_per_dose' => (float) ($data['qty_per_dose'] ?? 1),
-            'route' => $data['route'],
+        $rx = $doctorSvc->createPrescription($user, array_merge($data, [
             'freq_morning' => $request->boolean('freq_morning'),
             'freq_noon' => $request->boolean('freq_noon'),
             'freq_evening' => $request->boolean('freq_evening'),
             'freq_night' => $request->boolean('freq_night'),
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'],
-            'instructions' => $data['instructions'] ?? null,
-            'status' => 'active',
-        ]);
-
-        if (! empty($data['post_charge_tariff_id'])) {
-            $tariff = ServiceTariff::with('centreOverrides')->findOrFail((int) $data['post_charge_tariff_id']);
-            $billing->postBillItem(
-                $admission->client,
-                (int) $admission->centre_id,
-                "{$rx->drug_name} ({$rx->dosage}) — Rx by {$user->name}",
-                1,
-                $tariff->priceForCentre((int) $admission->centre_id),
-                'prescription',
-                $rx->id,
-                $tariff
-            );
-        }
-
-        AuditLogger::record('clinical.prescription_created', $rx, (int) $admission->centre_id, null, [
-            'client_id' => $admission->client_id,
-            'prescription_id' => $rx->id,
-        ]);
+        ]), $billing);
 
         return back()->with('success', "Prescription '{$rx->drug_name}' activated and sent to Nurse MAR Queue.");
     }
 
-    public function discontinuePrescription(Request $request, Prescription $prescription, CentreScopeService $scope, AuthorizationService $authz): RedirectResponse
+    public function discontinuePrescription(Request $request, Prescription $prescription, DoctorClinicalService $doctorSvc): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403);
-        $authz->assertClinicalCentreScope($user, (int) $prescription->centre_id);
+        $data = $request->validate([
+            'discontinue_reason' => ['nullable', 'string', 'max:500'],
+        ]);
 
-        $prescription->update(['status' => 'discontinued']);
-        AuditLogger::record('clinical.prescription_discontinued', $prescription, (int) $prescription->centre_id);
+        $doctorSvc->discontinuePrescription($request->user(), $prescription, $data['discontinue_reason'] ?? null);
 
         return back()->with('success', 'Prescription discontinued.');
+    }
+
+    public function storeReferral(Request $request, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'admission_id' => ['nullable', 'required_without:admission_intake_id', 'integer', 'exists:admissions,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
+            'destination_hospital' => ['required', 'string', 'max:191'],
+            'referral_reason' => ['required', 'string', 'max:500'],
+            'clinical_indication' => ['required', 'string', 'max:1000'],
+            'referral_date' => ['required', 'date'],
+            'accompanying_staff' => ['nullable', 'string', 'max:191'],
+        ]);
+
+        $ref = $doctorSvc->createReferral($request->user(), $data);
+
+        return back()->with('success', "External referral {$ref->referral_no} created.");
+    }
+
+    public function updateReferralStatus(Request $request, ClinicalReferral $referral, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', 'in:requested,approved_arranged,sent_to_hospital,admitted_elsewhere,returned_to_centre,reassessed,cancelled,closed'],
+            'return_date' => ['nullable', 'date'],
+            'return_status' => ['nullable', 'string', 'max:120'],
+            'return_assessment' => ['nullable', 'string', 'max:1500'],
+            'cancellation_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $doctorSvc->transitionReferral($request->user(), $referral, $data);
+
+        return back()->with('success', "Referral {$referral->referral_no} status updated.");
+    }
+
+    public function storeMedicalClosure(Request $request, Admission $admission, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'closure_type' => ['required', 'in:medical_discharge,ama,absconded'],
+            'condition_at_closure' => ['required', 'string', 'max:255'],
+            'clinical_assessment' => ['required', 'string', 'max:2000'],
+            'medication_instructions' => ['nullable', 'string', 'max:1500'],
+            'follow_up_recommendations' => ['nullable', 'string', 'max:1500'],
+            'referral_notes' => ['nullable', 'string', 'max:1000'],
+            'guardian_notified' => ['nullable', 'boolean'],
+            'guardian_notification_notes' => ['nullable', 'string', 'max:500'],
+            'incident_reference' => ['nullable', 'string', 'max:120'],
+            'financial_handover_status' => ['nullable', 'in:pending_cashier,notified,cleared,unsettled_departed'],
+        ]);
+
+        $doctorSvc->recordMedicalClosure($request->user(), $admission, array_merge($data, [
+            'guardian_notified' => $request->boolean('guardian_notified'),
+        ]));
+
+        return back()->with('success', 'Medical closure recorded and active prescriptions/MAR reconciled.');
+    }
+
+    public function activateBreakGlass(Request $request, Client $client, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+            'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:60'],
+        ]);
+
+        $doctorSvc->activateBreakGlass($request->user(), $client, $data['reason'], (int) ($data['duration_minutes'] ?? 30));
+
+        return back()->with('success', 'Time-limited emergency Break-Glass access activated and logged.');
+    }
+
+    public function revokeBreakGlass(Request $request, ClinicalBreakGlassGrant $grant, DoctorClinicalService $doctorSvc): RedirectResponse
+    {
+        $data = $request->validate([
+            'revocation_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $doctorSvc->revokeBreakGlass($request->user(), $grant, $data['revocation_reason']);
+
+        return back()->with('success', 'Break-Glass access revoked immediately.');
     }
 
     public function nurse(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
@@ -530,6 +662,7 @@ class ClinicalController extends Controller
                 ->where('prescription_id', $rx->id)
                 ->whereDate('scheduled_date', $data['scheduled_date'])
                 ->where('slot', $data['slot'])
+                ->lockForUpdate()
                 ->first();
 
             $deducted = (bool) ($existing?->stock_deducted ?? false);
@@ -591,8 +724,9 @@ class ClinicalController extends Controller
         abort_unless($authz->hasPermission($user, 'clinical.nurse'), 403);
 
         $data = $request->validate([
-            'admission_id' => ['nullable', 'required_without:opd_consultation_id', 'integer', 'exists:admissions,id'],
-            'opd_consultation_id' => ['nullable', 'required_without:admission_id', 'integer', 'exists:opd_consultations,id'],
+            'admission_id' => ['nullable', 'required_without_all:admission_intake_id,opd_consultation_id', 'integer', 'exists:admissions,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
+            'opd_consultation_id' => ['nullable', 'integer', 'exists:opd_consultations,id'],
             'bp_systolic' => ['nullable', 'integer', 'min:50', 'max:260'],
             'bp_diastolic' => ['nullable', 'integer', 'min:30', 'max:160'],
             'pulse' => ['nullable', 'integer', 'min:30', 'max:220'],
@@ -600,18 +734,38 @@ class ClinicalController extends Controller
             'weight_kg' => ['nullable', 'numeric', 'min:20', 'max:250'],
             'withdrawal_score' => ['nullable', 'integer', 'min:0', 'max:40'],
             'nursing_note' => ['nullable', 'string'],
+            'is_abnormal_flagged' => ['nullable', 'boolean'],
         ]);
 
         $admission = ! empty($data['admission_id']) ? Admission::findOrFail((int) $data['admission_id']) : null;
+        $intake = ! empty($data['admission_intake_id']) ? AdmissionIntake::findOrFail((int) $data['admission_intake_id']) : null;
         $opd = ! empty($data['opd_consultation_id']) ? OpdConsultation::findOrFail((int) $data['opd_consultation_id']) : null;
 
-        $centreId = (int) ($admission?->centre_id ?? $opd->centre_id);
-        $clientId = (int) ($admission?->client_id ?? $opd->client_id);
+        $centreId = (int) ($admission?->centre_id ?? $intake?->centre_id ?? $opd->centre_id);
+        $clientId = (int) ($admission?->client_id ?? $intake?->client_id ?? $opd->client_id);
         $authz->assertClinicalCentreScope($user, $centreId);
+
+        $autoAbnormal = false;
+        $sysMax = AppSetting::intVal('vital_alert_bp_sys_max', 160);
+        $diaMax = AppSetting::intVal('vital_alert_bp_dia_max', 100);
+        $pulseMax = AppSetting::intVal('vital_alert_pulse_max', 115);
+        $tempMax = (float) AppSetting::getVal('vital_alert_temp_max', '38.0');
+        $withdrawalMin = AppSetting::intVal('vital_alert_withdrawal_min', 15);
+
+        if (
+            (! empty($data['bp_systolic']) && (int) $data['bp_systolic'] >= $sysMax)
+            || (! empty($data['bp_diastolic']) && (int) $data['bp_diastolic'] >= $diaMax)
+            || (! empty($data['pulse']) && (int) $data['pulse'] >= $pulseMax)
+            || (! empty($data['temp_c']) && (float) $data['temp_c'] >= $tempMax)
+            || (! empty($data['withdrawal_score']) && (int) $data['withdrawal_score'] >= $withdrawalMin)
+        ) {
+            $autoAbnormal = true;
+        }
 
         $vital = NursingVital::create([
             'centre_id' => $centreId,
-            'admission_id' => $admission?->id,
+            'admission_id' => $admission?->id ?? $intake?->admission_id,
+            'admission_intake_id' => $intake?->id,
             'opd_consultation_id' => $opd?->id,
             'client_id' => $clientId,
             'nurse_id' => $user->id,
@@ -623,6 +777,7 @@ class ClinicalController extends Controller
             'weight_kg' => $data['weight_kg'] ?? null,
             'withdrawal_score' => $data['withdrawal_score'] ?? null,
             'nursing_note' => $data['nursing_note'] ?? null,
+            'is_abnormal_flagged' => $request->boolean('is_abnormal_flagged') || $autoAbnormal,
         ]);
 
         AuditLogger::record($opd && ! $admission ? 'clinical.opd_triage_vitals' : 'clinical.vitals_recorded', $vital, $centreId);
@@ -828,17 +983,31 @@ class ClinicalController extends Controller
     }
 
     /**
-     * Stage 4B: SOLE DOCTOR AUTHORITY for Section R Medical Clearance.
+     * Stage 4B: SOLE DOCTOR AUTHORITY for Section R Medical Clearance (Draft or Finalize).
      */
-    public function doctorClearIntake(Request $request, AdmissionIntake $intake, ResidentialIntakeService $svc): RedirectResponse
+    public function doctorClearIntake(Request $request, AdmissionIntake $intake, DoctorClinicalService $doctorSvc): RedirectResponse
     {
         $data = $request->validate([
-            'clearance_status' => ['required', 'in:cleared,detox_supervision,special_observation,hospital_referral,further_assessment'],
+            'submit_mode' => ['nullable', 'in:draft,finalize'],
+            'clearance_status' => ['required', 'in:cleared,special_observation,not_cleared,detox_supervision,hospital_referral,further_assessment'],
             'clearance_summary' => ['required', 'string', 'max:1000'],
+            'presenting_problem' => ['nullable', 'string', 'max:1000'],
+            'chief_complaint' => ['nullable', 'string', 'max:1000'],
+            'clinical_findings' => ['nullable', 'string', 'max:2000'],
+            'diagnosis' => ['nullable', 'string', 'max:255'],
+            'treatment_plan' => ['nullable', 'string', 'max:2000'],
+            'clinical_impression' => ['nullable', 'string', 'max:1000'],
+            'withdrawal_risk_level' => ['nullable', 'in:low,moderate,high,severe'],
+            'observation_status' => ['nullable', 'in:routine,detox_supervision,special_observation,high_watch'],
+            'follow_up_date' => ['nullable', 'date'],
         ]);
 
-        $svc->recordDoctorClearance($request->user(), $intake, $data['clearance_status'], $data['clearance_summary']);
+        $doctorSvc->recordSectionR($request->user(), $intake, $data);
 
-        return back()->with('success', "Doctor Section R medical clearance recorded for {$intake->intake_ref}.");
+        $isDraft = ($data['submit_mode'] ?? 'finalize') === 'draft';
+
+        return back()->with('success', $isDraft
+            ? "Section R Day-1 assessment draft saved for {$intake->intake_ref}."
+            : "Doctor Section R medical clearance finalized for {$intake->intake_ref}.");
     }
 }

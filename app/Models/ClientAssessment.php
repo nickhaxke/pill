@@ -11,6 +11,7 @@ class ClientAssessment extends Model
     protected $fillable = [
         'client_id',
         'admission_id',
+        'admission_intake_id',
         'centre_id',
         'referred_by',
         'presenting_problem',
@@ -31,9 +32,13 @@ class ClientAssessment extends Model
         'spo2',
         'respiratory_rate',
         'medical_clearance_decision',
+        'observation_status',
         'medical_officer_comments',
         'cleared_by',
         'cleared_at',
+        'is_finalized',
+        'finalized_by',
+        'finalized_at',
         'mental_health_flags',
         'mse_profile',
         'mse_clinician_notes',
@@ -68,6 +73,8 @@ class ClientAssessment extends Model
             'weight_kg' => 'decimal:1',
             'bmi' => 'decimal:1',
             'cleared_at' => 'datetime',
+            'is_finalized' => 'boolean',
+            'finalized_at' => 'datetime',
             'mental_health_flags' => 'array',
             'mse_profile' => 'array',
             'suicide_ideation_now' => 'boolean',
@@ -90,6 +97,16 @@ class ClientAssessment extends Model
     public function admission(): BelongsTo
     {
         return $this->belongsTo(Admission::class);
+    }
+
+    public function intake(): BelongsTo
+    {
+        return $this->belongsTo(AdmissionIntake::class, 'admission_intake_id');
+    }
+
+    public function finalizer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'finalized_by');
     }
 
     public function clearer(): BelongsTo

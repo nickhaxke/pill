@@ -14,21 +14,36 @@ class MedicalConsultation extends Model
     protected $fillable = [
         'centre_id',
         'admission_id',
+        'admission_intake_id',
         'opd_consultation_id',
         'client_id',
         'doctor_id',
         'consulted_at',
+        'review_type',
+        'review_status',
         'chief_complaint',
         'clinical_findings',
         'diagnosis',
         'treatment_plan',
         'hospital_referral_name',
         'parent_safe_note',
+        'follow_up_date',
+        'finalized_by',
+        'finalized_at',
     ];
 
     protected function casts(): array
     {
-        return ['consulted_at' => 'datetime'];
+        return [
+            'consulted_at' => 'datetime',
+            'follow_up_date' => 'date',
+            'finalized_at' => 'datetime',
+        ];
+    }
+
+    public function intake(): BelongsTo
+    {
+        return $this->belongsTo(AdmissionIntake::class, 'admission_intake_id');
     }
 
     public function centre(): BelongsTo

@@ -202,7 +202,9 @@ class ClientController extends Controller
         $canViewProgramItp = $authz->canViewProgramItp($user);
         $canViewClinical = $canViewClinicalChart;
         $canViewDoctorLabTab = $canViewClinicalChart;
-        $canViewConfidentialPsych = $authz->canViewConfidentialPsychNotes($user);
+        $hasActiveBreakGlass = $canViewClinicalChart
+            && app(\App\Services\DoctorClinicalService::class)->hasActiveBreakGlass($user, $client->id);
+        $canViewConfidentialPsych = $authz->canViewConfidentialPsychNotes($user) || $hasActiveBreakGlass;
         $canAccessDoctorWorkspace = $authz->hasPermission($user, 'clinical.doctor');
         $canAccessNurseWorkspace = $authz->hasPermission($user, 'clinical.nurse');
         $canAccessPsychOrCounselling = $authz->canAccessPsychologyOrCounselling($user);
@@ -492,10 +494,19 @@ class ClientController extends Controller
             abort(403, 'Client billing records are restricted.');
         }
         if ($activeTab === 'psychology' && $canViewClinicalChart && $canViewConfidentialPsych && $client->therapySessions->isNotEmpty()) {
-            AuditLogger::record('clinical.confidential_notes_viewed', $client, $clientCentreId, null, [
-                'client_id' => $client->id,
-                'source' => 'client_360_psychology_tab',
-            ]);
+            AuditLogger::record(
+                $hasActiveBreakGlass && ! $authz->canViewConfidentialPsychNotes($user)
+                    ? 'clinical.break_glass_notes_viewed'
+                    : 'clinical.confidential_notes_viewed',
+                $client,
+                $clientCentreId,
+                null,
+                [
+                    'client_id' => $client->id,
+                    'source' => 'client_360_psychology_tab',
+                    'break_glass' => $hasActiveBreakGlass && ! $authz->canViewConfidentialPsychNotes($user),
+                ]
+            );
         }
         $dischargeReasons = SystemLookup::forGroup('discharge_reason');
         $guardianRelationships = SystemLookup::forGroup('guardian_relationship');

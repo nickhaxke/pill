@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\AdmissionIntake;
 use App\Models\AppSetting;
 use App\Models\Centre;
 use App\Models\CentreTransfer;
 use App\Models\Client;
 use App\Models\ClientBelonging;
 use App\Models\ClientBillingAgreement;
+use App\Models\ClientCautionDeposit;
 use App\Models\ClientGuardian;
 use App\Models\OpdConsultation;
 use App\Models\RoomBed;
@@ -17,6 +19,7 @@ use App\Models\SystemLookup;
 use App\Services\AuditLogger;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
+use App\Services\ResidentialIntakeService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +33,7 @@ class AdmissionController extends Controller
     public function create(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $accessibleIds = $accessibleCentres->pluck('id')->all();
@@ -41,7 +44,14 @@ class AdmissionController extends Controller
             $scope->assertCanAccessCentre($user, (int) $opdVisit->centre_id);
         }
 
-        $selectedCentreId = (int) ($request->input('centre_id') ?: ($opdVisit?->centre_id ?? $scope->activeFormCentreId($user)));
+        $residentialIntake = null;
+        if ($request->filled('intake_id')) {
+            $residentialIntake = AdmissionIntake::with(['client.primaryGuardian', 'centre', 'billingAgreement', 'cautionDeposit'])
+                ->findOrFail((int) $request->input('intake_id'));
+            $scope->assertCanAccessCentre($user, (int) $residentialIntake->centre_id);
+        }
+
+        $selectedCentreId = (int) ($request->input('centre_id') ?: ($residentialIntake?->centre_id ?? $opdVisit?->centre_id ?? $scope->activeFormCentreId($user)));
         if (! in_array($selectedCentreId, $accessibleIds, true)) {
             $selectedCentreId = $accessibleIds[0];
         }
@@ -53,9 +63,24 @@ class AdmissionController extends Controller
             ->get()
             ->groupBy('centre_id');
 
+        $readyForBedIntakes = AdmissionIntake::query()
+            ->with(['client.primaryGuardian', 'centre:id,code,name', 'doctorClearer:id,name', 'decider:id,name'])
+            ->whereIn('centre_id', $accessibleIds)
+            ->where('intake_stage', AdmissionIntake::STAGE_READY_FOR_BED)
+            ->orderByDesc('emergency_bypass_approved')
+            ->latest('decided_at')
+            ->get();
+
         $existingClients = Client::query()
             ->with('primaryGuardian')
             ->whereDoesntHave('admissions', fn ($q) => $q->where('admission_status', 'active'))
+            ->when(! $user->isGlobalRole(), function ($q) use ($accessibleIds) {
+                $q->where(function ($sub) use ($accessibleIds) {
+                    $sub->whereHas('admissions', fn ($a) => $a->whereIn('centre_id', $accessibleIds))
+                        ->orWhereHas('admissionIntakes', fn ($i) => $i->whereIn('centre_id', $accessibleIds))
+                        ->orWhereHas('opdConsultations', fn ($o) => $o->whereIn('centre_id', $accessibleIds));
+                });
+            })
             ->orderBy('full_name')
             ->get();
 
@@ -88,6 +113,8 @@ class AdmissionController extends Controller
             'selectedCentreId',
             'bedsByCentre',
             'opdVisit',
+            'residentialIntake',
+            'readyForBedIntakes',
             'existingClients',
             'sameDayTests',
             'followUpTests',
@@ -98,22 +125,23 @@ class AdmissionController extends Controller
         ));
     }
 
-    public function store(Request $request, CentreScopeService $scope, BillingService $billingSvc): RedirectResponse
+    public function store(Request $request, CentreScopeService $scope, BillingService $billingSvc, ResidentialIntakeService $intakeSvc): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
 
         $data = $request->validate([
             'existing_client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'opd_consultation_id' => ['nullable', 'integer', 'exists:opd_consultations,id'],
+            'admission_intake_id' => ['nullable', 'integer', 'exists:admission_intakes,id'],
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
             'bed_id' => ['required', 'integer', 'exists:rooms_beds,id'],
             'first_name' => ['nullable', 'string', 'max:80'],
             'middle_name' => ['nullable', 'string', 'max:80'],
             'last_name' => ['nullable', 'string', 'max:80'],
-            'full_name' => ['required_without_all:existing_client_id,first_name', 'nullable', 'string', 'max:191'],
+            'full_name' => ['required_without_all:existing_client_id,admission_intake_id,first_name', 'nullable', 'string', 'max:191'],
             'alias_name' => ['nullable', 'string', 'max:120'],
-            'gender' => ['required_without:existing_client_id', 'nullable', 'in:Male,Female'],
+            'gender' => ['required_without_all:existing_client_id,admission_intake_id', 'nullable', 'in:Male,Female'],
             'dob' => ['nullable', 'date'],
             'phone' => ['nullable', 'string', 'max:40'],
             'secondary_phone' => ['nullable', 'string', 'max:40'],
@@ -128,11 +156,11 @@ class AdmissionController extends Controller
             'legal_status' => ['nullable', 'string', 'max:80'],
             'criminal_record_flag' => ['nullable', 'boolean'],
             'criminal_record_notes' => ['nullable', 'string', 'max:500'],
-            'primary_substance' => ['required_without:existing_client_id', 'nullable', 'string', 'max:120'],
+            'primary_substance' => ['required_without_all:existing_client_id,admission_intake_id', 'nullable', 'string', 'max:120'],
             'allergies' => ['nullable', 'string', 'max:255'],
             'chronic_conditions' => ['nullable', 'string', 'max:255'],
-            'guardian_name' => ['required_without:existing_client_id', 'nullable', 'string', 'max:191'],
-            'guardian_phone' => ['required_without:existing_client_id', 'nullable', 'string', 'max:40'],
+            'guardian_name' => ['required_without_all:existing_client_id,admission_intake_id', 'nullable', 'string', 'max:191'],
+            'guardian_phone' => ['required_without_all:existing_client_id,admission_intake_id', 'nullable', 'string', 'max:40'],
             'guardian_relationship' => ['nullable', 'string', 'max:80'],
             'guardian_street' => ['nullable', 'string', 'max:120'],
             'guardian_ward' => ['nullable', 'string', 'max:120'],
@@ -173,9 +201,13 @@ class AdmissionController extends Controller
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
         $generateBill = $request->boolean('generate_initial_bill', false);
-        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store('clients', 'public') : null;
+        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store('clients', 'local') : null;
 
-        $admission = DB::transaction(function () use ($data, $centreId, $user, $generateBill, $billingSvc, $photoPath) {
+        if (! empty($data['initial_payment_amount']) && (float) $data['initial_payment_amount'] > 0) {
+            abort_unless($user->hasPermission('finance.billing'), 403, 'Recording admission payments requires finance.billing permission.');
+        }
+
+        $admission = DB::transaction(function () use ($data, $centreId, $user, $generateBill, $billingSvc, $intakeSvc, $photoPath, $scope) {
             /** @var RoomBed $bed */
             $bed = RoomBed::query()->lockForUpdate()->findOrFail((int) $data['bed_id']);
 
@@ -187,8 +219,22 @@ class AdmissionController extends Controller
                 throw ValidationException::withMessages(['bed_id' => 'Selected bed is already occupied or under maintenance.']);
             }
 
+            $intake = null;
+            if (! empty($data['admission_intake_id'])) {
+                $intake = AdmissionIntake::query()->with('client')->lockForUpdate()->findOrFail((int) $data['admission_intake_id']);
+                $scope->assertCanAccessCentre($user, (int) $intake->centre_id);
+                $intakeSvc->assertReadyForBedAssignment($intake, $bed, $centreId);
+                $data['existing_client_id'] = $intake->client_id;
+            }
+
             if (! empty($data['existing_client_id'])) {
                 $client = Client::findOrFail((int) $data['existing_client_id']);
+                $clientCentre = $client->currentCentreId();
+                if ($clientCentre !== null) {
+                    $scope->assertCanAccessCentre($user, $clientCentre);
+                } elseif (! $user->isGlobalRole()) {
+                    abort(403, 'Selected client is outside your centre scope.');
+                }
                 if ($client->admissions()->where('admission_status', 'active')->exists()) {
                     throw ValidationException::withMessages(['existing_client_id' => 'Client already has an active stay.']);
                 }
@@ -280,6 +326,7 @@ class AdmissionController extends Controller
             if ($opdId) {
                 $opd = OpdConsultation::find($opdId);
                 if ($opd) {
+                    $scope->assertCanAccessCentre($user, (int) $opd->centre_id);
                     $inquiryId = $opd->inquiry_id;
                     $opd->update(['consultation_status' => 'converted_to_admission']);
                     $opd->inquiry?->update(['status' => 'admitted']);
@@ -310,8 +357,9 @@ class AdmissionController extends Controller
                 'client_id' => $client->id,
                 'centre_id' => $centreId,
                 'bed_id' => $bed->id,
-                'inquiry_id' => $inquiryId,
+                'inquiry_id' => $inquiryId ?? $intake?->inquiry_id,
                 'opd_consultation_id' => $opdId,
+                'admission_intake_id' => $intake?->id,
                 'admitted_at' => $admittedAt->toDateString(),
                 'probation_ends_at' => $admittedAt->copy()->addDays(90)->toDateString(),
                 'planned_months' => (int) $data['planned_months'],
@@ -331,6 +379,33 @@ class AdmissionController extends Controller
             ]);
 
             $bed->update(['status' => 'occupied']);
+
+            if ($intake) {
+                $intake->update([
+                    'admission_id' => $admission->id,
+                    'intake_stage' => AdmissionIntake::STAGE_ADMITTED,
+                    'updated_by' => $user->id,
+                ]);
+                if ($intake->billingAgreement) {
+                    $intake->billingAgreement->update(['admission_id' => $admission->id]);
+                }
+                if ($intake->cautionDeposit) {
+                    $intake->cautionDeposit->update(['admission_id' => $admission->id]);
+                }
+                // Deterministically backfill pre-admission clinical records linked to this intake episode
+                app(\App\Services\DoctorClinicalService::class)->linkIntakeClinicalRecordsToAdmission($intake, $admission);
+            } elseif ($cautionAmount > 0) {
+                // Separate Refundable Caution Deposit Liability (NEVER posted into revenue invoices!)
+                ClientCautionDeposit::create([
+                    'deposit_ref' => 'DEP-'.now()->format('Y').'-'.strtoupper(Str::random(5)),
+                    'centre_id' => $centreId,
+                    'client_id' => $client->id,
+                    'admission_id' => $admission->id,
+                    'required_amount' => $cautionAmount,
+                    'held_amount' => 0,
+                    'status' => 'pending',
+                ]);
+            }
 
             if (! empty($data['belongings_items'])) {
                 $lines = array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $data['belongings_items']) ?: []));
@@ -407,23 +482,6 @@ class AdmissionController extends Controller
                     );
                 }
 
-                if ($cautionAmount > 0) {
-                    $cautionPayer = $payerMode === 'full_sponsor' ? 'sponsor' : 'family';
-                    $cautionInv = $billingSvc->getOrCreateOpenInvoice($client, $centreId, $agreement->id, $cautionPayer, $period);
-                    $billingSvc->postBillItem(
-                        $client,
-                        $centreId,
-                        'Refundable Caution Money (90-Day Deposit)',
-                        1,
-                        $cautionAmount,
-                        'caution_money',
-                        $admission->id,
-                        null,
-                        $cautionInv,
-                        $agreement->id
-                    );
-                }
-
                 $billingSvc->postSplitMonthlyCharge($admission, $agreement, $period, $stayTariff);
 
                 if ($paidUpfront > 0) {
@@ -458,8 +516,9 @@ class AdmissionController extends Controller
     public function transfer(Request $request, Admission $admission, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveTransfersAndDischarges(), 403);
+        abort_unless($user->hasPermission('admissions.approve'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+        abort_unless($admission->admission_status === 'active', 422, 'Only active admissions can be transferred.');
 
         $data = $request->validate([
             'to_centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -515,8 +574,9 @@ class AdmissionController extends Controller
     public function discharge(Request $request, Admission $admission, CentreScopeService $scope, BillingService $billing): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveTransfersAndDischarges(), 403);
+        abort_unless($user->hasPermission('admissions.approve'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
+        abort_unless($admission->admission_status === 'active', 422, 'This admission has already been discharged.');
 
         $data = $request->validate([
             'discharge_type' => ['required', 'string', 'max:40'],
@@ -582,5 +642,12 @@ class AdmissionController extends Controller
         });
 
         return back()->with('success', 'Client discharged cleanly and bed released.');
+    }
+
+    public function onboard(Request $request, Admission $admission, ResidentialIntakeService $intakeSvc): RedirectResponse
+    {
+        $intakeSvc->confirmOnboarding($request->user(), $admission);
+
+        return back()->with('success', "Resident onboarding confirmed for {$admission->admission_code}.");
     }
 }

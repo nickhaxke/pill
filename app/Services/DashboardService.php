@@ -312,33 +312,40 @@ class DashboardService
             'missing_itp_admissions' => collect(),
         ];
 
-        if ($clinical['show_c1'] && ! empty($scopedCentreIds)) {
-            $clinical['doctor_opd_queue_count'] = OpdConsultation::query()
-                ->whereIn('centre_id', $scopedCentreIds)
-                ->where('requires_doctor_review', true)
-                ->whereNull('doctor_reviewed_at')
-                ->whereNotIn('consultation_status', ['waiting_payment', 'converted_to_admission'])
+        $clinicalCentreIds = $this->authz->accessibleClinicalCentreIds($user);
+        $scopedClinicalCentreIds = $isDrilledCentre
+            ? array_values(array_intersect($clinicalCentreIds, [(int) $activeCentreSession]))
+            : $clinicalCentreIds;
+
+        if ($clinical['show_c1'] && ! empty($scopedClinicalCentreIds)) {
+            $clinical['doctor_opd_queue_count'] = AdmissionIntake::query()
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
+                ->whereIn('intake_stage', [
+                    AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                    AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                    AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+                ])
                 ->count();
         }
 
-        if ($clinical['show_c2'] && ! empty($scopedCentreIds)) {
+        if ($clinical['show_c2'] && ! empty($scopedClinicalCentreIds)) {
             $clinical['mar_active_rx'] = Prescription::query()
-                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->where('status', 'active')
                 ->whereDate('start_date', '<=', $today)
                 ->whereDate('end_date', '>=', $today)
                 ->count();
             $clinical['mar_done_today'] = MedicationAdministration::query()
-                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->whereDate('scheduled_date', $today)
                 ->count();
         }
 
-        if ($clinical['show_c3'] && ! empty($scopedCentreIds)) {
+        if ($clinical['show_c3'] && ! empty($scopedClinicalCentreIds)) {
             // Fixed Phase 1 defect: strictly active admissions only!
             $clinical['high_risk_active'] = ClientAssessment::query()
                 ->with(['client:id,full_name,alias_name,client_code', 'admission:id,centre_id,admission_status'])
-                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->whereHas('admission', fn ($q) => $q->where('admission_status', 'active'))
                 ->where(function ($q) {
                     $q->where('suicide_risk_level', 'high_urgent')

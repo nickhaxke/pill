@@ -14,14 +14,18 @@ class Prescription extends Model
     protected $fillable = [
         'centre_id',
         'admission_id',
+        'admission_intake_id',
         'client_id',
         'consultation_id',
         'doctor_id',
         'inventory_item_id',
         'drug_name',
+        'strength',
         'dosage',
         'qty_per_dose',
         'route',
+        'frequency_text',
+        'duration_days',
         'freq_morning',
         'freq_noon',
         'freq_evening',
@@ -30,6 +34,9 @@ class Prescription extends Model
         'end_date',
         'instructions',
         'status',
+        'discontinued_by',
+        'discontinued_at',
+        'discontinue_reason',
     ];
 
     protected function casts(): array
@@ -41,8 +48,42 @@ class Prescription extends Model
             'freq_night' => 'boolean',
             'start_date' => 'date',
             'end_date' => 'date',
+            'discontinued_at' => 'datetime',
             'qty_per_dose' => 'decimal:2',
+            'duration_days' => 'integer',
         ];
+    }
+
+    public function intake(): BelongsTo
+    {
+        return $this->belongsTo(AdmissionIntake::class, 'admission_intake_id');
+    }
+
+    public function discontinuer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'discontinued_by');
+    }
+
+    public function frequencySummary(): string
+    {
+        if (filled($this->frequency_text)) {
+            return (string) $this->frequency_text;
+        }
+        $slots = [];
+        if ($this->freq_morning) {
+            $slots[] = 'Morning';
+        }
+        if ($this->freq_noon) {
+            $slots[] = 'Noon';
+        }
+        if ($this->freq_evening) {
+            $slots[] = 'Evening';
+        }
+        if ($this->freq_night) {
+            $slots[] = 'Night';
+        }
+
+        return $slots !== [] ? implode(' / ', $slots) : 'As directed';
     }
 
     public function inventoryItem(): BelongsTo

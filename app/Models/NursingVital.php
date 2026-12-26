@@ -10,6 +10,7 @@ class NursingVital extends Model
     protected $fillable = [
         'centre_id',
         'admission_id',
+        'admission_intake_id',
         'opd_consultation_id',
         'client_id',
         'nurse_id',
@@ -21,15 +22,31 @@ class NursingVital extends Model
         'weight_kg',
         'withdrawal_score',
         'nursing_note',
+        'is_abnormal_flagged',
+        'doctor_reviewed_by',
+        'doctor_reviewed_at',
+        'doctor_review_note',
     ];
 
     protected function casts(): array
     {
         return [
             'recorded_at' => 'datetime',
+            'doctor_reviewed_at' => 'datetime',
+            'is_abnormal_flagged' => 'boolean',
             'temp_c' => 'decimal:1',
             'weight_kg' => 'decimal:1',
         ];
+    }
+
+    public function intake(): BelongsTo
+    {
+        return $this->belongsTo(AdmissionIntake::class, 'admission_intake_id');
+    }
+
+    public function doctorReviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'doctor_reviewed_by');
     }
 
     public function client(): BelongsTo

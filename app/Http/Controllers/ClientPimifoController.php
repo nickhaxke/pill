@@ -101,6 +101,7 @@ class ClientPimifoController extends Controller
 
             if (! empty($data['medical_clearance_decision']) && $data['medical_clearance_decision'] !== $assessment->medical_clearance_decision) {
                 abort_unless($authz->hasPermission($user, 'clinical.doctor'), 403, 'Only an authorized Doctor (clinical.doctor) can issue Medical Clearance decisions.');
+                abort_if((bool) $assessment->is_finalized, 422, 'Finalized Section R medical clearance cannot be silently overwritten.');
                 $assessment->medical_clearance_decision = $data['medical_clearance_decision'];
                 $assessment->cleared_by = $user->id;
                 $assessment->cleared_at = now();

@@ -458,113 +458,15 @@ class ResidentialIntakeService
 
     /**
      * Stage 4B: SOLE DOCTOR AUTHORITY for Section R Medical Clearance.
-     * Nurses, Receptionists, Managers, and Top Director (Option A) are strictly blocked (403).
+     * Delegates to DoctorClinicalService::recordSectionR() so there is ONE authoritative write path.
      */
     public function recordDoctorClearance(User $user, AdmissionIntake $intake, string $clearanceStatus, string $summary): AdmissionIntake
     {
-        abort_unless(
-            $this->authz->hasPermission($user, 'clinical.doctor'),
-            403,
-            'Only a Doctor (clinical.doctor) may issue Section R Medical Clearance.'
-        );
-        $this->scope->assertCanAccessCentre($user, (int) $intake->centre_id);
-
-        $intake = DB::transaction(function () use ($user, $intake, $clearanceStatus, $summary) {
-            $locked = AdmissionIntake::query()->lockForUpdate()->findOrFail($intake->id);
-            $oldStage = $locked->intake_stage;
-
-            $assessment = ClientAssessment::firstOrNew(['client_id' => $locked->client_id]);
-            if (! $assessment->exists) {
-                $assessment->assessed_by = $user->id;
-            }
-            $assessment->centre_id = $locked->centre_id;
-            $assessment->medical_clearance_decision = $clearanceStatus;
-            $assessment->medical_officer_comments = $summary;
-            $assessment->cleared_by = $user->id;
-            $assessment->cleared_at = now();
-            $assessment->updated_by = $user->id;
-            $assessment->save();
-
-            if (in_array($clearanceStatus, ['cleared', 'detox_supervision'], true)) {
-                if ($locked->hasValidAdmissionApproval() && ($locked->hasValidFinancialClearance() || $locked->hasValidEmergencyBypass())) {
-                    $nextStage = AdmissionIntake::STAGE_READY_FOR_BED;
-                } elseif ($locked->hasValidFinancialClearance()) {
-                    $nextStage = AdmissionIntake::STAGE_AWAITING_GM_DECISION;
-                } else {
-                    $nextStage = AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE;
-                }
-            } elseif ($clearanceStatus === 'hospital_referral') {
-                $nextStage = AdmissionIntake::STAGE_EXTERNAL_REFERRAL;
-            } else {
-                $nextStage = AdmissionIntake::STAGE_PENDING_ASSESSMENT;
-            }
-
-            $updates = [
-                'client_assessment_id' => $assessment->id,
-                'doctor_clearance_status' => $clearanceStatus,
-                'doctor_clearance_summary' => $summary,
-                'doctor_cleared_by' => $user->id,
-                'doctor_cleared_at' => now(),
-                'intake_stage' => $nextStage,
-                'updated_by' => $user->id,
-            ];
-
-            if ($locked->emergency_flag) {
-                $updates['emergency_doctor_confirmed_by'] = $user->id;
-                $updates['emergency_doctor_confirmed_at'] = now();
-                $updates['emergency_acknowledged_by'] = $locked->emergency_acknowledged_by ?? $user->id;
-                $updates['emergency_acknowledged_at'] = $locked->emergency_acknowledged_at ?? now();
-                $updates['emergency_responder_id'] = $user->id;
-                $updates['emergency_action_status'] = $clearanceStatus === 'hospital_referral' ? 'external_referral' : 'stabilized';
-            }
-
-            $locked->update($updates);
-
-            AuditLogger::record('intake.doctor_cleared', $locked, (int) $locked->centre_id, [
-                'intake_stage' => $oldStage,
-            ], [
-                'intake_stage' => $nextStage,
-                'doctor_clearance_status' => $clearanceStatus,
-                'emergency_confirmed' => (bool) $locked->emergency_flag,
-            ]);
-
-            return $locked->fresh();
-        });
-
-        if ($intake->intake_stage === AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE) {
-            AlertService::notifyCentreByPermissions(
-                (int) $intake->centre_id,
-                ['finance.billing'],
-                'info',
-                'intake_awaiting_cashier',
-                "Clinically Cleared — Ready for Cashier: {$intake->intake_ref}",
-                "Doctor Section R clearance completed for {$intake->intake_ref}. Proceed with admission invoicing and payment.",
-                route('cashier.payments.create', ['intake_id' => $intake->id])
-            );
-            if ($intake->emergency_flag) {
-                AlertService::notifyCentreByPermissions(
-                    (int) $intake->centre_id,
-                    ['admissions.approve'],
-                    'critical',
-                    'intake_emergency_bypass_ready',
-                    "Doctor Confirmed Acute Emergency: {$intake->intake_ref}",
-                    "Doctor confirmed acute emergency for {$intake->intake_ref}. Authorized approver may grant controlled emergency bypass if immediate bed placement is required.",
-                    route('approvals.index')
-                );
-            }
-        } elseif ($intake->intake_stage === AdmissionIntake::STAGE_AWAITING_GM_DECISION) {
-            AlertService::notifyCentreByPermissions(
-                (int) $intake->centre_id,
-                ['admissions.approve'],
-                'warning',
-                'intake_awaiting_authorization',
-                "Admission Authorization Needed: {$intake->intake_ref}",
-                "Clinical and financial requirements are complete for {$intake->intake_ref}. Ready for final admission authorization.",
-                route('approvals.index')
-            );
-        }
-
-        return $intake;
+        return app(DoctorClinicalService::class)->recordSectionR($user, $intake, [
+            'clearance_status' => $clearanceStatus,
+            'clearance_summary' => $summary,
+            'submit_mode' => 'finalize',
+        ]);
     }
 
     /**
