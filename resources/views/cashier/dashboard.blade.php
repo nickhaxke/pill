@@ -4,80 +4,129 @@
 
 @section('content')
 @php
+    $sw = app()->getLocale() === 'sw';
     $intakeIdsShown = [];
+    $todayDate = today();
+    $aging = $agingStats ?? ['not_invoiced' => 0, 'current' => 0, 'overdue_30' => 0, 'overdue_60' => 0, 'payment_plan' => 0, 'overdue_amount' => 0];
     $debtorCount = $approvedIntakesAwaitingFinance->count() + $openDebtorInvoices->reject(fn ($inv) => $inv->agreement?->admission_intake_id && $approvedIntakesAwaitingFinance->contains('id', $inv->agreement->admission_intake_id))->count();
+    $activeFilter = $debtFilter ?? 'all';
+    $qSearch = $search ?? '';
 @endphp
-<div class="max-w-6xl mx-auto space-y-5">
-    {{-- Calm Header with 2 Clear Primary Actions --}}
+
+<div class="max-w-7xl mx-auto space-y-4 pb-12">
+    {{-- Clean Enterprise Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-xl font-bold text-[#0F172A]">{{ __('shms.cash_dashboard_title') }}</h1>
-            <p class="text-xs text-slate-500 mt-0.5">{{ today()->format('D, d M Y') }} &middot; Track client bills, unpaid balances &amp; receipts.</p>
+            <p class="text-xs text-slate-500 mt-0.5">{{ today()->format('D, d M Y') }} &middot; {{ $sw ? 'Simamia invoice, risiti za thermal, madeni na malipo ya wateja.' : 'Manage invoices, thermal receipts, client balances & payment schemes.' }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
             @if($activeShift)
-                <a href="{{ route('cashier.shifts.show', $activeShift) }}" class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100">
-                    Shift Open: <span class="font-mono">{{ $activeShift->shift_no }}</span>
+                <a href="{{ route('cashier.shifts.show', $activeShift) }}" class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100">
+                    Shift Open: <span class="font-mono font-bold">{{ $activeShift->shift_no }}</span>
                 </a>
             @else
-                <a href="{{ route('cashier.shifts.index') }}" class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-[#D97706] font-bold hover:bg-amber-100">
+                <a href="{{ route('cashier.shifts.index') }}" class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-[#D97706] font-bold hover:bg-amber-100">
                     Open Shift &rarr;
                 </a>
             @endif
-            <a href="{{ route('cashier.payments.create') }}" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
+            <a href="{{ route('cashier.payments.create') }}" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
                 + {{ __('shms.cash_collect_payment') }}
             </a>
         </div>
     </div>
 
-    {{-- Quiet Secondary Navigation Strip --}}
+    {{-- Clean Cashier Sub-Navigation Strip --}}
     <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2.5 text-xs">
-        <a href="{{ route('cashier.dashboard') }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white font-semibold">Unpaid &amp; Overview</a>
+        <a href="{{ route('cashier.dashboard') }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white font-semibold">Madeni &amp; Overview</a>
         <a href="{{ route('cashier.payments.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_history') }}</a>
         <a href="{{ route('cashier.receipts.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_receipts') }}</a>
         <a href="{{ route('cashier.deposits.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_deposits') }}</a>
         <a href="{{ route('cashier.refunds.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_refunds') }}</a>
         <a href="{{ route('cashier.shifts.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_shifts') }}</a>
-        <a href="{{ route('cashier.reports') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_reports') }}</a>
+        <a href="{{ route('billing.tariffs') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Prices &amp; Tariffs</a>
     </div>
 
-    {{-- 3 Clean Summary Metrics --}}
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-        <div class="bg-white border border-slate-200 rounded-xl p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ __('shms.cash_total_revenue_today') }}</div>
+    {{-- 4 Clean Executive Financial KPI Cards --}}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ __('shms.cash_total_revenue_today') }}</div>
             <div class="mt-1.5 font-mono text-xl font-extrabold text-[#0F172A]">{{ $currency }} {{ number_format($summary['total_revenue_today'], 0) }}</div>
-            <div class="mt-1 text-[11px] text-[#0D9488]">{{ __('shms.cash_excludes_deposits') }}</div>
+            <div class="mt-1 text-[11px] text-[#0D9488] font-medium">{{ __('shms.cash_excludes_deposits') }}</div>
         </div>
-        <div class="bg-white border border-slate-200 rounded-xl p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Unpaid Balances (Madeni)</div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Total Unpaid (Madeni)</div>
             <div class="mt-1.5 font-mono text-xl font-extrabold text-[#D97706]">{{ $currency }} {{ number_format($summary['outstanding_receivables'] ?? 0, 0) }}</div>
-            <div class="mt-1 text-[11px] text-slate-500">{{ $debtorCount }} client(s) with open or pending billing</div>
+            <div class="mt-1 text-[11px] text-slate-500">{{ $debtorCount }} client(s) matching current view</div>
         </div>
-        <div class="bg-white border border-slate-200 rounded-xl p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ __('shms.cash_total_liabilities_held') }}</div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Overdue Balances</div>
+            <div class="mt-1.5 font-mono text-xl font-extrabold {{ ($aging['overdue_amount'] ?? 0) > 0 ? 'text-[#DC2626]' : 'text-emerald-700' }}">
+                {{ $currency }} {{ number_format((float) ($aging['overdue_amount'] ?? 0), 0) }}
+            </div>
+            <div class="mt-1 text-[11px] text-slate-500">31–60d: <strong>{{ $aging['overdue_30'] }}</strong> &middot; 60+d: <strong class="text-[#DC2626]">{{ $aging['overdue_60'] }}</strong></div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ __('shms.cash_total_liabilities_held') }}</div>
             <div class="mt-1.5 font-mono text-xl font-extrabold text-slate-700">{{ $currency }} {{ number_format($summary['total_liabilities_held'], 0) }}</div>
             <div class="mt-1 text-[11px] text-slate-500">{{ __('shms.cash_liability_not_income') }}</div>
         </div>
     </div>
 
-    {{-- Unified Clean Table: New Clients & Unpaid Debtors --}}
-    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
-        <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="text-sm font-bold text-[#0F172A]">Clients &amp; Unpaid Balances (Wateja Wanaodaiwa)</h2>
-                <p class="text-[11px] text-slate-500">Clients appear here right after registration. Unpaid balances are tracked here even after Room/Bed allocation.</p>
-            </div>
+    {{-- Search + Debtor Aging Filter Bar --}}
+    <div class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3 text-xs">
+        <form method="GET" action="{{ route('cashier.dashboard') }}" class="flex flex-wrap items-center gap-2">
+            @if($activeFilter !== 'all')<input type="hidden" name="filter" value="{{ $activeFilter }}">@endif
+            <input type="search" name="q" value="{{ $qSearch }}" placeholder="{{ $sw ? 'Tafuta mteja kwa jina, SH code, simu au namba ya invoice...' : 'Search client by name, SH code, phone, or invoice #...' }}"
+                   class="flex-1 min-w-[240px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-[#0D9488] outline-none">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">Search</button>
+            @if($qSearch !== '' || $activeFilter !== 'all')
+                <a href="{{ route('cashier.dashboard') }}" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Reset</a>
+            @endif
+        </form>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+            @php
+                $debtPills = [
+                    'all' => ['label' => 'All Unpaid', 'count' => null, 'tone' => 'slate'],
+                    'not_invoiced' => ['label' => 'Not Invoiced', 'count' => $aging['not_invoiced'], 'tone' => 'amber'],
+                    'current' => ['label' => 'Current (0–30d)', 'count' => $aging['current'], 'tone' => 'teal'],
+                    'overdue_30' => ['label' => 'Overdue (31–60d)', 'count' => $aging['overdue_30'], 'tone' => 'amber'],
+                    'overdue_60' => ['label' => 'Critical (60+d)', 'count' => $aging['overdue_60'], 'tone' => 'red'],
+                    'payment_plan' => ['label' => 'Payment Plans', 'count' => $aging['payment_plan'], 'tone' => 'slate'],
+                ];
+            @endphp
+            @foreach($debtPills as $pKey => $pMeta)
+                @php $isAct = $activeFilter === $pKey; @endphp
+                <a href="{{ route('cashier.dashboard', array_filter(['filter' => $pKey === 'all' ? null : $pKey, 'q' => $qSearch ?: null])) }}"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition {{ $isAct ? 'bg-[#0F172A] text-white' : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100' }}">
+                    <span>{{ $pMeta['label'] }}</span>
+                    @if($pMeta['count'] !== null)
+                        <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold {{ $isAct ? 'bg-white/20 text-white' : ($pMeta['tone'] === 'red' && $pMeta['count'] > 0 ? 'bg-red-100 text-[#DC2626]' : 'bg-white text-slate-600') }}">
+                            {{ $pMeta['count'] }}
+                        </span>
+                    @endif
+                </a>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- Unified Full-Width Debtors & Pending Billing Table --}}
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden text-xs">
+        <div class="px-5 py-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-[#0F172A]">Clients &amp; Unpaid Balances (Wateja Wanaodaiwa)</h2>
+            <span class="text-[11px] text-slate-500">Unpaid balances never block Room/Bed after Doctor clearance — tracked live here.</span>
         </div>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left">
-                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                     <tr>
-                        <th class="px-5 py-2.5">Client</th>
-                        <th class="px-3 py-2.5">Current Stage</th>
-                        <th class="px-3 py-2.5">Bill / Services</th>
-                        <th class="px-3 py-2.5 text-right">Balance Due</th>
-                        <th class="px-5 py-2.5 text-right">Action</th>
+                        <th class="px-5 py-3">Client</th>
+                        <th class="px-3 py-3">Stage &amp; Scheme</th>
+                        <th class="px-3 py-3">Services / Invoice</th>
+                        <th class="px-3 py-3 text-right">Balance Due</th>
+                        <th class="px-5 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -85,13 +134,19 @@
                         @php
                             $intakeIdsShown[] = $ai->id;
                             $validInvs = $ai->billingAgreement ? $ai->billingAgreement->invoices->whereNotIn('status', ['voided', 'waived']) : collect();
+                            $primaryInv = $validInvs->first();
                             $caseTotal = (float) $validInvs->sum('net_total');
                             $casePaid = (float) $validInvs->sum('amount_paid');
                             $caseDue = (float) $validInvs->sum(fn ($i) => $i->balanceDue());
                             $itemNames = $validInvs->flatMap(fn ($i) => $i->items->pluck('description'))->take(2)->implode(', ');
+                            $schemeTag = match ($ai->billingAgreement?->payer_mode) {
+                                'partial_sponsor' => 'Partial Sponsor',
+                                'full_sponsor' => 'Full Sponsor',
+                                default => $ai->billingAgreement ? 'Family Self-Pay' : 'No Scheme Yet',
+                            };
                         @endphp
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="px-5 py-3">
+                        <tr class="hover:bg-slate-50/70 transition">
+                            <td class="px-5 py-3.5">
                                 <div class="font-bold text-[#0F172A]">
                                     {{ $ai->client?->full_name }}
                                     @if($ai->hasValidEmergencyBypass())
@@ -100,30 +155,40 @@
                                 </div>
                                 <div class="font-mono text-[11px] text-slate-500">{{ $ai->client?->client_code }} &middot; {{ $ai->centre?->code }} &middot; {{ $ai->intake_ref }}</div>
                             </td>
-                            <td class="px-3 py-3">
-                                @if($ai->admission?->bed)
-                                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Admitted ({{ $ai->admission->bed->displayLabel() }})</span>
-                                @elseif($ai->hasValidDoctorClearance())
-                                    <span class="px-2 py-0.5 rounded bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold">Doctor Cleared &middot; Ready for Bed</span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">{{ $ai->stageLabel() }}</span>
-                                @endif
+                            <td class="px-3 py-3.5 space-y-1">
+                                <div>
+                                    @if($ai->admission?->bed)
+                                        <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[10.5px]">Admitted ({{ $ai->admission->bed->displayLabel() }})</span>
+                                    @elseif($ai->hasValidDoctorClearance())
+                                        <span class="px-2 py-0.5 rounded bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold text-[10.5px]">Doctor Cleared</span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10.5px]">{{ $ai->stageLabel() }}</span>
+                                    @endif
+                                </div>
+                                <div class="text-[10.5px] text-slate-500">{{ $schemeTag }}</div>
                             </td>
-                            <td class="px-3 py-3 text-slate-600">
+                            <td class="px-3 py-3.5 text-slate-600">
                                 @if($ai->billingAgreement)
-                                    <div class="truncate max-w-[260px]" title="{{ $itemNames }}">{{ $itemNames ?: 'Residential Admission Bill' }}</div>
+                                    <div class="truncate max-w-[260px] font-medium text-slate-800" title="{{ $itemNames }}">{{ $itemNames ?: 'Residential Admission Bill' }}</div>
                                     <div class="font-mono text-[10.5px] text-slate-400">Billed: {{ $currency }} {{ number_format($caseTotal, 0) }} &middot; Paid: {{ $currency }} {{ number_format($casePaid, 0) }}</div>
                                 @else
-                                    <span class="text-slate-400 italic">Not invoiced yet</span>
+                                    <span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[#D97706] font-semibold text-[10.5px]">Not invoiced yet</span>
                                 @endif
                             </td>
-                            <td class="px-3 py-3 text-right font-mono font-bold {{ $caseDue > 0 || !$ai->billingAgreement ? 'text-[#D97706]' : 'text-emerald-700' }}">
+                            <td class="px-3 py-3.5 text-right font-mono font-bold {{ $caseDue > 0 || !$ai->billingAgreement ? 'text-[#D97706]' : 'text-emerald-700' }}">
                                 {{ $ai->billingAgreement ? $currency . ' ' . number_format($caseDue, 0) : 'Pending Bill' }}
                             </td>
-                            <td class="px-5 py-3 text-right">
-                                <a href="{{ route('cashier.payments.create', ['intake_id' => $ai->id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                    Open Bill &rarr;
-                                </a>
+                            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    @if($primaryInv)
+                                        <a href="{{ route('cashier.invoices.show', $primaryInv) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
+                                            Invoice
+                                        </a>
+                                    @endif
+                                    <a href="{{ route('cashier.payments.create', ['intake_id' => $ai->id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
+                                        Open Bill &rarr;
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -134,40 +199,72 @@
                         @endif
                         @php
                             $itemNames = $inv->items->pluck('description')->take(2)->implode(', ');
+                            $daysPast = ($inv->due_date && $inv->due_date->isPast()) ? (int) $inv->due_date->diffInDays($todayDate) : 0;
+                            $schemeTag = match ($inv->agreement?->payer_mode) {
+                                'partial_sponsor' => 'Partial Sponsor',
+                                'full_sponsor' => 'Full Sponsor',
+                                default => 'Family Self-Pay',
+                            };
                         @endphp
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="px-5 py-3">
+                        <tr class="hover:bg-slate-50/70 transition">
+                            <td class="px-5 py-3.5">
                                 <div class="font-bold text-[#0F172A]">{{ $inv->client?->full_name }}</div>
                                 <div class="font-mono text-[11px] text-slate-500">{{ $inv->client?->client_code }} &middot; {{ $inv->centre?->code }} &middot; {{ $inv->invoice_no }}</div>
                             </td>
-                            <td class="px-3 py-3">
-                                @if($inv->client?->activeAdmission?->bed)
-                                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Resident ({{ $inv->client->activeAdmission->bed->displayLabel() }})</span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">Open Account</span>
-                                @endif
+                            <td class="px-3 py-3.5 space-y-1">
+                                <div>
+                                    @if($inv->client?->activeAdmission?->bed)
+                                        <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[10.5px]">Resident ({{ $inv->client->activeAdmission->bed->displayLabel() }})</span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10.5px]">Open Account</span>
+                                    @endif
+                                    @if($daysPast > 60)
+                                        <span class="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-[#DC2626] font-mono text-[10px] font-bold">{{ $daysPast }}d overdue</span>
+                                    @elseif($daysPast > 0)
+                                        <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">{{ $daysPast }}d overdue</span>
+                                    @endif
+                                </div>
+                                <div class="text-[10.5px] text-slate-500">{{ $schemeTag }}</div>
                             </td>
-                            <td class="px-3 py-3 text-slate-600">
-                                <div class="truncate max-w-[260px]" title="{{ $itemNames }}">{{ $itemNames ?: 'Invoice ' . $inv->invoice_no }}</div>
+                            <td class="px-3 py-3.5 text-slate-600">
+                                <div class="truncate max-w-[260px] font-medium text-slate-800" title="{{ $itemNames }}">{{ $itemNames ?: 'Invoice ' . $inv->invoice_no }}</div>
                                 <div class="font-mono text-[10.5px] text-slate-400">Billed: {{ $currency }} {{ number_format((float) $inv->net_total, 0) }} &middot; Paid: {{ $currency }} {{ number_format((float) $inv->amount_paid, 0) }}</div>
                             </td>
-                            <td class="px-3 py-3 text-right font-mono font-bold text-[#D97706]">
+                            <td class="px-3 py-3.5 text-right font-mono font-bold {{ $daysPast > 60 ? 'text-[#DC2626]' : 'text-[#D97706]' }}">
                                 {{ $currency }} {{ number_format($inv->balanceDue(), 0) }}
                             </td>
-                            <td class="px-5 py-3 text-right">
-                                <a href="{{ route('cashier.payments.create', ['client_id' => $inv->client_id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                    Collect &rarr;
-                                </a>
+                            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a href="{{ route('cashier.invoices.show', $inv) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
+                                        Invoice
+                                    </a>
+                                    <a href="{{ route('cashier.payments.create', ['client_id' => $inv->client_id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
+                                        Collect &rarr;
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @endforeach
 
-                    @if($approvedIntakesAwaitingFinance->isEmpty() && $openDebtorInvoices->isEmpty())
-                        <tr><td colspan="5" class="px-5 py-10 text-center text-slate-400">No unpaid balances or pending bills right now.</td></tr>
+                    @if($debtorCount === 0)
+                        <tr>
+                            <td colspan="5" class="px-5 py-12 text-center text-slate-500">
+                                <div class="text-sm font-bold text-[#0F172A]">All Clear &#10003;</div>
+                                <p class="text-xs text-slate-500 mt-1">No unpaid balances or pending invoices matching this filter.</p>
+                            </td>
+                        </tr>
                     @endif
                 </tbody>
             </table>
         </div>
     </div>
+
+    {{-- Approved Refunds Ready to Disburse (Only shown if pending) --}}
+    @if($pendingApprovedRefunds->isNotEmpty())
+        <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <span><strong>{{ $pendingApprovedRefunds->count() }}</strong> approved refund(s) awaiting payout.</span>
+            <a href="{{ route('cashier.refunds.index') }}" class="font-bold underline">Go to Refunds &rarr;</a>
+        </div>
+    @endif
 </div>
 @endsection

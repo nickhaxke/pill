@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\AdmissionIntake;
 use App\Models\BillAdjustment;
 use App\Models\CashierShift;
+use App\Models\Centre;
+use App\Models\CentreTariff;
 use App\Models\Client;
 use App\Models\ClientBillingAgreement;
 use App\Models\ClientInvoice;
@@ -14,6 +17,7 @@ use App\Models\ServiceTariff;
 use App\Services\AuditLogger;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
+use App\Services\ResidentialIntakeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +29,7 @@ class BillingController extends Controller
     public function index(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $scopedCentreIds = $scope->activeScopeCentreIds($user);
         $today = today();
@@ -39,6 +43,7 @@ class BillingController extends Controller
             ])
             ->where(function ($q) use ($scopedCentreIds) {
                 $q->whereHas('admissions', fn ($a) => $a->whereIn('centre_id', $scopedCentreIds))
+                    ->orWhereHas('admissionIntakes', fn ($i) => $i->whereIn('centre_id', $scopedCentreIds))
                     ->orWhereHas('opdConsultations', fn ($o) => $o->whereIn('centre_id', $scopedCentreIds));
             })
             ->orderBy('full_name')
@@ -58,7 +63,7 @@ class BillingController extends Controller
 
                     continue;
                 }
-                $days = (int) $today->diffInDays($inv->due_date);
+                $days = max(0, (int) $inv->due_date->diffInDays($today, false));
                 if ($days <= 30) {
                     $aging['current'] += $inv->balanceDue();
                 } elseif ($days <= 60) {
@@ -87,6 +92,8 @@ class BillingController extends Controller
             $cCentre = $selectedClient->currentCentreId();
             if ($cCentre) {
                 $scope->assertCanAccessCentre($user, $cCentre);
+            } elseif (! $user->isGlobalRole()) {
+                abort(403, 'Client is outside your centre scope.');
             }
         } elseif ($clientSummaries->isNotEmpty()) {
             $selectedClient = Client::with(['guardians', 'activeAdmission.centre', 'activeAdmission.billingAgreement', 'latestAdmission.centre', 'latestAdmission.billingAgreement', 'invoices.items', 'invoices.adjustments', 'payments', 'pocketTransactions.recorder'])
@@ -119,7 +126,7 @@ class BillingController extends Controller
     public function postCharge(Request $request, Client $client, CentreScopeService $scope, BillingService $billing): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $centreId = $client->currentCentreId() ?? $scope->activeFormCentreId($user);
         $scope->assertCanAccessCentre($user, $centreId);
@@ -155,7 +162,7 @@ class BillingController extends Controller
     public function saveAgreement(Request $request, Admission $admission, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
         $scope->assertCanAccessCentre($user, (int) $admission->centre_id);
 
         $data = $request->validate([
@@ -190,7 +197,7 @@ class BillingController extends Controller
     public function recordPayment(Request $request, Client $client, CentreScopeService $scope, BillingService $billing): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $centreId = $client->currentCentreId() ?? $scope->activeFormCentreId($user);
         $scope->assertCanAccessCentre($user, $centreId);
@@ -206,6 +213,20 @@ class BillingController extends Controller
         $invoice = ! empty($data['invoice_id']) ? ClientInvoice::findOrFail((int) $data['invoice_id']) : null;
         if ($invoice) {
             abort_unless((int) $invoice->client_id === (int) $client->id, 403);
+            if (in_array($invoice->status, ['voided', 'waived', 'paid'], true)) {
+                return back()->withErrors(['invoice_id' => "Invoice {$invoice->invoice_no} is already {$invoice->status} and cannot accept payment."]);
+            }
+        }
+
+        $refClean = isset($data['reference_no']) ? trim((string) $data['reference_no']) : null;
+        if ($refClean !== null && $refClean !== '') {
+            $dupRef = ClientPayment::query()
+                ->where('payment_method', $data['payment_method'])
+                ->where('reference_no', $refClean)
+                ->exists();
+            if ($dupRef) {
+                return back()->withErrors(['reference_no' => "Duplicate transaction reference '{$refClean}' already exists."]);
+            }
         }
 
         $payment = $billing->recordPayment(
@@ -226,7 +247,7 @@ class BillingController extends Controller
     public function receipt(Request $request, ClientPayment $payment, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
         $scope->assertCanAccessCentre($user, (int) $payment->centre_id);
 
         $payment->load(['client', 'centre', 'invoice.items', 'receiver']);
@@ -237,7 +258,7 @@ class BillingController extends Controller
     public function requestAdjustment(Request $request, ClientInvoice $invoice, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
         $scope->assertCanAccessCentre($user, (int) $invoice->centre_id);
 
         $data = $request->validate([
@@ -261,11 +282,20 @@ class BillingController extends Controller
         return back()->with('success', 'Adjustment / Credit Note submitted for Manager or Top Director approval.');
     }
 
-    public function decideAdjustment(Request $request, BillAdjustment $adjustment, BillingService $billing): RedirectResponse
+    public function decideAdjustment(Request $request, BillAdjustment $adjustment, CentreScopeService $scope, BillingService $billing, ResidentialIntakeService $intakeSvc): RedirectResponse
     {
         $user = $request->user();
-        // Rule 5.2 & 5.3: Only Manager or Top Director approves discounts/voids
-        abort_unless($user->roleEnum()->canApproveBillingAdjustments(), 403, 'Only Manager or Top Director can approve discounts, waivers, or voids.');
+        // Rule 5.2 & 5.3: Independent finance.approve authority required (SoD enforced)
+        abort_unless($user->hasPermission('finance.approve'), 403, 'Independent financial approval (finance.approve) is required for discounts, waivers, or voids.');
+        $scope->assertCanAccessCentre($user, (int) $adjustment->invoice->centre_id);
+
+        if ((int) $adjustment->requested_by === (int) $user->id) {
+            abort(403, 'Separation of Duties: You cannot approve or reject your own financial adjustment request.');
+        }
+
+        if ($adjustment->status !== 'pending') {
+            return back()->withErrors(['adjustment' => 'Only pending financial adjustments can be decided.']);
+        }
 
         $data = $request->validate([
             'decision' => ['required', 'in:approved,rejected'],
@@ -278,7 +308,13 @@ class BillingController extends Controller
         ]);
 
         if ($data['decision'] === 'approved') {
-            $billing->recalculateInvoice($adjustment->invoice);
+            $recalc = $billing->recalculateInvoice($adjustment->invoice);
+            if ($recalc->agreement_id) {
+                $linkedIntake = AdmissionIntake::where('billing_agreement_id', $recalc->agreement_id)->first();
+                if ($linkedIntake) {
+                    $intakeSvc->recomputeFinancialClearance($linkedIntake);
+                }
+            }
         }
 
         AuditLogger::record("billing.adjustment_{$data['decision']}", $adjustment, (int) $adjustment->invoice->centre_id, null, [
@@ -292,7 +328,7 @@ class BillingController extends Controller
     public function approveCreditClearance(Request $request, Admission $admission): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveBillingAdjustments(), 403, 'Only Manager or Top Director can approve credit discharge clearance.');
+        abort_unless($user->hasPermission('finance.approve'), 403, 'Only Manager or Top Director can approve credit discharge clearance.');
 
         $data = $request->validate([
             'credit_due_date' => ['required', 'date'],
@@ -317,11 +353,14 @@ class BillingController extends Controller
     public function tariffs(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
+        $scopedIds = $scope->activeScopeCentreIds($user);
 
-        $tariffs = ServiceTariff::orderBy('category')->orderBy('code')->get();
+        $tariffs = ServiceTariff::with('centreOverrides.centre')->orderBy('category')->orderBy('code')->get();
+        $allCentres = Centre::where('is_active', true)->orderBy('id')->get();
         $pendingAdjustments = BillAdjustment::query()
             ->with(['invoice.centre', 'client', 'requester'])
+            ->whereHas('invoice', fn ($q) => $q->whereIn('centre_id', $scopedIds))
             ->whereIn('status', ['pending', 'approved', 'rejected'])
             ->latest('id')
             ->limit(20)
@@ -329,6 +368,12 @@ class BillingController extends Controller
 
         $shifts = CashierShift::query()
             ->with(['centre', 'cashier', 'verifier'])
+            ->where(function ($q) use ($scopedIds, $user) {
+                $q->whereIn('centre_id', $scopedIds);
+                if ($user->isGlobalRole()) {
+                    $q->orWhereNull('centre_id');
+                }
+            })
             ->latest('id')
             ->limit(10)
             ->get();
@@ -340,13 +385,13 @@ class BillingController extends Controller
 
         $accessibleCentres = $scope->accessibleCentres($user);
 
-        return view('billing.tariffs', compact('tariffs', 'pendingAdjustments', 'shifts', 'myOpenShift', 'accessibleCentres'));
+        return view('billing.tariffs', compact('tariffs', 'allCentres', 'pendingAdjustments', 'shifts', 'myOpenShift', 'accessibleCentres'));
     }
 
     public function generateMonthlyBills(Request $request, CentreScopeService $scope, BillingService $billing): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $data = $request->validate([
             'billing_period' => ['required', 'regex:/^\d{4}-\d{2}$/'],
@@ -390,7 +435,7 @@ class BillingController extends Controller
     public function openShift(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         if (CashierShift::where('cashier_user_id', $user->id)->where('status', 'open')->exists()) {
             return back()->withErrors(['shift' => 'You already have an open cashier shift.']);
@@ -419,7 +464,7 @@ class BillingController extends Controller
     public function storeTariff(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveBillingAdjustments(), 403);
+        abort_unless($user->hasPermission('finance.approve'), 403);
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:32', 'unique:service_tariffs,code'],
@@ -435,10 +480,62 @@ class BillingController extends Controller
         return back()->with('success', "Tariff '{$tariff->code}' added to Master Price List.");
     }
 
+    public function updateTariff(Request $request, ServiceTariff $tariff): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('finance.approve'), 403, 'Only authorized Finance approvers can modify service prices.');
+
+        $data = $request->validate([
+            'category' => ['required', 'in:consultation,intake_kit,monthly_stay,lab_screening,medication,therapy,damage_fee,deposit'],
+            'tier_scope' => ['required', 'in:all,standard,vip'],
+            'name' => ['required', 'string', 'max:191'],
+            'default_price' => ['required', 'numeric', 'min:0'],
+            'is_active' => ['nullable', 'boolean'],
+            'centre_overrides' => ['nullable', 'array'],
+            'centre_overrides.*' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        DB::transaction(function () use ($tariff, $data, $request) {
+            $oldValues = $tariff->only(['name', 'category', 'tier_scope', 'default_price', 'is_active']);
+            $tariff->update([
+                'name' => $data['name'],
+                'category' => $data['category'],
+                'tier_scope' => $data['tier_scope'],
+                'default_price' => (float) $data['default_price'],
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $tariff->is_active,
+            ]);
+
+            if (is_array($data['centre_overrides'] ?? null)) {
+                foreach ($data['centre_overrides'] as $centreId => $overridePrice) {
+                    $cId = (int) $centreId;
+                    if ($cId <= 0) {
+                        continue;
+                    }
+                    if ($overridePrice === null || $overridePrice === '') {
+                        CentreTariff::where('service_tariff_id', $tariff->id)->where('centre_id', $cId)->delete();
+                    } else {
+                        CentreTariff::updateOrCreate(
+                            ['service_tariff_id' => $tariff->id, 'centre_id' => $cId],
+                            ['price' => (float) $overridePrice]
+                        );
+                    }
+                }
+            }
+
+            AuditLogger::record('billing.tariff_updated', $tariff, null, $oldValues, [
+                'code' => $tariff->code,
+                'name' => $tariff->name,
+                'default_price' => $tariff->default_price,
+            ]);
+        });
+
+        return back()->with('success', "Tariff '{$tariff->code}' updated cleanly.");
+    }
+
     public function closeShift(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $data = $request->validate([
             'centre_id' => ['nullable', 'integer', 'exists:centres,id'],
@@ -467,9 +564,9 @@ class BillingController extends Controller
             'counted_cash' => (float) $data['counted_cash'],
             'variance_amount' => $variance,
             'closed_at' => now(),
-            'status' => $user->roleEnum()->canApproveBillingAdjustments() ? 'verified' : 'closed_pending_verify',
-            'verified_by' => $user->roleEnum()->canApproveBillingAdjustments() ? $user->id : null,
-            'verified_at' => $user->roleEnum()->canApproveBillingAdjustments() ? now() : null,
+            'status' => 'closed_pending_verify',
+            'verified_by' => null,
+            'verified_at' => null,
         ]);
 
         AuditLogger::record('billing.shift_closed', $openShift, $openShift->centre_id, null, [
@@ -484,7 +581,7 @@ class BillingController extends Controller
     public function verifyShift(Request $request, CashierShift $shift, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveBillingAdjustments(), 403, 'Only Finance/Manager or Top Director can verify closed cashier shifts.');
+        abort_unless($user->hasPermission('finance.approve'), 403, 'Only Finance/Manager or Top Director can verify closed cashier shifts.');
 
         if ($shift->centre_id !== null) {
             $scope->assertCanAccessCentre($user, (int) $shift->centre_id);
@@ -493,6 +590,12 @@ class BillingController extends Controller
         if ($shift->status !== 'closed_pending_verify') {
             return back()->with('error', "Shift {$shift->shift_no} is already verified or still open.");
         }
+
+        abort_if(
+            (int) $shift->cashier_user_id === (int) $user->id && ! $user->roleEnum()->canEditStaffAndRoles(),
+            403,
+            'Separation of duties: You cannot verify your own cashier shift.'
+        );
 
         $shift->update([
             'status' => 'verified',
@@ -511,7 +614,7 @@ class BillingController extends Controller
     public function storePocketTransaction(Request $request, Client $client, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageBilling(), 403);
+        abort_unless($user->hasPermission('finance.billing'), 403);
 
         $centreId = $client->currentCentreId();
         if ($centreId !== null) {

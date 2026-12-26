@@ -204,6 +204,37 @@
                 ];
             }
         }
+        // Cashier
+        elseif (str_starts_with($routeName, 'cashier.')) {
+            if ($routeName === 'cashier.dashboard') {
+                $breadcrumbs = [
+                    ['label' => __('shms.nav_finance'), 'url' => route('cashier.dashboard'), 'active' => false],
+                    ['label' => __('shms.cash_dashboard_title'), 'url' => '#', 'active' => true],
+                ];
+            } elseif ($routeName === 'cashier.invoices.show') {
+                $invNo = optional($routeParams['invoice'] ?? null)?->invoice_no ?? 'Invoice';
+                $breadcrumbs = [
+                    ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'active' => false],
+                    ['label' => $invNo, 'url' => '#', 'active' => true],
+                ];
+            } elseif ($routeName === 'cashier.receipts.show') {
+                $rcpNo = optional($routeParams['payment'] ?? null)?->receipt_no ?? __('shms.receipt');
+                $breadcrumbs = [
+                    ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'active' => false],
+                    ['label' => __('shms.cash_receipts'), 'url' => route('cashier.receipts.index'), 'active' => false],
+                    ['label' => $rcpNo, 'url' => '#', 'active' => true],
+                ];
+            } else {
+                $breadcrumbs = [
+                    ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'active' => false],
+                    ['label' => match($routeName) {
+                        'cashier.payments.create' => __('shms.cash_collect_payment'),
+                        'cashier.receipts.index' => __('shms.cash_receipts'),
+                        default => ucfirst(str_replace('cashier.', '', $routeName)),
+                    }, 'url' => '#', 'active' => true],
+                ];
+            }
+        }
         // Billing
         elseif (str_starts_with($routeName, 'billing.')) {
             $breadcrumbs = [

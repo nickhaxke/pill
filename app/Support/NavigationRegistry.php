@@ -305,7 +305,16 @@ class NavigationRegistry
                         'route' => 'cashier.dashboard',
                         'permission' => 'finance.billing',
                         'allowed' => $has('finance.billing'),
-                        'active' => $req->routeIs('cashier.*'),
+                        'active' => $req->routeIs('cashier.dashboard', 'cashier.payments.*', 'cashier.invoices.*'),
+                    ],
+                    [
+                        'key' => 'cashier_receipts',
+                        'label' => __('shms.cash_receipts'),
+                        'url' => route('cashier.receipts.index'),
+                        'route' => 'cashier.receipts.index',
+                        'permission' => 'finance.billing',
+                        'allowed' => $has('finance.billing'),
+                        'active' => $req->routeIs('cashier.receipts.*'),
                     ],
                     [
                         'key' => 'approvals_inbox',

@@ -50,7 +50,7 @@ class PhaseTwoSeeder extends Seeder
 
         // 1. Service Tariffs
         $tariffs = [
-            ['code' => 'TRF-CON01', 'tier_scope' => 'all', 'category' => 'consultation', 'name' => 'Consultation & Assessment Fee (OPD)', 'default_price' => 50000],
+            ['code' => 'TRF-CON01', 'tier_scope' => 'all', 'category' => 'consultation', 'name' => 'Doctor Consultation & Medical Assessment', 'default_price' => 50000],
             ['code' => 'TRF-KIT01', 'tier_scope' => 'all', 'category' => 'intake_kit', 'name' => 'Admission & Intake Kit Fee', 'default_price' => 100000],
             ['code' => 'TRF-STD01', 'tier_scope' => 'standard', 'category' => 'monthly_stay', 'name' => 'Monthly Residential Stay (Standard House)', 'default_price' => 500000],
             ['code' => 'TRF-VIP01', 'tier_scope' => 'vip', 'category' => 'monthly_stay', 'name' => 'Monthly Residential Suite (Kigamboni VIP)', 'default_price' => 1200000],

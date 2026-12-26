@@ -141,6 +141,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/cashier/shifts/{shift}/verify', [CashierController::class, 'verifyShift'])->name('cashier.shifts.verify');
     Route::get('/cashier/payments/create', [CashierController::class, 'createPayment'])->name('cashier.payments.create');
     Route::post('/cashier/payments', [CashierController::class, 'storePayment'])->name('cashier.payments.store');
+    Route::post('/cashier/clients/{client}/charges', [CashierController::class, 'storeCharge'])->name('cashier.charges.store');
+    Route::get('/cashier/invoices/{invoice}', [CashierController::class, 'showInvoice'])->name('cashier.invoices.show');
     Route::get('/cashier/payments', [CashierController::class, 'paymentsIndex'])->name('cashier.payments.index');
     Route::get('/cashier/receipts', [CashierController::class, 'receiptsIndex'])->name('cashier.receipts.index');
     Route::get('/cashier/receipts/{payment}', [CashierController::class, 'showReceipt'])->name('cashier.receipts.show');
@@ -177,6 +179,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/billing/admissions/{admission}/credit-clearance', [BillingController::class, 'approveCreditClearance'])->name('billing.credit-clearance');
     Route::get('/billing/tariffs', [BillingController::class, 'tariffs'])->name('billing.tariffs');
     Route::post('/billing/tariffs', [BillingController::class, 'storeTariff'])->name('billing.tariffs.store');
+    Route::put('/billing/tariffs/{tariff}', [BillingController::class, 'updateTariff'])->name('billing.tariffs.update');
     Route::post('/billing/shift/open', [BillingController::class, 'openShift'])->name('billing.shift.open');
     Route::post('/billing/shift/close', [BillingController::class, 'closeShift'])->name('billing.shift.close');
     Route::post('/billing/shift/{shift}/verify', [BillingController::class, 'verifyShift'])->name('billing.shift.verify');

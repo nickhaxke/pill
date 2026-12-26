@@ -6,6 +6,7 @@ use App\Models\AdmissionIntake;
 use App\Models\AppSetting;
 use App\Models\BillAdjustment;
 use App\Models\CashierShift;
+use App\Models\Client;
 use App\Models\ClientCautionDeposit;
 use App\Models\ClientInvoice;
 use App\Models\ClientPayment;
@@ -13,6 +14,7 @@ use App\Models\PaymentRefund;
 use App\Models\ServiceTariff;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
+use App\Services\BillingService;
 use App\Services\CashierService;
 use App\Services\CentreScopeService;
 use App\Services\ResidentialIntakeService;
@@ -91,9 +93,14 @@ class CashierController extends Controller
             ->whereDate('executed_at', $today)
             ->sum('amount');
 
+        $search = trim((string) $request->input('q', ''));
+        $debtFilter = in_array((string) $request->input('filter'), ['all', 'not_invoiced', 'current', 'overdue_30', 'overdue_60', 'payment_plan'], true)
+            ? (string) $request->input('filter')
+            : 'all';
+
         // Show ALL registered/active intakes that are unpaid or not yet invoiced (from Reception onward, even if already admitted!)
         $approvedIntakesAwaitingFinance = AdmissionIntake::query()
-            ->with(['client:id,client_code,full_name', 'centre:id,code,name', 'admission.bed', 'billingAgreement.invoices.items', 'cautionDeposit'])
+            ->with(['client:id,client_code,full_name,phone', 'centre:id,code,name', 'admission.bed', 'billingAgreement.invoices.items', 'cautionDeposit'])
             ->whereIn('centre_id', $scopedCentreIds)
             ->whereNotIn('intake_stage', [
                 AdmissionIntake::STAGE_EXTERNAL_REFERRAL,
@@ -104,21 +111,89 @@ class CashierController extends Controller
                 $q->where('financial_clearance_status', '!=', 'fully_paid')
                     ->orWhereNull('financial_clearance_status');
             })
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('intake_ref', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like)->orWhere('phone', 'like', $like));
+                });
+            })
             ->orderByDesc('emergency_flag')
             ->latest('arrival_at')
-            ->limit(30)
+            ->limit(40)
             ->get();
 
         // Also fetch open debtor invoices for active/admitted residents so Cashier sees every unpaid client in one place
-        $openDebtorInvoices = ClientInvoice::query()
+        $allOpenDebtorInvoices = ClientInvoice::query()
             ->with(['client.activeAdmission.bed', 'centre:id,code,name', 'items', 'agreement.intake'])
             ->whereIn('centre_id', $scopedCentreIds)
             ->whereNotIn('status', ['voided', 'waived', 'paid'])
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('invoice_no', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like)->orWhere('phone', 'like', $like));
+                });
+            })
             ->latest('id')
-            ->limit(40)
+            ->limit(80)
             ->get()
             ->filter(fn (ClientInvoice $inv) => $inv->balanceDue() > 0)
             ->values();
+
+        $todayDate = today();
+        $agingStats = [
+            'not_invoiced' => $approvedIntakesAwaitingFinance->filter(fn ($ai) => ! $ai->billingAgreement)->count(),
+            'current' => 0,
+            'overdue_30' => 0,
+            'overdue_60' => 0,
+            'payment_plan' => $approvedIntakesAwaitingFinance->filter(fn ($ai) => $ai->financial_clearance_status === 'approved_payment_plan')->count(),
+            'overdue_amount' => 0.0,
+        ];
+        foreach ($allOpenDebtorInvoices as $inv) {
+            $daysPast = ($inv->due_date && $inv->due_date->isPast()) ? (int) $inv->due_date->diffInDays($todayDate) : 0;
+            if ($daysPast > 60) {
+                $agingStats['overdue_60']++;
+                $agingStats['overdue_amount'] += $inv->balanceDue();
+            } elseif ($daysPast > 30) {
+                $agingStats['overdue_30']++;
+                $agingStats['overdue_amount'] += $inv->balanceDue();
+            } else {
+                $agingStats['current']++;
+                if ($daysPast > 0) {
+                    $agingStats['overdue_amount'] += $inv->balanceDue();
+                }
+            }
+        }
+
+        // Apply selected aging/status filter cleanly
+        $openDebtorInvoices = $allOpenDebtorInvoices->filter(function (ClientInvoice $inv) use ($debtFilter, $todayDate) {
+            if ($debtFilter === 'all') {
+                return true;
+            }
+            if ($debtFilter === 'not_invoiced') {
+                return false;
+            }
+            if ($debtFilter === 'payment_plan') {
+                return $inv->agreement?->intake?->financial_clearance_status === 'approved_payment_plan';
+            }
+            $daysPast = ($inv->due_date && $inv->due_date->isPast()) ? (int) $inv->due_date->diffInDays($todayDate) : 0;
+
+            return match ($debtFilter) {
+                'current' => $daysPast <= 30,
+                'overdue_30' => $daysPast > 30 && $daysPast <= 60,
+                'overdue_60' => $daysPast > 60,
+                default => true,
+            };
+        })->values();
+
+        if ($debtFilter === 'not_invoiced') {
+            $approvedIntakesAwaitingFinance = $approvedIntakesAwaitingFinance->filter(fn ($ai) => ! $ai->billingAgreement)->values();
+        } elseif ($debtFilter === 'payment_plan') {
+            $approvedIntakesAwaitingFinance = $approvedIntakesAwaitingFinance->filter(fn ($ai) => $ai->financial_clearance_status === 'approved_payment_plan')->values();
+        } elseif (in_array($debtFilter, ['overdue_30', 'overdue_60'], true)) {
+            $approvedIntakesAwaitingFinance = collect();
+        }
 
         $outstandingReceivables = (float) ClientInvoice::query()
             ->whereIn('centre_id', $scopedCentreIds)
@@ -155,6 +230,9 @@ class CashierController extends Controller
             'accessibleCentres',
             'activeShift',
             'summary',
+            'agingStats',
+            'search',
+            'debtFilter',
             'approvedIntakesAwaitingFinance',
             'openDebtorInvoices',
             'pendingApprovedRefunds',
@@ -362,9 +440,26 @@ class CashierController extends Controller
 
         $activeTariffs = ServiceTariff::with('centreOverrides')
             ->where('is_active', true)
-            ->where('code', '!=', 'TRF-CON01')
-            ->get()
-            ->keyBy('code');
+            ->orderBy('category')
+            ->orderBy('code')
+            ->get();
+
+        $focusCentreId = (int) ($selectedIntake?->centre_id ?? $selectedClient?->activeAdmission?->centre_id ?? $selectedClient?->currentCentreId() ?? ($scopedCentreIds[0] ?? 0));
+        $tariffPrices = $activeTariffs->mapWithKeys(fn (ServiceTariff $t) => [$t->id => $t->priceForCentre($focusCentreId ?: null)])->all();
+
+        $clientPayments = $selectedClient
+            ? ClientPayment::query()
+                ->with(['invoice:id,invoice_no', 'receiver:id,name'])
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->where('client_id', $selectedClient->id)
+                ->latest('paid_at')
+                ->limit(10)
+                ->get()
+            : collect();
+
+        $clientAgreement = $selectedIntake?->billingAgreement
+            ?? $selectedClient?->activeAdmission?->billingAgreement
+            ?? $selectedClient?->latestAdmission?->billingAgreement;
 
         return view('cashier.collect', compact(
             'currency',
@@ -375,9 +470,110 @@ class CashierController extends Controller
             'selectedIntakeEstimates',
             'openInvoices',
             'clientPaidInvoices',
+            'clientPayments',
+            'clientAgreement',
             'pendingIntakes',
             'activeTariffs',
+            'tariffPrices',
         ));
+    }
+
+    /**
+     * Official Printable A4 Institutional Invoice (/cashier/invoices/{invoice})
+     */
+    public function showInvoice(Request $request, ClientInvoice $invoice, CentreScopeService $scope): View
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('finance.billing'), 403);
+        $scope->assertCanAccessCentre($user, (int) $invoice->centre_id);
+
+        $invoice->load([
+            'client.primaryGuardian',
+            'client.activeAdmission.bed',
+            'centre',
+            'items',
+            'payments.receiver',
+            'adjustments.requester',
+            'adjustments.approver',
+            'agreement.intake',
+            'issuer',
+        ]);
+
+        $institutionName = AppSetting::getVal('institution_name', 'Pillimissanah Foundation (PIMIFO) Sober House');
+        $institutionPhone = AppSetting::getVal('institution_phone', '+255 700 000 000');
+        $institutionAddress = AppSetting::getVal('institution_address', 'Kigamboni, Dar es Salaam, Tanzania');
+        $paymentInstructions = AppSetting::getVal('invoice_payment_instructions', 'Pay via Cash at Centre Cashier Counter, M-Pesa, Mixx by Yas, Airtel Money, or Official PIMIFO Bank Account. Always request an official SHMS receipt.');
+        $currency = $this->currency();
+
+        return view('cashier.invoice-show', compact(
+            'invoice',
+            'institutionName',
+            'institutionPhone',
+            'institutionAddress',
+            'paymentInstructions',
+            'currency',
+        ));
+    }
+
+    /**
+     * Quick Service Charge (Consultation, Lab, Medication, Kit, Stay, Damage Fee) directly inside Cashier
+     */
+    public function storeCharge(Request $request, Client $client, CentreScopeService $scope, BillingService $billing): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('finance.billing'), 403);
+
+        $centreId = $client->currentCentreId() ?? $scope->activeFormCentreId($user);
+        $scope->assertCanAccessCentre($user, (int) $centreId);
+
+        $data = $request->validate([
+            'tariff_id' => ['nullable', 'integer', 'exists:service_tariffs,id'],
+            'invoice_id' => ['nullable', 'integer', 'exists:client_invoices,id'],
+            'description' => ['required', 'string', 'max:255'],
+            'quantity' => ['required', 'numeric', 'min:0.5', 'max:365'],
+            'unit_price' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $tariff = ! empty($data['tariff_id']) ? ServiceTariff::find((int) $data['tariff_id']) : null;
+        $targetInvoice = null;
+        if (! empty($data['invoice_id'])) {
+            $candidate = ClientInvoice::findOrFail((int) $data['invoice_id']);
+            abort_unless((int) $candidate->client_id === (int) $client->id && (int) $candidate->centre_id === (int) $centreId, 403);
+            if (! in_array($candidate->status, ['voided', 'waived', 'paid'], true)) {
+                $targetInvoice = $candidate;
+            }
+        }
+
+        $sourceType = match ($tariff?->category) {
+            'consultation' => 'consultation',
+            'lab_screening' => 'lab',
+            'medication' => 'medication',
+            'intake_kit' => 'admission_kit',
+            'monthly_stay' => 'residential_stay',
+            default => 'manual',
+        };
+
+        $item = $billing->postBillItem(
+            $client,
+            (int) $centreId,
+            $data['description'],
+            (float) $data['quantity'],
+            (float) $data['unit_price'],
+            $sourceType,
+            null,
+            $tariff,
+            $targetInvoice
+        );
+
+        AuditLogger::record('cashier.charge_posted', $item, (int) $centreId, null, [
+            'client_id' => $client->id,
+            'invoice_id' => $item->invoice_id,
+            'tariff_code' => $tariff?->code,
+            'description' => $item->description,
+            'line_total' => $item->line_total,
+        ]);
+
+        return back()->with('success', "Added '{$item->description}' ({$this->currency()} ".number_format((float) $item->line_total, 0).') to client invoice.');
     }
 
     public function storePayment(Request $request, CashierService $cashierSvc): RedirectResponse
@@ -528,11 +724,13 @@ class CashierController extends Controller
         abort_unless($user->hasPermission('finance.billing'), 403);
         $scope->assertCanAccessCentre($user, (int) $payment->centre_id);
 
-        $payment->load(['client', 'centre', 'invoice.items', 'receiver', 'shift']);
+        $payment->load(['client.activeAdmission.bed', 'centre', 'invoice.items', 'receiver', 'shift']);
         $institutionName = AppSetting::getVal('institution_name', 'Pillimissanah Foundation (PIMIFO) Sober House');
+        $institutionPhone = AppSetting::getVal('institution_phone', '+255 700 000 000');
+        $institutionAddress = AppSetting::getVal('institution_address', 'Kigamboni, Dar es Salaam, Tanzania');
         $currency = $this->currency();
 
-        return view('cashier.receipt-show', compact('payment', 'institutionName', 'currency'));
+        return view('cashier.receipt-show', compact('payment', 'institutionName', 'institutionPhone', 'institutionAddress', 'currency'));
     }
 
     public function reprintReceipt(Request $request, ClientPayment $payment, CashierService $cashierSvc): RedirectResponse

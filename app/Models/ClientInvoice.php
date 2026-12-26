@@ -68,6 +68,11 @@ class ClientInvoice extends Model
         return $this->hasMany(ClientPayment::class, 'invoice_id');
     }
 
+    public function issuer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'issued_by');
+    }
+
     public function balanceDue(): float
     {
         if (in_array($this->status, ['voided', 'waived'], true)) {
