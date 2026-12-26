@@ -81,6 +81,14 @@ class ClinicalController extends Controller
             ? (string) $request->input('filter')
             : 'all';
 
+        $explicitView = (string) $request->input('view', '');
+        $viewMode = match (true) {
+            in_array($explicitView, ['attention', 'arrivals', 'all'], true) => $explicitView,
+            $queueFilter === 'arrivals' => 'arrivals',
+            $request->input('tab') === 'residents' => 'all',
+            default => 'attention',
+        };
+
         $explicitTab = in_array((string) $request->input('tab'), ['arrivals', 'residents', 'orders', 'referrals'], true)
             ? (string) $request->input('tab')
             : null;
@@ -101,7 +109,7 @@ class ClinicalController extends Controller
 
         // ONLY arrivals NOT yet assessed/cleared by a Doctor (once assessed, they leave Waiting immediately!)
         $pendingResidentialIntakes = AdmissionIntake::query()
-            ->with(['client.primaryGuardian', 'client.latestAssessment', 'assessment', 'centre', 'creator'])
+            ->with(['client.primaryGuardian', 'client.latestAssessment', 'client.nursingVitals', 'assessment', 'centre', 'creator'])
             ->whereIn('centre_id', $scopedCentreIds)
             ->whereNull('doctor_cleared_at')
             ->whereIn('intake_stage', [
@@ -336,6 +344,7 @@ class ClinicalController extends Controller
             'centreId',
             'otherCentresPendingArrivalsCount',
             'queueFilter',
+            'viewMode',
             'activeTab',
             'search',
             'obsFilter',

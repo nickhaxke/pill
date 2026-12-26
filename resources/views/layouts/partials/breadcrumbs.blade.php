@@ -40,8 +40,21 @@
         }
         // Clients
         elseif (str_starts_with($routeName, 'clients.')) {
+            $authU = auth()->user();
+            $isPureDocNav = $authU
+                && $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.write')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.nurse')
+                && ! $authU->hasPermission('clinical.psychology')
+                && ! $authU->hasPermission('clinical.counselling');
             $breadcrumbs = [
-                ['label' => __('shms.nav_clients'), 'url' => route('clients.index'), 'active' => false],
+                [
+                    'label' => $isPureDocNav ? (app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients') : __('shms.nav_clients'),
+                    'url' => $isPureDocNav ? route('clinical.doctor') : route('clients.index'),
+                    'active' => false,
+                ],
                 ['label' => match($routeName) {
                     'clients.index' => __('shms.nav_clients_list'),
                     'clients.show' => optional($routeParams['client'] ?? null)?->full_name ?? __('shms.nav_client_profile'),
@@ -58,26 +71,40 @@
         // Clinical
         elseif (str_starts_with($routeName, 'clinical.')) {
             $authU = auth()->user();
-            $clinicalHome = $authU?->hasPermission('clinical.doctor')
-                ? route('clinical.doctor')
-                : ($authU?->hasPermission('clinical.nurse') ? route('clinical.nurse') : route('clinical.psychologist'));
-            $breadcrumbs = [
-                ['label' => __('shms.nav_clinical'), 'url' => $clinicalHome, 'active' => false],
-                ['label' => match($routeName) {
-                    'clinical.doctor' => __('shms.nav_doctor_workspace'),
-                    'clinical.nurse' => __('shms.nav_nurse_workspace'),
-                    'clinical.psychologist' => __('shms.nav_psychologist_workspace'),
-                    'clinical.doctor.opd.review' => __('shms.nav_opd_review'),
-                    'clinical.doctor.consultations.store' => __('shms.nav_new_consultation'),
-                    'clinical.doctor.labs.store' => __('shms.nav_new_lab'),
-                    'clinical.doctor.prescriptions.store' => __('shms.nav_new_prescription'),
-                    'clinical.doctor.prescriptions.discontinue' => __('shms.nav_discontinue_prescription'),
-                    'clinical.nurse.mar.store' => __('shms.nav_new_mar'),
-                    'clinical.nurse.vitals.store' => __('shms.nav_new_vitals'),
-                    'clinical.psychologist.store' => __('shms.nav_new_therapy'),
-                    default => ucfirst(str_replace('clinical.', '', $routeName)),
-                }, 'url' => '#', 'active' => true],
-            ];
+            $isPureDocNav = $authU
+                && $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.write')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.nurse')
+                && ! $authU->hasPermission('clinical.psychology')
+                && ! $authU->hasPermission('clinical.counselling');
+            if ($routeName === 'clinical.doctor' && $isPureDocNav) {
+                $breadcrumbs = [
+                    ['label' => app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients', 'url' => route('clinical.doctor'), 'active' => true],
+                ];
+            } else {
+                $clinicalHome = $authU?->hasPermission('clinical.doctor')
+                    ? route('clinical.doctor')
+                    : ($authU?->hasPermission('clinical.nurse') ? route('clinical.nurse') : route('clinical.psychologist'));
+                $breadcrumbs = [
+                    ['label' => __('shms.nav_clinical'), 'url' => $clinicalHome, 'active' => false],
+                    ['label' => match($routeName) {
+                        'clinical.doctor' => __('shms.nav_doctor_workspace'),
+                        'clinical.nurse' => __('shms.nav_nurse_workspace'),
+                        'clinical.psychologist' => __('shms.nav_psychologist_workspace'),
+                        'clinical.doctor.opd.review' => __('shms.nav_opd_review'),
+                        'clinical.doctor.consultations.store' => __('shms.nav_new_consultation'),
+                        'clinical.doctor.labs.store' => __('shms.nav_new_lab'),
+                        'clinical.doctor.prescriptions.store' => __('shms.nav_new_prescription'),
+                        'clinical.doctor.prescriptions.discontinue' => __('shms.nav_discontinue_prescription'),
+                        'clinical.nurse.mar.store' => __('shms.nav_new_mar'),
+                        'clinical.nurse.vitals.store' => __('shms.nav_new_vitals'),
+                        'clinical.psychologist.store' => __('shms.nav_new_therapy'),
+                        default => ucfirst(str_replace('clinical.', '', $routeName)),
+                    }, 'url' => '#', 'active' => true],
+                ];
+            }
         }
         // Operations
         elseif (str_starts_with($routeName, 'operations.')) {

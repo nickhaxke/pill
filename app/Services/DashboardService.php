@@ -730,10 +730,11 @@ class DashboardService
         if ($canOpsWrite) {
             $quickActions[] = ['label' => __('shms.nav_sub_ops_roll_call'), 'url' => route('operations.roll-call', $singleCentreParam), 'badge' => null, 'mode' => 'action'];
         }
+        $isPureDoctor = $canDoctor && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canNurse && ! $canPsych;
         if ($canDoctor) {
-            $quickActions[] = ['label' => 'Arrivals & Section R', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'arrivals'])), 'badge' => $clinical['doctor_opd_queue_count'] > 0 ? (string) $clinical['doctor_opd_queue_count'] : null, 'mode' => 'action'];
-            $quickActions[] = ['label' => 'Prescriptions & Labs', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'orders'])), 'badge' => $clinical['pending_lab_reviews_count'] > 0 ? (string) $clinical['pending_lab_reviews_count'] : null, 'mode' => 'action'];
-            $quickActions[] = ['label' => 'Referrals & Discharge', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['tab' => 'referrals'])), 'badge' => $clinical['open_referrals_count'] > 0 ? (string) $clinical['open_referrals_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'Waiting Arrivals', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['view' => 'arrivals'])), 'badge' => $clinical['doctor_opd_queue_count'] > 0 ? (string) $clinical['doctor_opd_queue_count'] : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'Needs Attention', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['view' => 'attention'])), 'badge' => ($clinical['pending_lab_reviews_count'] + $clinical['flagged_vitals_count']) > 0 ? (string) ($clinical['pending_lab_reviews_count'] + $clinical['flagged_vitals_count']) : null, 'mode' => 'action'];
+            $quickActions[] = ['label' => 'All Residents', 'url' => route('clinical.doctor', array_merge($singleCentreParam, ['view' => 'all'])), 'badge' => null, 'mode' => 'view'];
         }
         if ($canNurse) {
             $quickActions[] = ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse', $singleCentreParam), 'badge' => null, 'mode' => 'action'];
@@ -769,7 +770,7 @@ class DashboardService
         } elseif ($canHrView) {
             $quickActions[] = ['label' => __('shms.dash_qa_view_hr'), 'url' => route('hr.index', ['tab' => 'employees']), 'badge' => null, 'mode' => 'view'];
         }
-        if ($canClientsView && count($quickActions) < 8) {
+        if ($canClientsView && ! $isPureDoctor && count($quickActions) < 8) {
             $quickActions[] = ['label' => __('shms.nav_sub_clients_dir'), 'url' => route('clients.index'), 'badge' => null, 'mode' => 'view'];
         }
         $quickActions = array_slice($quickActions, 0, 8);
@@ -786,7 +787,7 @@ class DashboardService
                     : $occupancyPercent.'% '.__('shms.bed_occupancy'),
                 'progress' => $occupancyPercent,
                 'tone' => $occupancyPercent >= 90 ? 'amber' : 'teal',
-                'url' => $canClientsView ? route('clients.index') : null,
+                'url' => $isPureDoctor ? route('clinical.doctor', ['view' => 'all']) : ($canClientsView ? route('clients.index') : null),
             ];
         }
         if ($canBilling) {
@@ -825,7 +826,7 @@ class DashboardService
                 'value' => (string) $clinical['doctor_opd_queue_count'],
                 'sub' => $clinical['doctor_opd_queue_count'] > 0 ? 'Awaiting Section R clearance' : 'All arrivals cleared',
                 'tone' => $clinical['doctor_opd_queue_count'] > 0 ? 'amber' : 'emerald',
-                'url' => route('clinical.doctor', ['tab' => 'arrivals']),
+                'url' => route('clinical.doctor', ['view' => 'arrivals']),
             ];
         }
         if ($canDoctor && count($kpiCards) < 4) {
@@ -836,7 +837,7 @@ class DashboardService
                 'value' => (string) $pendingClin,
                 'sub' => "{$clinical['pending_lab_reviews_count']} labs · {$clinical['flagged_vitals_count']} flagged vitals",
                 'tone' => $pendingClin > 0 ? 'red' : 'emerald',
-                'url' => route('clinical.doctor', ['tab' => $clinical['flagged_vitals_count'] > 0 ? 'residents' : 'orders']),
+                'url' => route('clinical.doctor', ['view' => 'attention']),
             ];
         }
         if ($canNurse && count($kpiCards) < 4) {
@@ -952,7 +953,7 @@ class DashboardService
             $headerCtas[] = ['label' => __('shms.nav_sub_fin_billing'), 'url' => route('billing.index'), 'primary' => empty($headerCtas)];
         }
         if ($canDoctor && count($headerCtas) < 2) {
-            $headerCtas[] = ['label' => __('shms.nav_sub_clinical_doctor'), 'url' => route('clinical.doctor'), 'primary' => empty($headerCtas)];
+            $headerCtas[] = ['label' => $isPureDoctor ? 'Open Patients' : __('shms.nav_sub_clinical_doctor'), 'url' => route('clinical.doctor'), 'primary' => empty($headerCtas)];
         } elseif ($canNurse && count($headerCtas) < 2) {
             $headerCtas[] = ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse'), 'primary' => empty($headerCtas)];
         } elseif ($canPsych && count($headerCtas) < 2) {

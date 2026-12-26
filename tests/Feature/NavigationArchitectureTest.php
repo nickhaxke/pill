@@ -54,7 +54,7 @@ class NavigationArchitectureTest extends TestCase
             'head_supervisor' => ['domains' => ['client_management', 'house_operations', 'aftercare', 'kitchen_meals', 'inventory_facilities', 'finance_cashier', 'human_resources', 'reports_intelligence'], 'gov' => false],
             'assistant_supervisor' => ['domains' => ['client_management', 'house_operations', 'kitchen_meals', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
             'cook' => ['domains' => ['kitchen_meals', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
-            'doctor' => ['domains' => ['client_management', 'clinical_recovery', 'reports_intelligence'], 'gov' => false],
+            'doctor' => ['domains' => ['clinical_recovery', 'reports_intelligence'], 'gov' => false],
             'nurse' => ['domains' => ['client_management', 'clinical_recovery', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
             'psychologist' => ['domains' => ['client_management', 'clinical_recovery', 'house_operations', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],
             'counsellor' => ['domains' => ['client_management', 'clinical_recovery', 'house_operations', 'inventory_facilities', 'reports_intelligence'], 'gov' => false],

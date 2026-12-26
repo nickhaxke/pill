@@ -7,13 +7,13 @@
                     @include('dashboard.partials.icon', ['name' => 'heart', 'class' => 'w-5 h-5'])
                 </span>
                 <div>
-                    <h2 class="text-sm font-bold text-[#0F172A]">{{ $clinical['show_c1'] ? 'Doctor Clinical Command Center' : __('shms.dash_clinical_insights') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A]">{{ $clinical['show_c1'] ? 'Doctor Clinical Overview' : __('shms.dash_clinical_insights') }}</h2>
                     <p class="text-[11px] text-slate-500">{{ $clinical['show_c1'] ? 'Day-1 arrivals awaiting medical clearance, pending lab reviews & clinical watchlist.' : __('shms.dash_clinical_insights_sub') }}</p>
                 </div>
             </div>
             @if($clinical['show_c1'])
                 <a href="{{ route('clinical.doctor') }}" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition">
-                    Open Doctor Workspace &rarr;
+                    Open Patients Queue &rarr;
                 </a>
             @endif
         </div>
@@ -22,19 +22,19 @@
             {{-- Doctor Operational Summary Strip --}}
             @if($clinical['show_c1'])
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <a href="{{ route('clinical.doctor', ['tab' => 'arrivals']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-amber-50/70 ring-1 ring-slate-200/80 hover:ring-amber-300 transition">
+                    <a href="{{ route('clinical.doctor', ['view' => 'arrivals']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-amber-50/70 ring-1 ring-slate-200/80 hover:ring-amber-300 transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Arrivals Waiting</div>
                         <div class="mt-1 text-xl font-extrabold {{ $clinical['doctor_opd_queue_count'] > 0 ? 'text-[#D97706]' : 'text-[#0F172A]' }} tabular-nums">{{ $clinical['doctor_opd_queue_count'] }}</div>
                     </a>
-                    <a href="{{ route('clinical.doctor', ['tab' => 'orders']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
+                    <a href="{{ route('clinical.doctor', ['view' => 'attention']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Unreviewed Labs</div>
                         <div class="mt-1 text-xl font-extrabold {{ ($clinical['pending_lab_reviews_count'] ?? 0) > 0 ? 'text-[#DC2626]' : 'text-[#0F172A]' }} tabular-nums">{{ $clinical['pending_lab_reviews_count'] ?? 0 }}</div>
                     </a>
-                    <a href="{{ route('clinical.doctor', ['tab' => 'residents', 'review_filter' => 'due']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
+                    <a href="{{ route('clinical.doctor', ['view' => 'attention']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Reviews Due</div>
                         <div class="mt-1 text-xl font-extrabold text-[#0F172A] tabular-nums">{{ $clinical['reviews_due_count'] ?? 0 }}</div>
                     </a>
-                    <a href="{{ route('clinical.doctor', ['tab' => 'referrals']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
+                    <a href="{{ route('clinical.doctor', ['view' => 'attention']) }}" class="p-3 rounded-xl bg-slate-50 hover:bg-teal-50/60 ring-1 ring-slate-200/80 hover:ring-[#0D9488]/40 transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Open Referrals</div>
                         <div class="mt-1 text-xl font-extrabold text-[#0F172A] tabular-nums">{{ $clinical['open_referrals_count'] ?? 0 }}</div>
                     </a>
@@ -63,7 +63,7 @@
                                         {{ $arr->intake_ref }} &middot; Arrived {{ $arr->arrival_at?->format('d M Y H:i') }}
                                     </div>
                                 </div>
-                                <a href="{{ route('clinical.doctor', ['tab' => 'arrivals', 'intake_id' => $arr->id]) }}"
+                                <a href="{{ route('clients.show', ['client' => $arr->client_id, 'action' => 'clearance']) }}"
                                    class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold shrink-0 transition">
                                     Assess &amp; Clear &rarr;
                                 </a>

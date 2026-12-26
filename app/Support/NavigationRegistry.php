@@ -75,6 +75,8 @@ class NavigationRegistry
 
         $hasPsychOrCounselling = $has('clinical.psychology') || $has('clinical.counselling');
         $isCounsellingLabel = $has('clinical.counselling') && ! $has('clinical.psychology');
+        $isPureDoctor = $has('clinical.doctor')
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling']);
 
         $canViewReports = $hasAny([
             'clients.view',
@@ -130,7 +132,7 @@ class NavigationRegistry
                         'url' => route('clients.index'),
                         'route' => 'clients.index',
                         'permission' => 'clients.view',
-                        'allowed' => $has('clients.view'),
+                        'allowed' => $has('clients.view') && ! $isPureDoctor,
                         'active' => $req->routeIs('clients.*'),
                     ],
                 ],
@@ -142,12 +144,12 @@ class NavigationRegistry
                 'items' => [
                     [
                         'key' => 'clinical_doctor',
-                        'label' => __('shms.nav_sub_clinical_doctor'),
+                        'label' => $isPureDoctor ? (app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients') : __('shms.nav_sub_clinical_doctor'),
                         'url' => route('clinical.doctor'),
                         'route' => 'clinical.doctor',
                         'permission' => 'clinical.doctor',
                         'allowed' => $has('clinical.doctor'),
-                        'active' => $req->routeIs('clinical.doctor*'),
+                        'active' => $req->routeIs('clinical.doctor*') || ($isPureDoctor && $req->routeIs('clients.*')),
                     ],
                     [
                         'key' => 'clinical_nurse',

@@ -3,9 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\AppSetting;
 use App\Models\Client;
 use App\Models\ClientBelonging;
 use App\Models\ClientGuardian;
+use App\Models\ClinicalMedicalClosure;
+use App\Models\ClinicalReferral;
+use App\Models\InventoryItem;
 use App\Models\RoomBed;
 use App\Models\SystemLookup;
 use App\Models\User;
@@ -234,6 +238,8 @@ class ClientController extends Controller
             'admissions.transfers.toCentre',
             'admissionIntakes.centre',
             'admissionIntakes.creator',
+            'admissionIntakes.assessment',
+            'admissionIntakes.doctorClearer',
             'opdConsultations.centre',
         ];
         if ($canViewProgramItp) {
@@ -251,6 +257,7 @@ class ClientController extends Controller
                 'screeningScores.recorder',
                 'medicalConsultations.doctor',
                 'labRecords.uploader',
+                'labRecords.reviewer',
             ]);
         }
         if ($canViewBillingTab) {
@@ -526,6 +533,29 @@ class ClientController extends Controller
             'religions' => SystemLookup::forGroup('religion'),
         ];
 
+        $doctorPendingLabs = $canAccessDoctorWorkspace
+            ? $client->labRecords->whereNull('reviewed_at')->values()
+            : collect();
+        $doctorFlaggedVitals = $canAccessDoctorWorkspace
+            ? $client->nursingVitals->where('is_abnormal_flagged', true)->whereNull('doctor_reviewed_at')->values()
+            : collect();
+        $doctorReferrals = $canAccessDoctorWorkspace
+            ? ClinicalReferral::query()->where('client_id', $client->id)->with(['doctor', 'reassessor'])->latest('id')->get()
+            : collect();
+        $doctorClosures = $canAccessDoctorWorkspace
+            ? ClinicalMedicalClosure::query()->where('client_id', $client->id)->with('doctor')->latest('closed_at')->get()
+            : collect();
+        $doctorPharmacyItems = ($canAccessDoctorWorkspace && $clientCentreId !== null)
+            ? InventoryItem::query()
+                ->where('centre_id', $clientCentreId)
+                ->where('store_category', 'pharmacy_medical')
+                ->where('is_active', true)
+                ->orderBy('item_name')
+                ->get()
+            : collect();
+        $doctorLabTests = $canAccessDoctorWorkspace ? SystemLookup::forGroup('screening_test') : collect();
+        $doctorSpecialObsAllowsBed = AppSetting::getVal('clinical_special_observation_allows_bed', '0') === '1';
+
         return view('clients.show', compact(
             'client',
             'activeAdmission',
@@ -562,6 +592,13 @@ class ClientController extends Controller
             'canManageAdmissions',
             'canApproveAdmissions',
             'canDispatchParentReports',
+            'doctorPendingLabs',
+            'doctorFlaggedVitals',
+            'doctorReferrals',
+            'doctorClosures',
+            'doctorPharmacyItems',
+            'doctorLabTests',
+            'doctorSpecialObsAllowsBed',
         ));
     }
 

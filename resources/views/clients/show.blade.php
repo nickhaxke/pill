@@ -118,20 +118,53 @@
                 </div>
             </div>
 
-            {{-- Compact Top-Right Actions: one primary action per state --}}
+            {{-- Compact Top-Right Actions: ONE clean unified Patient Page (focused single-task drawers for Doctor!) --}}
             <div class="flex flex-wrap items-center gap-1.5">
-                @if($canDoctorWorkspace && isset($latestIntake) && $latestIntake && $latestIntake->doctor_cleared_at === null && in_array($latestIntake->intake_stage, [\App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD, \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL, \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT], true))
-                    <a href="{{ route('clinical.doctor', ['intake_id' => $latestIntake->id]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold">
-                        Complete Day-1 Clearance &rarr;
-                    </a>
-                @elseif($canDoctorWorkspace && $isActiveStay)
-                    <a href="{{ route('clinical.doctor', ['admission_id' => $activeAdmission->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
-                        Doctor Workspace &rarr;
-                    </a>
-                @elseif($canDoctorWorkspace && isset($latestIntake) && $latestIntake)
-                    <a href="{{ route('clinical.doctor', ['intake_id' => $latestIntake->id]) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold">
-                        Doctor Workspace &rarr;
-                    </a>
+                @if($canDoctorWorkspace)
+                    @php
+                        $isArrivalPendingClearance = isset($latestIntake) && $latestIntake
+                            && $latestIntake->doctor_cleared_at === null
+                            && in_array($latestIntake->intake_stage, [\App\Models\AdmissionIntake::STAGE_EMERGENCY_HOLD, \App\Models\AdmissionIntake::STAGE_AWAITING_CLINICAL, \App\Models\AdmissionIntake::STAGE_PENDING_ASSESSMENT], true);
+                        $canDoctorOrder = $isActiveStay || (isset($latestIntake) && $latestIntake);
+                    @endphp
+                    @if($isArrivalPendingClearance)
+                        <button type="button" onclick="openShmsDrawer('doctorSectionRDrawer')" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
+                            Day-1 Assessment &amp; Clearance
+                        </button>
+                        <a href="{{ route('reception.intakes.show', $latestIntake) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold">
+                            Intake Sheet
+                        </a>
+                    @elseif($canDoctorOrder)
+                        <button type="button" onclick="openShmsDrawer('doctorReviewDrawer')" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
+                            + Medical Review
+                        </button>
+                        <button type="button" onclick="openShmsDrawer('doctorRxDrawer')" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                            + Prescription
+                        </button>
+                        <button type="button" onclick="openShmsDrawer('doctorLabDrawer')" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer">
+                            + Order Lab
+                        </button>
+                        <details class="relative">
+                            <summary class="list-none px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer select-none">
+                                More &#9662;
+                            </summary>
+                            <div class="absolute right-0 mt-1.5 w-48 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-40 text-xs">
+                                <button type="button" onclick="this.closest('details').removeAttribute('open'); openShmsDrawer('doctorReferralDrawer')" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-800 font-medium cursor-pointer">
+                                    External Referral
+                                </button>
+                                @if($isActiveStay)
+                                    <button type="button" onclick="this.closest('details').removeAttribute('open'); openShmsDrawer('doctorDischargeDrawer')" class="w-full text-left px-3.5 py-2 hover:bg-red-50 text-[#DC2626] font-medium cursor-pointer">
+                                        Medical Discharge / AMA
+                                    </button>
+                                @endif
+                                @if(isset($latestIntake) && $latestIntake)
+                                    <a href="{{ route('reception.intakes.show', $latestIntake) }}" class="block px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium">
+                                        Reception Intake Sheet
+                                    </a>
+                                @endif
+                            </div>
+                        </details>
+                    @endif
                 @endif
                 @if($canManageAdm && !$isActiveStay)
                     <a href="{{ route('admissions.create', isset($latestIntake) && $latestIntake && $latestIntake->intake_stage === 'ready_for_bed' ? ['intake_id' => $latestIntake->id] : ($latestOpd ? ['opd_id' => $latestOpd->id] : [])) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
@@ -220,6 +253,9 @@
             </div>
         </div>
     </div>
+
+    {{-- Context-Aware Doctor Action Strips (Only shown when pending actions exist for this patient!) --}}
+    @include('clients.partials.doctor-alerts')
 
     {{-- Tab Workspace --}}
     <div class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -582,8 +618,8 @@
                     @if($client->prescriptions->isEmpty() && $client->labRecords->isEmpty())
                         <div class="py-10 text-center text-slate-500">
                             <p class="text-xs font-medium">{{ __('shms.no_consultations') }}</p>
-                            @if($canDoctorWorkspace)
-                                <a href="{{ route('clinical.doctor', ['client_id' => $client->id]) }}" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold">{{ __('shms.clishow_record_consultation') }}</a>
+                            @if($canDoctorWorkspace && ($isActiveStay || (isset($latestIntake) && $latestIntake)))
+                                <button type="button" onclick="openShmsDrawer('doctorReviewDrawer')" class="mt-2 inline-flex px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">+ Medical Review</button>
                             @endif
                         </div>
                     @endif
@@ -610,7 +646,15 @@
                                             <td class="px-3 py-2 text-slate-600">{{ $rx->dosage }} ({{ $rx->route }})</td>
                                             <td class="px-3 py-2 font-mono text-slate-500">{{ $rx->start_date->format('d M Y') }} – {{ $rx->end_date->format('d M Y') }}</td>
                                             <td class="px-4 py-2 text-right">
-                                                <span class="px-2 py-0.5 rounded text-[11px] font-bold {{ $rx->status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">{{ ucfirst((string) $rx->status) }}</span>
+                                                <div class="inline-flex items-center gap-2">
+                                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold {{ $rx->status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">{{ ucfirst((string) $rx->status) }}</span>
+                                                    @if($canDoctorWorkspace && $rx->status === 'active')
+                                                        <form method="POST" action="{{ route('clinical.doctor.prescriptions.discontinue', $rx) }}" class="inline">
+                                                            @csrf
+                                                            <button type="submit" class="px-2 py-0.5 rounded border border-red-200 text-[#DC2626] hover:bg-red-50 text-[10.5px] font-semibold cursor-pointer">Stop</button>
+                                                        </form>
+                                                    @endif
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -621,14 +665,43 @@
                 @endif
 
                 @foreach($client->labRecords as $lab)
-                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                        <div class="font-bold text-slate-900">{{ ucwords(str_replace('_', ' ', strtolower((string) $lab->test_type))) }} ({{ $lab->facility_name }}) — {{ $lab->tested_at->format('d M Y') }}</div>
-                        <p class="text-slate-600 mt-0.5">{{ $lab->result_summary }}</p>
-                        @if($lab->attachment_path)
-                            <a href="{{ route('files.lab', $lab) }}" target="_blank" class="text-[#0D9488] font-semibold underline mt-1 inline-block">{{ __('shms.attachment') }}</a>
-                        @endif
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-bold text-slate-900">
+                                {{ ucwords(str_replace('_', ' ', strtolower((string) $lab->test_type))) }}
+                                @if($lab->facility_name) ({{ $lab->facility_name }}) @endif
+                                &mdash; {{ $lab->tested_at->format('d M Y') }}
+                            </div>
+                            <p class="text-slate-600 mt-0.5">{{ $lab->result_summary ?: 'Pending result' }}</p>
+                            @if($lab->review_interpretation)
+                                <p class="text-teal-800 mt-1"><strong>Doctor Interpretation:</strong> {{ $lab->review_interpretation }} ({{ $lab->reviewer?->name }})</p>
+                            @endif
+                            @if($lab->attachment_path)
+                                <a href="{{ route('files.lab', $lab) }}" target="_blank" class="text-[#0D9488] font-semibold underline mt-1 inline-block">{{ __('shms.attachment') }}</a>
+                            @endif
+                        </div>
+                        <span class="px-2 py-0.5 rounded text-[10.5px] font-bold {{ $lab->reviewed_at ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
+                            {{ $lab->reviewed_at ? 'Reviewed' : 'Pending Review' }}
+                        </span>
                     </div>
                 @endforeach
+
+                @if(($doctorReferrals ?? collect())->isNotEmpty())
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">External Hospital Referrals</div>
+                        <div class="divide-y divide-slate-100">
+                            @foreach($doctorReferrals as $ref)
+                                <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <div class="font-bold text-slate-900">{{ $ref->destination_hospital }} <span class="font-mono text-[10.5px] text-slate-500">({{ $ref->referral_no }})</span></div>
+                                        <div class="text-slate-600">{{ $ref->referral_reason }} &middot; {{ $ref->referral_date?->format('d M Y') }}</div>
+                                    </div>
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">{{ ucwords(str_replace('_', ' ', (string) $ref->status)) }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
 
         @elseif($activeTab === 'psychology')
@@ -905,6 +978,7 @@
 </div>
 
 @include('clients.partials.drawers-profile')
+@include('clients.partials.doctor-drawers')
 
 <script>
 function filterTransferBeds(centreId) {
