@@ -85,6 +85,7 @@ class DashboardService
         $canDoctor = $has('clinical.doctor');
         $canNurse = $has('clinical.nurse');
         $canPsych = $has('clinical.psychology') || $has('clinical.counselling');
+        $isCounsellorOnly = $has('clinical.counselling') && ! $has('clinical.psychology');
         $canProgramItp = $has('program.itp.view');
         $canAftercareView = $has('aftercare.view');
         $canAftercareManage = $has('aftercare.manage');
@@ -95,6 +96,10 @@ class DashboardService
         $canHrView = $has('hr.view');
         $canHrManage = $has('hr.manage');
         $canAudit = $has('settings.security');
+
+        $isPureDoctor = $canDoctor && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canNurse && ! $canPsych;
+        $isPureNurse = $canNurse && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canDoctor && ! $canPsych;
+        $isPurePsych = $canPsych && ! $canReception && ! $canAdmissions && ! $canOpsOverride && ! $canDoctor && ! $canNurse && ! $canBilling && ! $canInventory;
 
         // Architecture-dependency helpers (explicitly tracked in Phase 1.8 §1.3)
         $canMaintenance = $this->authz->canAccessMaintenance($user, $perms);
@@ -115,7 +120,7 @@ class DashboardService
 
         // 1. Centres & Occupancy (only if authorized for Active Residents or Matrix)
         $matrixShowOccupancy = $canActiveResidents;
-        $matrixShowOps = $canOpsWrite;
+        $matrixShowOps = $canOpsWrite && ! $isPurePsych;
         $matrixShowMeals = $canKitchen;
         $matrixShowMar = $canNurse || $canDoctor;
         $showCentreMatrix = $matrixShowOps || $matrixShowMeals || $matrixShowMar || ($matrixShowOccupancy && count($scopedCentreIds) > 1);
@@ -650,7 +655,7 @@ class DashboardService
         if ($canReception) {
             $pulse[] = ['label' => __('shms.dash_reception_arrivals'), 'value' => $opdTodayCount, 'url' => route('reception.index'), 'tone' => 'teal'];
         }
-        if ($canOpsWrite) {
+        if ($canOpsWrite && ! $isPurePsych) {
             $pulse[] = ['label' => __('shms.dash_active_passes'), 'value' => $activeVisitorsCount, 'url' => route('operations.visitors'), 'tone' => 'slate'];
         }
         if ($canMaintenance) {
@@ -727,9 +732,6 @@ class DashboardService
         if ($canAdmissions) {
             $quickActions[] = ['label' => __('shms.direct_admission'), 'url' => route('admissions.create'), 'badge' => null, 'mode' => 'action'];
         }
-        $isPureDoctor = $canDoctor && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canNurse && ! $canPsych;
-        $isPureNurse = $canNurse && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canDoctor && ! $canPsych;
-        $isPurePsych = $canPsych && ! $canReception && ! $canAdmissions && ! $canOpsOverride && ! $canDoctor && ! $canNurse && ! $canBilling && ! $canInventory;
         if ($canOpsWrite && ! $isPurePsych) {
             $quickActions[] = ['label' => __('shms.nav_sub_ops_roll_call'), 'url' => route('operations.roll-call', $singleCentreParam), 'badge' => null, 'mode' => 'action'];
         }
@@ -976,7 +978,7 @@ class DashboardService
         } elseif ($canNurse && count($headerCtas) < 2) {
             $headerCtas[] = ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse'), 'primary' => empty($headerCtas)];
         } elseif ($canPsych && count($headerCtas) < 2) {
-            $headerCtas[] = ['label' => __('shms.nav_sub_clinical_psych'), 'url' => route('clinical.psychologist'), 'primary' => empty($headerCtas)];
+            $headerCtas[] = ['label' => $isCounsellorOnly ? __('shms.nav_sub_clinical_counselling') : __('shms.nav_sub_clinical_psych'), 'url' => route('clinical.psychologist'), 'primary' => empty($headerCtas)];
         } elseif ($canKitchen && count($headerCtas) < 2) {
             $headerCtas[] = ['label' => __('shms.nav_sub_kitchen_service'), 'url' => route('kitchen.meals'), 'primary' => empty($headerCtas)];
         } elseif ($canHrManage && count($headerCtas) < 2) {

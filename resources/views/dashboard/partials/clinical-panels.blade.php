@@ -21,7 +21,7 @@
                 </a>
             @elseif($clinical['show_c3'])
                 <a href="{{ route('clinical.psychologist') }}" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition">
-                    Open Therapy Queue &rarr;
+                    {{ (auth()->user()?->hasPermission('clinical.counselling') && ! auth()->user()?->hasPermission('clinical.psychology')) ? 'Open Counselling Queue' : 'Open Therapy Queue' }} &rarr;
                 </a>
             @endif
         </div>

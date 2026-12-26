@@ -113,6 +113,16 @@
                 && ! $authU->hasPermission('clinical.doctor')
                 && ! $authU->hasPermission('clinical.psychology')
                 && ! $authU->hasPermission('clinical.counselling');
+            $isPurePsychNav = $authU
+                && ($authU->hasPermission('clinical.psychology') || $authU->hasPermission('clinical.counselling'))
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.override')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('clinical.nurse');
+            $psychHomeLabel = ($authU && $authU->hasPermission('clinical.counselling') && ! $authU->hasPermission('clinical.psychology'))
+                ? __('shms.nav_sub_clinical_counselling')
+                : __('shms.nav_sub_clinical_psych');
             if ($routeName === 'clinical.doctor' && $isPureDocNav) {
                 $breadcrumbs = [
                     ['label' => app()->getLocale() === 'sw' ? 'Wagonjwa' : 'Patients', 'url' => route('clinical.doctor'), 'active' => true],
@@ -120,6 +130,10 @@
             } elseif ($routeName === 'clinical.nurse' && $isPureNurseNav) {
                 $breadcrumbs = [
                     ['label' => __('shms.nav_sub_clinical_nurse'), 'url' => route('clinical.nurse'), 'active' => true],
+                ];
+            } elseif ($routeName === 'clinical.psychologist' && $isPurePsychNav) {
+                $breadcrumbs = [
+                    ['label' => $psychHomeLabel, 'url' => route('clinical.psychologist'), 'active' => true],
                 ];
             } else {
                 $clinicalHome = $authU?->hasPermission('clinical.doctor')
@@ -130,7 +144,7 @@
                     ['label' => match($routeName) {
                         'clinical.doctor' => __('shms.nav_doctor_workspace'),
                         'clinical.nurse' => __('shms.nav_nurse_workspace'),
-                        'clinical.psychologist' => __('shms.nav_psychologist_workspace'),
+                        'clinical.psychologist' => $psychHomeLabel,
                         'clinical.doctor.opd.review' => __('shms.nav_opd_review'),
                         'clinical.doctor.consultations.store' => __('shms.nav_new_consultation'),
                         'clinical.doctor.labs.store' => __('shms.nav_new_lab'),
@@ -146,13 +160,26 @@
         }
         // Operations
         elseif (str_starts_with($routeName, 'operations.')) {
-            $breadcrumbs = [
-                ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => false],
-                ['label' => match($routeName) {
-                    'operations.roll-call' => __('shms.nav_roll_call'),
-                    'operations.roll-call.store' => __('shms.nav_roll_call'),
-                    'operations.sessions' => __('shms.nav_sessions'),
-                    'operations.sessions.store' => __('shms.nav_new_session'),
+            $authU = auth()->user();
+            $isPurePsychOps = $authU
+                && ($authU->hasPermission('clinical.psychology') || $authU->hasPermission('clinical.counselling'))
+                && ! $authU->hasPermission('admissions.manage')
+                && ! $authU->hasPermission('operations.override')
+                && ! $authU->hasPermission('reception.manage')
+                && ! $authU->hasPermission('clinical.doctor')
+                && ! $authU->hasPermission('clinical.nurse');
+            if ($routeName === 'operations.sessions' && $isPurePsychOps) {
+                $breadcrumbs = [
+                    ['label' => __('shms.nav_sub_ops_sessions'), 'url' => route('operations.sessions'), 'active' => true],
+                ];
+            } else {
+                $breadcrumbs = [
+                    ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => false],
+                    ['label' => match($routeName) {
+                        'operations.roll-call' => __('shms.nav_roll_call'),
+                        'operations.roll-call.store' => __('shms.nav_roll_call'),
+                        'operations.sessions' => __('shms.nav_sessions'),
+                        'operations.sessions.store' => __('shms.nav_new_session'),
                     'operations.incidents' => __('shms.nav_incidents'),
                     'operations.incidents.store' => __('shms.nav_new_incident'),
                     'operations.incidents.review' => __('shms.nav_review_incident'),
@@ -161,8 +188,9 @@
                     'operations.handover' => __('shms.nav_handover'),
                     'operations.handover.store' => __('shms.nav_new_handover'),
                     default => ucfirst(str_replace('operations.', '', $routeName)),
-                }, 'url' => '#', 'active' => true],
-            ];
+                    }, 'url' => '#', 'active' => true],
+                ];
+            }
         }
         // Billing
         elseif (str_starts_with($routeName, 'billing.')) {
