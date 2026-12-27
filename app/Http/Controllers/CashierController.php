@@ -226,7 +226,7 @@ class CashierController extends Controller
         ];
 
         $monthlyPreviewCount = \App\Models\Admission::whereIn('centre_id', $scopedCentreIds)
-            ->where('status', 'active')
+            ->where('admission_status', 'active')
             ->count();
 
         return view('cashier.dashboard', compact(
