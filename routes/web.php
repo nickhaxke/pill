@@ -92,7 +92,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/clients/{client}/pimifo/itp', [ClientPimifoController::class, 'saveTreatmentPlan'])->name('clients.pimifo.itp.save');
     Route::post('/clients/{client}/pimifo/approve', [ClientPimifoController::class, 'signApproval'])->name('clients.pimifo.approve');
 
-    // Daily Operations & Accountability
+    // Daily Operations & Accountability (Hub, Roll Call, Sessions, Incidents, Dorm Sweeps, Visitors, 24/7 Handover)
+    Route::get('/operations', [OperationsController::class, 'hub'])->name('operations.hub');
     Route::get('/operations/roll-call', [OperationsController::class, 'rollCall'])->name('operations.roll-call');
     Route::post('/operations/roll-call', [OperationsController::class, 'storeRollCall'])->name('operations.roll-call.store');
     Route::get('/operations/sessions', [OperationsController::class, 'sessions'])->name('operations.sessions');
@@ -102,11 +103,15 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/operations/incidents', [OperationsController::class, 'incidents'])->name('operations.incidents');
     Route::post('/operations/incidents', [OperationsController::class, 'storeIncident'])->name('operations.incidents.store');
     Route::post('/operations/incidents/{incident}/review', [OperationsController::class, 'reviewIncident'])->name('operations.incidents.review');
+    Route::post('/operations/inspections', [OperationsController::class, 'storeRoomInspection'])->name('operations.inspections.store');
     Route::get('/operations/visitors', [OperationsController::class, 'visitors'])->name('operations.visitors');
     Route::post('/operations/visitors', [OperationsController::class, 'storeVisitorPass'])->name('operations.visitors.store');
     Route::post('/operations/visitors/{visitPass}/complete', [OperationsController::class, 'completeVisitorPass'])->name('operations.visitors.complete');
+    Route::post('/operations/visitors/{visitPass}/escalate', [OperationsController::class, 'escalateOverduePass'])->name('operations.visitors.escalate');
+    Route::get('/operations/visitors/{visitPass}/print', [OperationsController::class, 'printVisitorPass'])->name('operations.visitors.print');
     Route::get('/operations/handover', [OperationsController::class, 'handover'])->name('operations.handover');
     Route::post('/operations/handover', [OperationsController::class, 'storeHandover'])->name('operations.handover.store');
+    Route::post('/operations/handover/{handover}/acknowledge', [OperationsController::class, 'acknowledgeHandover'])->name('operations.handover.acknowledge');
 
     // Clinical & Psychosocial Suite
     Route::get('/clinical/doctor', [ClinicalController::class, 'doctor'])->name('clinical.doctor');
@@ -203,6 +208,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/maintenance/tickets', [MaintenanceAndExpenseController::class, 'storeTicket'])->name('maintenance.tickets.store');
     Route::post('/maintenance/tickets/{ticket}/resolve', [MaintenanceAndExpenseController::class, 'resolveTicket'])->name('maintenance.tickets.resolve');
     Route::get('/requisitions', [MaintenanceAndExpenseController::class, 'requisitions'])->name('requisitions.index');
+    Route::get('/requisitions/{requisition}/pdf', [MaintenanceAndExpenseController::class, 'downloadVoucherPdf'])->name('requisitions.pdf');
     Route::post('/requisitions', [MaintenanceAndExpenseController::class, 'storeRequisition'])->name('requisitions.store');
     Route::post('/requisitions/{requisition}/endorse', [MaintenanceAndExpenseController::class, 'endorse'])->name('requisitions.endorse');
     Route::post('/requisitions/{requisition}/decide', [MaintenanceAndExpenseController::class, 'approveAndDisburse'])->name('requisitions.decide');

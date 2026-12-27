@@ -12,7 +12,10 @@ use App\Models\MaintenanceTicket;
 use App\Services\AccountabilityService;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
+use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
+use App\Services\CompanyProfileService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,9 +24,10 @@ use Illuminate\View\View;
 
 class MaintenanceAndExpenseController extends Controller
 {
-    public function maintenance(Request $request, CentreScopeService $scope): View
+    public function maintenance(Request $request, CentreScopeService $scope, AuthorizationService $authz): View
     {
         $user = $request->user();
+        abort_unless($authz->canAccessMaintenance($user), 403, 'Maintenance and facility assets are restricted.');
         $scopedIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
 
@@ -75,7 +79,7 @@ class MaintenanceAndExpenseController extends Controller
     public function storeAsset(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageAdmissions(), 403);
+        abort_unless($user->hasPermission('admissions.manage'), 403);
 
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
@@ -101,7 +105,7 @@ class MaintenanceAndExpenseController extends Controller
     public function resolveTicket(Request $request, MaintenanceTicket $ticket, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canOverrideDailyLock(), 403);
+        abort_unless($user->hasPermission('operations.override'), 403);
         $scope->assertCanAccessCentre($user, (int) $ticket->centre_id);
 
         $request->validate([
@@ -109,7 +113,7 @@ class MaintenanceAndExpenseController extends Controller
         ]);
 
         $afterPath = $request->hasFile('after_photo')
-            ? $request->file('after_photo')->store('maintenance', 'public')
+            ? $request->file('after_photo')->store('maintenance', 'local')
             : $ticket->after_photo_path;
 
         $ticket->update([
@@ -128,9 +132,10 @@ class MaintenanceAndExpenseController extends Controller
         return back()->with('success', "Ticket {$ticket->ticket_no} verified & closed.");
     }
 
-    public function storeTicket(Request $request, CentreScopeService $scope): RedirectResponse
+    public function storeTicket(Request $request, CentreScopeService $scope, AccountabilityService $acc, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($authz->canAccessMaintenance($user), 403, 'You do not have permission to log maintenance tickets.');
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
             'asset_id' => ['nullable', 'integer', 'exists:facility_assets,id'],
@@ -142,11 +147,21 @@ class MaintenanceAndExpenseController extends Controller
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
+
+        if (! empty($data['asset_id'])) {
+            $assetExists = FacilityAsset::where('id', (int) $data['asset_id'])->where('centre_id', $centreId)->exists();
+            abort_unless($assetExists, 403, 'Selected asset does not belong to this centre.');
+        }
+
+        $overdueBlocked = AppSetting::boolVal('block_overdue_requisitions', true)
+            && ! $user->isGlobalRole()
+            && $acc->hasOverdueAdvances($user);
+
         $photoPath = $request->hasFile('before_photo')
-            ? $request->file('before_photo')->store('maintenance', 'public')
+            ? $request->file('before_photo')->store('maintenance', 'local')
             : null;
 
-        $ticket = DB::transaction(function () use ($data, $centreId, $user, $photoPath) {
+        $ticket = DB::transaction(function () use ($data, $centreId, $user, $photoPath, $overdueBlocked) {
             $ticket = MaintenanceTicket::create([
                 'ticket_no' => 'MNT-'.now()->format('Y').'-'.strtoupper(Str::random(4)),
                 'centre_id' => $centreId,
@@ -163,7 +178,7 @@ class MaintenanceAndExpenseController extends Controller
                 FacilityAsset::where('id', (int) $data['asset_id'])->update(['condition_status' => 'needs_repair']);
             }
 
-            if (! empty($data['estimated_cost']) && (float) $data['estimated_cost'] > 0) {
+            if (! $overdueBlocked && ! empty($data['estimated_cost']) && (float) $data['estimated_cost'] > 0) {
                 $req = ExpenseRequisition::create([
                     'req_no' => 'REQ-'.now()->format('Y').'-'.strtoupper(Str::random(4)),
                     'centre_id' => $centreId,
@@ -203,9 +218,10 @@ class MaintenanceAndExpenseController extends Controller
         return back()->with('success', "Maintenance ticket {$ticket->ticket_no} created.");
     }
 
-    public function requisitions(Request $request, CentreScopeService $scope, AccountabilityService $acc): View
+    public function requisitions(Request $request, CentreScopeService $scope, AccountabilityService $acc, AuthorizationService $authz): View
     {
         $user = $request->user();
+        abort_unless($authz->canAccessRequisitions($user), 403, 'Expense requisitions are restricted.');
         $scopedIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
 
@@ -215,7 +231,9 @@ class MaintenanceAndExpenseController extends Controller
             ->latest('id')
             ->get();
 
-        $overdueAdvances = $acc->overdueUnretiredDisbursements();
+        $overdueAdvances = $acc->overdueUnretiredDisbursements()
+            ->filter(fn ($d) => $d->requisition === null || in_array((int) $d->requisition->centre_id, $scopedIds, true))
+            ->values();
         $userHasOverdueLock = $acc->hasOverdueAdvances($user);
         $openTickets = MaintenanceTicket::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['verified_closed'])->get();
         $managerLimit = AppSetting::intVal('manager_requisition_limit_tzs', 300000);
@@ -227,6 +245,29 @@ class MaintenanceAndExpenseController extends Controller
             'item_name' => $request->input('item_name', ''),
         ];
 
+        $monthStart = now()->startOfMonth();
+        $disbursedThisMonth = (float) $requisitions
+            ->filter(fn ($r) => $r->disbursement && $r->disbursement->disbursed_at && $r->disbursement->disbursed_at->gte($monthStart))
+            ->sum(fn ($r) => (float) $r->disbursement->disbursed_amount);
+        $activeCashInHand = (float) $requisitions
+            ->where('status', 'disbursed')
+            ->sum(fn ($r) => (float) ($r->disbursement?->disbursed_amount ?? 0));
+        $pendingApprovalsCount = $requisitions->whereIn('status', ['submitted', 'endorsed_centre'])->count();
+        $spendByCategory = $requisitions
+            ->filter(fn ($r) => $r->disbursement !== null)
+            ->groupBy('category')
+            ->map(fn ($grp) => (float) $grp->sum(fn ($r) => (float) ($r->disbursement?->retirement?->actual_spent ?? $r->disbursement?->disbursed_amount ?? 0)))
+            ->all();
+
+        $fundStats = [
+            'disbursed_this_month' => $disbursedThisMonth,
+            'active_cash_in_hand' => $activeCashInHand,
+            'pending_approvals' => $pendingApprovalsCount,
+            'overdue_count' => $overdueAdvances->count(),
+            'spend_by_category' => $spendByCategory,
+            'currency' => AppSetting::getVal('default_currency', 'TZS') ?: 'TZS',
+        ];
+
         return view('requisitions.index', compact(
             'accessibleCentres',
             'requisitions',
@@ -235,12 +276,14 @@ class MaintenanceAndExpenseController extends Controller
             'openTickets',
             'managerLimit',
             'prefill',
+            'fundStats',
         ));
     }
 
-    public function storeRequisition(Request $request, CentreScopeService $scope, AccountabilityService $acc): RedirectResponse
+    public function storeRequisition(Request $request, CentreScopeService $scope, AccountabilityService $acc, AuthorizationService $authz): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($authz->canAccessRequisitions($user), 403, 'You do not have permission to submit expense requisitions.');
 
         // Rule 7.3: Block custodian with overdue unretired petty cash > deadline hours
         if (AppSetting::boolVal('block_overdue_requisitions', true) && $acc->hasOverdueAdvances($user) && ! $user->isGlobalRole()) {
@@ -272,7 +315,7 @@ class MaintenanceAndExpenseController extends Controller
             return back()->withInput()->withErrors(['maintenance_ticket_id' => 'Maintenance requisitions must link to a Maintenance Ticket with damage evidence (Rule 7.1).']);
         }
 
-        $quotePath = $request->hasFile('quote_photo') ? $request->file('quote_photo')->store('quotes', 'public') : null;
+        $quotePath = $request->hasFile('quote_photo') ? $request->file('quote_photo')->store('quotes', 'local') : null;
         $lineItems = [];
         if (! empty($data['items'])) {
             foreach ($data['items'] as $row) {
@@ -326,8 +369,9 @@ class MaintenanceAndExpenseController extends Controller
     public function endorse(ExpenseRequisition $requisition, CentreScopeService $scope): RedirectResponse
     {
         $user = request()->user();
-        abort_unless($user->roleEnum()->canEndorseRequisition(), 403);
+        abort_unless($user->hasPermission('finance.requisitions.endorse'), 403);
         $scope->assertCanAccessCentre($user, (int) $requisition->centre_id);
+        abort_unless($requisition->status === 'submitted', 422, 'Only submitted requisitions can be endorsed.');
 
         $requisition->update([
             'status' => 'endorsed_centre',
@@ -340,13 +384,15 @@ class MaintenanceAndExpenseController extends Controller
         return back()->with('success', "{$requisition->req_no} endorsed cleanly.");
     }
 
-    public function approveAndDisburse(Request $request, ExpenseRequisition $requisition): RedirectResponse
+    public function approveAndDisburse(Request $request, ExpenseRequisition $requisition, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canApproveRequisition(), 403, 'Only Manager or Top Director can approve & disburse funds.');
+        abort_unless($user->hasPermission('finance.requisitions.approve'), 403, 'Only Manager or Top Director can approve & disburse funds.');
+        $scope->assertCanAccessCentre($user, (int) $requisition->centre_id);
+        abort_unless(in_array($requisition->status, ['submitted', 'endorsed_centre'], true) && $requisition->disbursement === null, 422, 'Requisition has already been decided or disbursed.');
 
         // Separation of duties: requester cannot solely self-approve
-        abort_if($requisition->requested_by === $user->id && ! $user->roleEnum()->canEditStaffAndRoles(), 403, 'You cannot approve your own requisition.');
+        abort_if($requisition->requested_by === $user->id && ! $user->hasPermission('settings.roles'), 403, 'You cannot approve your own requisition.');
 
         $data = $request->validate([
             'decision' => ['required', 'in:approve_disburse,reject'],
@@ -370,7 +416,7 @@ class MaintenanceAndExpenseController extends Controller
 
         $amount = (float) ($data['approved_total'] ?? $requisition->estimated_total);
         $managerLimit = AppSetting::intVal('manager_requisition_limit_tzs', 300000);
-        if ($amount > $managerLimit && ! $user->roleEnum()->canEditStaffAndRoles()) {
+        if ($amount > $managerLimit && ! $user->hasPermission('settings.roles')) {
             abort(403, 'Amount exceeds Manager approval limit (TZS '.number_format($managerLimit).'). Top Director approval is required.');
         }
 
@@ -412,6 +458,12 @@ class MaintenanceAndExpenseController extends Controller
 
         $disb = $requisition->disbursement;
         abort_unless($disb !== null, 422, 'Funds have not been disbursed yet.');
+        abort_unless(in_array($requisition->status, ['disbursed', 'retired_pending_verify'], true), 422, 'Closed or rejected requisitions cannot be retired.');
+        abort_unless(
+            (int) $disb->custodian_user_id === (int) $user->id || $user->hasPermission('finance.requisitions.approve'),
+            403,
+            'Only the funds custodian or HQ approver may submit Marejesho retirement.'
+        );
 
         $data = $request->validate([
             'actual_spent' => ['required', 'numeric', 'min:0'],
@@ -425,13 +477,14 @@ class MaintenanceAndExpenseController extends Controller
         $changeReturned = max(0.0, round($disbursed - $spent, 2));
         $excess = max(0.0, round($spent - $disbursed, 2));
 
-        $receiptPaths = [];
+        $existingRetirement = $disb->retirement;
+        $receiptPaths = $existingRetirement?->receipt_photo_paths ?? [];
         if ($request->hasFile('receipt_photo')) {
-            $receiptPaths[] = $request->file('receipt_photo')->store('receipts', 'public');
+            $receiptPaths[] = $request->file('receipt_photo')->store('receipts', 'local');
         }
         $afterPath = $request->hasFile('after_work_photo')
-            ? $request->file('after_work_photo')->store('maintenance', 'public')
-            : null;
+            ? $request->file('after_work_photo')->store('maintenance', 'local')
+            : $existingRetirement?->after_work_photo_path;
 
         $ret = ExpenseRetirement::updateOrCreate(
             ['disbursement_id' => $disb->id],
@@ -465,13 +518,20 @@ class MaintenanceAndExpenseController extends Controller
         return back()->with('success', 'Marejesho submitted! Change returned: TZS '.number_format($changeReturned));
     }
 
-    public function verifyRetirement(ExpenseRequisition $requisition): RedirectResponse
+    public function verifyRetirement(ExpenseRequisition $requisition, CentreScopeService $scope): RedirectResponse
     {
         $user = request()->user();
-        abort_unless($user->roleEnum()->canApproveRequisition(), 403);
+        abort_unless($user->hasPermission('finance.requisitions.approve'), 403);
+        $scope->assertCanAccessCentre($user, (int) $requisition->centre_id);
+        abort_unless($requisition->status === 'retired_pending_verify', 422, 'Requisition is not awaiting retirement verification.');
 
         $ret = $requisition->disbursement?->retirement;
         abort_unless($ret !== null, 422, 'No retirement submitted yet.');
+        abort_if(
+            (int) $ret->submitted_by === (int) $user->id && ! $user->hasPermission('settings.roles'),
+            403,
+            'You cannot verify your own retirement.'
+        );
 
         DB::transaction(function () use ($requisition, $ret, $user) {
             $ret->update([
@@ -496,5 +556,42 @@ class MaintenanceAndExpenseController extends Controller
         AuditLogger::record('requisition.verified_closed', $requisition, (int) $requisition->centre_id);
 
         return back()->with('success', "{$requisition->req_no} verified balanced & closed!");
+    }
+
+    /**
+     * Download Official Payment Voucher & Marejesho Retirement Slip PDF (/requisitions/{requisition}/pdf)
+     */
+    public function downloadVoucherPdf(
+        Request $request,
+        ExpenseRequisition $requisition,
+        CentreScopeService $scope,
+        AuthorizationService $authz,
+        CompanyProfileService $profileSvc
+    ): \Illuminate\Http\Response {
+        $user = $request->user();
+        abort_unless($authz->canAccessRequisitions($user), 403, 'Expense requisitions are restricted.');
+        $scope->assertCanAccessCentre($user, (int) $requisition->centre_id);
+
+        $requisition->load([
+            'centre',
+            'maintenanceTicket',
+            'items',
+            'requester',
+            'endorser',
+            'approver',
+            'disbursement.custodian',
+            'disbursement.retirement.submitter',
+            'disbursement.retirement.verifier',
+        ]);
+
+        $companyProfile = $profileSvc->get();
+        $currency = $companyProfile['currency'];
+
+        $pdf = Pdf::loadView('requisitions.pdf-voucher', compact('requisition', 'companyProfile', 'currency'))
+            ->setPaper('a4', 'portrait');
+
+        $safeNo = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $requisition->req_no) ?: 'VOUCHER';
+
+        return $pdf->download("Voucher-{$safeNo}.pdf");
     }
 }

@@ -107,6 +107,7 @@
             <label class="block text-[11px] font-semibold text-slate-500 mb-1">{{ __('shms.filter_status') }}</label>
             <div class="flex gap-1 overflow-x-auto pb-1">
                 <button type="button" class="rc-filter-chip active whitespace-nowrap px-2.5 py-1 min-h-[32px] rounded-md bg-[#0D9488] text-white text-[11px] font-semibold cursor-pointer" data-filter="all">{{ __('shms.filter_all') }}</button>
+                <button type="button" class="rc-filter-chip whitespace-nowrap px-2.5 py-1 min-h-[32px] rounded-md border border-amber-200 bg-amber-50 text-amber-900 text-[11px] font-semibold hover:bg-amber-100 cursor-pointer" data-filter="exceptions">Exceptions Only</button>
                 @foreach($statuses as $val => $info)
                     <button type="button" class="rc-filter-chip whitespace-nowrap px-2.5 py-1 min-h-[32px] rounded-md border border-slate-200 bg-white text-slate-600 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer" data-filter="{{ $val }}">
                         {{ $info['label'] }}
@@ -148,57 +149,80 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-50/50">
-                @forelse($admissions as $adm)
-                    @php
-                        $existingLog = $existingLogs->get($adm->id);
-                        $current = $existingLog?->status ?? 'present';
-                        $existingNote = $existingLog?->note ?? '';
-                        $bedLabel = $adm->bed?->displayLabel() ?? '—';
-                    @endphp
-                    <tr class="rc-row group hover:bg-slate-50/50 border-b border-slate-50/50 transition-colors" data-id="{{ $adm->id }}" data-name="{{ strtolower($adm->client->displayName().' '.$adm->client->client_code.' '.$bedLabel) }}">
-                        <td class="py-3 px-3 whitespace-nowrap">
-                            <div class="font-bold text-slate-900">{{ $adm->client->displayName() }}</div>
-                            <div class="font-mono text-[10px] text-slate-400">{{ $adm->client->client_code }}</div>
-                        </td>
-                        <td class="py-3 px-3 font-mono text-[10px] text-slate-600 text-center whitespace-nowrap">
-                            {{ $bedLabel }}
-                        </td>
-                        <td class="py-3 px-3">
-                            <div class="rc-segmented inline-grid grid-cols-5 gap-0.5 w-full"
-                                 @if($isLocked && !$canOverride) data-disabled="true" title="{{ __('shms.roll_call_locked') }}" @endif>
-                                @foreach($statuses as $val => $info)
-                                    <button type="button"
-                                            class="rc-status-btn px-2 py-1.5 min-h-[38px] rounded-md text-[10px] font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed {{ $val === $current ? 'bg-[#0F172A] text-white border-[#0F172A]' : (match($info['tone']) {
-                                                'emerald' => 'text-emerald-700 border-emerald-200 hover:bg-emerald-50',
-                                                'amber' => 'text-amber-700 border-amber-200 hover:bg-amber-50',
-                                                'red' => 'text-rose-700 border-rose-200 hover:bg-rose-50',
-                                                'rose' => 'text-red-700 border-red-200 hover:bg-red-50',
-                                                default => 'text-slate-600 border-slate-200 hover:bg-slate-50',
-                                            }) }} {{ ($val === 'absent_missing' && $current === 'absent_missing') ? 'bg-red-50 text-red-800 border-red-300' : '' }}"
-                                            @if($isLocked && !$canOverride) disabled title="{{ __('shms.roll_call_locked') }}" @endif
-                                            onclick="rcSelectStatus(this, '{{ $adm->id }}', '{{ $val }}')"
-                                            aria-pressed="{{ $val === $current ? 'true' : 'false' }}"
-                                            data-status="{{ $val }}">
-                                        <span class="block">{!! $info['icon'] !!}</span>
-                                        <span class="block text-[9px] leading-tight">{{ $info['label'] }}</span>
+                @forelse(($admissionsByRoom ?? collect(['All Residents' => $admissions])) as $roomGroupName => $roomAdmissions)
+                    @php $roomKey = 'rm-' . md5((string) $roomGroupName); @endphp
+                    <tr class="rc-room-header bg-slate-100/90 border-y border-slate-200" data-room-group="{{ $roomKey }}">
+                        <td colspan="4" class="py-2 px-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-bold text-[#0F172A] text-[11.5px] uppercase tracking-wide">
+                                    {{ $roomGroupName }} <span class="font-mono text-[10.5px] text-slate-500 font-normal">({{ $roomAdmissions->count() }} residents)</span>
+                                </span>
+                                @if(!$isLocked || $canOverride)
+                                    <button type="button" onclick="rcMarkRoomPresent('{{ $roomKey }}')" class="px-2.5 py-1 rounded-md border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-700 text-[10.5px] font-bold cursor-pointer">
+                                        Room Present &#10003;
                                     </button>
-                                @endforeach
-                                <input type="hidden" name="statuses[{{ $adm->id }}]" value="{{ $current }}" class="rc-status-input">
-                            </div>
-                            <p class="mt-1 text-[10px] text-slate-400 font-mono rc-status-caption">{{ $statuses[$current]['label'] ?? __('shms.present') }}</p>
-                        </td>
-                        <td class="py-3 px-3">
-                            <button type="button" class="rc-note-toggle inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition shrink-0 cursor-pointer" aria-label="{{ __('shms.roll_note_add') }}" aria-expanded="false" onclick="rcToggleNote('{{ $adm->id }}')">
-                                <svg class="w-3.5 h-3.5 text-current" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
-                            </button>
-                            <div id="rc-note-{{ $adm->id }}" class="rc-note-field hidden mt-1.5">
-                                <label class="sr-only" for="rc-note-input-{{ $adm->id }}">{{ __('shms.roll_note') }} {{ $adm->client->displayName() }}</label>
-                                <input id="rc-note-input-{{ $adm->id }}" type="text" name="notes[{{ $adm->id }}]" value="{{ $existingNote }}"
-                                       placeholder="{{ __('shms.roll_note_2') }}"
-                                       class="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] focus:ring-2 focus:ring-[#0D9488] outline-none">
+                                @endif
                             </div>
                         </td>
                     </tr>
+                    @foreach($roomAdmissions as $adm)
+                        @php
+                            $existingLog = $existingLogs->get($adm->id);
+                            $activePass = isset($activeHomePasses) ? $activeHomePasses->get($adm->id) : null;
+                            $current = $existingLog?->status ?? ($activePass ? 'authorized_leave' : 'present');
+                            $existingNote = $existingLog?->note ?? ($activePass ? ('On Home Pass — Due ' . ($activePass->expected_return_at?->format('d M H:i') ?? 'TBD')) : '');
+                            $bedLabel = $adm->bed?->displayLabel() ?? '—';
+                        @endphp
+                        <tr class="rc-row group hover:bg-slate-50/50 border-b border-slate-50/50 transition-colors" data-room="{{ $roomKey }}" data-id="{{ $adm->id }}" data-name="{{ strtolower($adm->client->displayName().' '.$adm->client->client_code.' '.$bedLabel) }}">
+                            <td class="py-3 px-3 whitespace-nowrap">
+                                <div class="font-bold text-slate-900">
+                                    {{ $adm->client->displayName() }}
+                                    @if($activePass)
+                                        <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[9.5px] font-bold">ON HOME PASS</span>
+                                    @endif
+                                </div>
+                                <div class="font-mono text-[10px] text-slate-400">{{ $adm->client->client_code }}</div>
+                            </td>
+                            <td class="py-3 px-3 font-mono text-[10px] text-slate-600 text-center whitespace-nowrap">
+                                {{ $bedLabel }}
+                            </td>
+                            <td class="py-3 px-3">
+                                <div class="rc-segmented inline-grid grid-cols-5 gap-0.5 w-full"
+                                     @if($isLocked && !$canOverride) data-disabled="true" title="{{ __('shms.roll_call_locked') }}" @endif>
+                                    @foreach($statuses as $val => $info)
+                                        <button type="button"
+                                                class="rc-status-btn px-2 py-1.5 min-h-[38px] rounded-md text-[10px] font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed {{ $val === $current ? 'bg-[#0F172A] text-white border-[#0F172A]' : (match($info['tone']) {
+                                                    'emerald' => 'text-emerald-700 border-emerald-200 hover:bg-emerald-50',
+                                                    'amber' => 'text-amber-700 border-amber-200 hover:bg-amber-50',
+                                                    'red' => 'text-rose-700 border-rose-200 hover:bg-rose-50',
+                                                    'rose' => 'text-red-700 border-red-200 hover:bg-red-50',
+                                                    default => 'text-slate-600 border-slate-200 hover:bg-slate-50',
+                                                }) }} {{ ($val === 'absent_missing' && $current === 'absent_missing') ? 'bg-red-50 text-red-800 border-red-300' : '' }}"
+                                                @if($isLocked && !$canOverride) disabled title="{{ __('shms.roll_call_locked') }}" @endif
+                                                onclick="rcSelectStatus(this, '{{ $adm->id }}', '{{ $val }}')"
+                                                aria-pressed="{{ $val === $current ? 'true' : 'false' }}"
+                                                data-status="{{ $val }}">
+                                            <span class="block">{!! $info['icon'] !!}</span>
+                                            <span class="block text-[9px] leading-tight">{{ $info['label'] }}</span>
+                                        </button>
+                                    @endforeach
+                                    <input type="hidden" name="statuses[{{ $adm->id }}]" value="{{ $current }}" class="rc-status-input">
+                                </div>
+                                <p class="mt-1 text-[10px] text-slate-400 font-mono rc-status-caption">{{ $statuses[$current]['label'] ?? __('shms.present') }}</p>
+                            </td>
+                            <td class="py-3 px-3">
+                                <button type="button" class="rc-note-toggle inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition shrink-0 cursor-pointer" aria-label="{{ __('shms.roll_note_add') }}" aria-expanded="false" onclick="rcToggleNote('{{ $adm->id }}')">
+                                    <svg class="w-3.5 h-3.5 text-current" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                </button>
+                                <div id="rc-note-{{ $adm->id }}" class="rc-note-field {{ $existingNote !== '' ? '' : 'hidden' }} mt-1.5">
+                                    <label class="sr-only" for="rc-note-input-{{ $adm->id }}">{{ __('shms.roll_note') }} {{ $adm->client->displayName() }}</label>
+                                    <input id="rc-note-input-{{ $adm->id }}" type="text" name="notes[{{ $adm->id }}]" value="{{ $existingNote }}"
+                                           placeholder="{{ __('shms.roll_note_2') }}"
+                                           class="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] focus:ring-2 focus:ring-[#0D9488] outline-none">
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
                 @empty
                     <tr><td colspan="4" class="py-12 px-3 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
                 @endforelse
@@ -400,12 +424,31 @@
         if (el) el.textContent = present;
     }
 
+    function rcSyncRoomHeaders() {
+        document.querySelectorAll('.rc-room-header').forEach(hdr => {
+            const rk = hdr.dataset.roomGroup;
+            const anyVisible = Array.from(document.querySelectorAll('.rc-row[data-room="' + rk + '"]')).some(r => !r.classList.contains('hidden'));
+            hdr.classList.toggle('hidden', !anyVisible);
+        });
+    }
+
+    function rcMarkRoomPresent(roomKey) {
+        if (rcDisabled) return;
+        document.querySelectorAll('.rc-row[data-room="' + roomKey + '"]').forEach(row => {
+            rcSetRowStatus(row, 'present');
+        });
+        updatePresentCount();
+        markUnsaved();
+        rcPersistDraft();
+    }
+
     // Search filter
     document.getElementById('rcSearch')?.addEventListener('input', function () {
         const q = this.value.trim().toLowerCase();
         document.querySelectorAll('.rc-row').forEach(row => {
             row.classList.toggle('hidden', !!(q && !(row.dataset.name || '').includes(q)));
         });
+        rcSyncRoomHeaders();
     });
 
     // Status filter chips
@@ -420,8 +463,12 @@
             const f = this.dataset.filter;
             document.querySelectorAll('.rc-row').forEach(row => {
                 const inp = row.querySelector('input.rc-status-input');
-                row.classList.toggle('hidden', f !== 'all' && inp.value !== f);
+                const hide = f === 'exceptions'
+                    ? inp.value === 'present'
+                    : (f !== 'all' && inp.value !== f);
+                row.classList.toggle('hidden', hide);
             });
+            rcSyncRoomHeaders();
         });
     });
 

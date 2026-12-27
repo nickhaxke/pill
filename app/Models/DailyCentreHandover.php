@@ -10,12 +10,16 @@ class DailyCentreHandover extends Model
     protected $fillable = [
         'centre_id',
         'log_date',
+        'shift_type',
         'summary_notes',
         'urgent_flags',
         'submitted_by',
         'verified_by',
+        'acknowledged_by',
         'submitted_at',
         'verified_at',
+        'acknowledged_at',
+        'acknowledgment_notes',
     ];
 
     protected function casts(): array
@@ -24,6 +28,7 @@ class DailyCentreHandover extends Model
             'log_date' => 'date',
             'submitted_at' => 'datetime',
             'verified_at' => 'datetime',
+            'acknowledged_at' => 'datetime',
         ];
     }
 
@@ -40,5 +45,10 @@ class DailyCentreHandover extends Model
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function acknowledger(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'acknowledged_by');
     }
 }

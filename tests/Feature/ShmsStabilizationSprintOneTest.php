@@ -251,7 +251,9 @@ class ShmsStabilizationSprintOneTest extends TestCase
         $this->assertTrue(Schema::hasTable('admission_intakes'));
         $this->assertTrue(Schema::hasColumn('admission_intakes', 'emergency_bypass_approved'));
         $this->assertTrue(Schema::hasTable('clinical_referrals'));
-        Artisan::call('migrate:rollback', ['--step' => 5]);
+        $this->assertTrue(Schema::hasTable('house_room_inspections'));
+        Artisan::call('migrate:rollback', ['--step' => 6]);
+        $this->assertFalse(Schema::hasTable('house_room_inspections'));
         $this->assertFalse(Schema::hasTable('clinical_referrals'));
         $this->assertFalse(Schema::hasTable('admission_intakes'));
         $this->assertFalse(Schema::hasColumn('centres', 'deleted_at'));
@@ -260,5 +262,6 @@ class ShmsStabilizationSprintOneTest extends TestCase
         $this->assertTrue(Schema::hasTable('admission_intakes'));
         $this->assertTrue(Schema::hasColumn('admission_intakes', 'emergency_bypass_approved'));
         $this->assertTrue(Schema::hasTable('clinical_referrals'));
+        $this->assertTrue(Schema::hasTable('house_room_inspections'));
     }
 }

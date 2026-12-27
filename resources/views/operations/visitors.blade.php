@@ -24,9 +24,10 @@
                     'all' => __('shms.filter_all'),
                     'visitor' => __('shms.filter_visitors'),
                     'home_pass' => __('shms.filter_home_passes'),
+                    'overdue' => 'Overdue' . (($overdueCount ?? 0) > 0 ? ' (' . $overdueCount . ')' : ''),
                 ] as $tKey => $tLbl)
-                    <a href="{{ route('operations.visitors', ['type' => $tKey, 'centre_id' => $centreId]) }}" aria-current="{{ $filterType === $tKey ? 'page' : 'false' }}"
-                       class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-md transition {{ $filterType === $tKey ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">
+                    <a href="{{ route('operations.visitors', array_filter(['type' => $tKey, 'centre_id' => $centreId, 'q' => $search ?? null])) }}" aria-current="{{ $filterType === $tKey ? 'page' : 'false' }}"
+                       class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-md transition {{ $filterType === $tKey ? ($tKey === 'overdue' ? 'bg-[#DC2626] text-white' : 'bg-[#0F172A] text-white') : ($tKey === 'overdue' && ($overdueCount ?? 0) > 0 ? 'text-[#DC2626] hover:bg-red-50' : 'text-slate-600 hover:text-slate-900') }}">
                         {{ $tLbl }}
                     </a>
                 @endforeach
@@ -40,11 +41,17 @@
     </div>
 
     {{-- Search --}}
-    <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+    <form method="GET" action="{{ route('operations.visitors') }}" class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <input type="hidden" name="type" value="{{ $filterType }}">
+        <input type="hidden" name="centre_id" value="{{ $centreId }}">
         <label for="visitorSearch" class="sr-only">{{ __('shms.search_visitors') }}</label>
-        <input id="visitorSearch" type="search" placeholder="{{ __('shms.search_visitors') }}"
-               class="w-full max-w-sm rounded-lg border border-slate-300 bg-slate-50 focus:bg-white px-3 py-1.5 min-h-[36px] text-xs focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
-    </div>
+        <input id="visitorSearch" type="search" name="q" value="{{ $search ?? '' }}" placeholder="{{ __('shms.search_visitors') }}"
+               class="flex-1 min-w-[220px] max-w-md rounded-lg border border-slate-300 bg-slate-50 focus:bg-white px-3 py-1.5 min-h-[36px] text-xs focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
+        <button type="submit" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">Search</button>
+        @if(($search ?? '') !== '' || $filterType !== 'all')
+            <a href="{{ route('operations.visitors', ['centre_id' => $centreId]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Reset</a>
+        @endif
+    </form>
 
     {{-- Dense Visitors & Home Passes Table --}}
     <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
@@ -64,21 +71,9 @@
                 <tbody class="divide-y divide-slate-100" id="visitorTableBody">
                     @forelse($visits as $vp)
                         @php
-                            $isOverdue = $vp->status === 'active' && $vp->entry_type === 'home_pass' && $vp->expected_return_at && $vp->expected_return_at->isPast() && !$vp->is_overnight;
-                            $vpPassPayload = [
-                                'client' => $vp->client->displayName(),
-                                'code' => $vp->client->client_code,
-                                'type' => $vp->entry_type,
-                                'visitor' => $vp->visitor_or_escort_name,
-                                'relation' => $vp->relationship,
-                                'phone' => $vp->phone,
-                                'started' => $vp->started_at?->format('d M Y H:i'),
-                                'expected' => $vp->expected_return_at?->format('d M Y H:i'),
-                                'overnight' => (bool) $vp->is_overnight,
-                                'centre' => $vp->centre?->name,
-                            ];
+                            $isOverdue = $vp->status === 'active' && $vp->entry_type === 'home_pass' && $vp->expected_return_at && $vp->expected_return_at->isPast();
                         @endphp
-                        <tr class="hover:bg-slate-50/70"
+                        <tr class="hover:bg-slate-50/70 {{ $isOverdue ? 'bg-red-50/40' : '' }}"
                             data-visitor-search="{{ strtolower(($vp->client->displayName() ?? '') . ' ' . ($vp->visitor_or_escort_name ?? '') . ' ' . ($vp->phone ?? '') . ' ' . $vp->entry_type) }}">
                             <td class="px-4 py-2.5">
                                 <a href="{{ route('clients.show', $vp->client_id) }}" class="font-bold text-slate-900 hover:text-[#0D9488]">
@@ -129,8 +124,15 @@
                             <td class="px-4 py-2.5 text-right">
                                 @if($vp->status === 'active')
                                     <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                                        <button type="button" onclick="printVisitorPass(this)"
-                                                data-pass="{{ json_encode($vpPassPayload) }}"
+                                        @if($isOverdue)
+                                            <form method="POST" action="{{ route('operations.visitors.escalate', $vp) }}">
+                                                @csrf
+                                                <button type="submit" class="px-2 py-1.5 min-h-[32px] rounded-md bg-[#DC2626] hover:bg-red-700 text-white text-[11px] font-bold cursor-pointer">
+                                                    Alert HQ
+                                                </button>
+                                            </form>
+                                        @endif
+                                        <button type="button" onclick="shmsDirectPrintGatePass('{{ route('operations.visitors.print', $vp) }}', this)"
                                                 class="px-2 py-1.5 min-h-[32px] rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
                                             {{ __('shms.print_pass') }}
                                         </button>
@@ -160,6 +162,9 @@
                 </tbody>
             </table>
         </div>
+        @if($visits->hasPages())
+            <div class="px-4 py-3 border-t border-slate-100">{{ $visits->links() }}</div>
+        @endif
         <p id="visitorSearchEmpty" class="hidden px-4 py-6 text-center text-xs text-slate-500">{{ __('shms.no_visitors_match') }}</p>
     </div>
 </div>
@@ -177,7 +182,10 @@
             <div class="flex-1 overflow-y-auto p-5 space-y-3.5">
                 @include('clients.partials.form-errors')
                 <div>
-                    <label for="visitorAdmSelect" class="block font-semibold text-slate-700 mb-1">{{ __('shms.resident') }} *</label>
+                    <label for="visitorAdmFilter" class="block font-semibold text-slate-700 mb-1">{{ __('shms.resident') }} *</label>
+                    <input id="visitorAdmFilter" type="search" placeholder="Type resident name or SH code..."
+                           oninput="filterVisitorResidentSelect(this.value)"
+                           class="w-full mb-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:bg-white focus:border-[#0D9488] outline-none">
                     <select name="admission_id" id="visitorAdmSelect" onchange="checkProbationResident(this)" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] bg-white">
                         @foreach($admissions as $adm)
                             <option value="{{ $adm->id }}" data-probation="{{ $adm->isInProbation() ? '1' : '0' }}" data-day="{{ $adm->stayDayCount() }}">
@@ -310,6 +318,42 @@ function checkProbationResident(select) {
     if (notice && opt) {
         notice.classList.toggle('hidden', opt.dataset.probation !== '1');
     }
+}
+
+function filterVisitorResidentSelect(q) {
+    const query = (q || '').trim().toLowerCase();
+    const sel = document.getElementById('visitorAdmSelect');
+    if (!sel) return;
+    let firstVis = null;
+    Array.from(sel.options).forEach(opt => {
+        const ok = !query || opt.text.toLowerCase().includes(query);
+        opt.hidden = !ok;
+        if (ok && !firstVis) firstVis = opt;
+    });
+    if (firstVis && sel.selectedOptions[0]?.hidden) {
+        sel.value = firstVis.value;
+        checkProbationResident(sel);
+    }
+}
+
+function shmsDirectPrintGatePass(url, btn) {
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Printing...';
+    let frame = document.getElementById('shmsGatePassPrintFrame');
+    if (frame) frame.remove();
+    frame = document.createElement('iframe');
+    frame.id = 'shmsGatePassPrintFrame';
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+    frame.onload = function () {
+        setTimeout(() => {
+            try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+            catch (e) { window.open(url, '_blank'); }
+            finally { btn.disabled = false; btn.textContent = orig; }
+        }, 250);
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
 }
 
 function printVisitorPass(btn) {

@@ -186,8 +186,9 @@
                     ];
             } else {
                 $breadcrumbs = [
-                    ['label' => __('shms.nav_house_ops'), 'url' => route('operations.roll-call'), 'active' => false],
+                    ['label' => __('shms.nav_house_ops'), 'url' => route('operations.hub'), 'active' => false],
                     ['label' => match($routeName) {
+                        'operations.hub' => app()->getLocale() === 'sw' ? 'Kituo cha Nyumba (Hub)' : 'House Operations Hub',
                         'operations.roll-call' => __('shms.nav_roll_call'),
                         'operations.roll-call.store' => __('shms.nav_roll_call'),
                         'operations.sessions' => __('shms.nav_sessions'),

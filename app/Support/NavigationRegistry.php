@@ -181,6 +181,15 @@ class NavigationRegistry
                 'icon' => 'check_circle',
                 'items' => [
                     [
+                        'key' => 'ops_hub',
+                        'label' => app()->getLocale() === 'sw' ? 'Kituo cha Nyumba (Hub)' : 'House Operations Hub',
+                        'url' => route('operations.hub'),
+                        'route' => 'operations.hub',
+                        'permission' => 'operations.write',
+                        'allowed' => $has('operations.write') && ! $isPurePsych,
+                        'active' => $req->routeIs('operations.hub'),
+                    ],
+                    [
                         'key' => 'ops_roll_call',
                         'label' => __('shms.nav_sub_ops_roll_call'),
                         'url' => route('operations.roll-call'),

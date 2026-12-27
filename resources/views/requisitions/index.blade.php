@@ -49,6 +49,43 @@
         </div>
     @endif
 
+    {{-- Institutional House Funds KPI Strip --}}
+    @if(!empty($fundStats))
+        @php $fCur = $fundStats['currency'] ?? 'TZS'; @endphp
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Disbursed (This Month)</div>
+                <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fCur }} {{ number_format((float) $fundStats['disbursed_this_month'], 0) }}</div>
+                <div class="mt-1 text-[11px] text-[#0D9488] font-medium">Institutional House Ops Funds</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Active Cash in Hand</div>
+                <div class="mt-1 font-mono text-xl font-extrabold text-[#D97706]">{{ $fCur }} {{ number_format((float) $fundStats['active_cash_in_hand'], 0) }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Unretired staff advances</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Pending Approvals</div>
+                <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fundStats['pending_approvals'] }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Submitted &amp; endorsed requests</div>
+            </div>
+            <div class="bg-white border {{ $fundStats['overdue_count'] > 0 ? 'border-red-300 bg-red-50/20' : 'border-slate-200' }} rounded-2xl p-4">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Overdue Marejesho (&gt;72h)</div>
+                <div class="mt-1 font-mono text-xl font-extrabold {{ $fundStats['overdue_count'] > 0 ? 'text-[#DC2626]' : 'text-emerald-700' }}">{{ $fundStats['overdue_count'] }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Rule 7.3 custodian lock status</div>
+            </div>
+        </div>
+        @if(!empty($fundStats['spend_by_category']))
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span class="font-bold uppercase tracking-wider text-slate-400 mr-1">Spend by Category:</span>
+                @foreach($fundStats['spend_by_category'] as $scKey => $scAmt)
+                    <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700">
+                        {{ $catKey($scKey) }}: <strong class="font-mono text-[#0F172A]">{{ $fCur }} {{ number_format((float) $scAmt, 0) }}</strong>
+                    </span>
+                @endforeach
+            </div>
+        @endif
+    @endif
+
     {{-- Status filters --}}
     <div class="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center gap-1 text-xs" role="tablist" aria-label="{{ __('shms.status') }}">
         <button type="button" role="tab" aria-selected="true" onclick="filterReqStatus('all', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer">{{ __('shms.all') }}</button>
@@ -145,6 +182,7 @@
                                             <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
                                         </form>
                                     @endif
+                                    <a href="{{ route('requisitions.pdf', $req) }}" class="px-2 py-1 min-h-[32px] inline-flex items-center rounded border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-bold">Voucher PDF</a>
                                     <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 min-h-[32px] rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
                                 </div>
                             </td>

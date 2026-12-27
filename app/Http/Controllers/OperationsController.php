@@ -6,17 +6,23 @@ use App\Models\Admission;
 use App\Models\AuditLog;
 use App\Models\BehaviorIncident;
 use App\Models\DailyCentreHandover;
+use App\Models\DailyMealLog;
 use App\Models\DailyRollCall;
+use App\Models\ExpenseDisbursement;
+use App\Models\HouseRoomInspection;
 use App\Models\MaintenanceTicket;
 use App\Models\ProgramSession;
 use App\Models\ResidentVisitPass;
+use App\Models\RoomBed;
 use App\Models\ServiceTariff;
 use App\Models\SessionAttendance;
 use App\Models\SystemLookup;
+use App\Services\AccountabilityService;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
+use App\Services\CompanyProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +31,164 @@ use Illuminate\View\View;
 
 class OperationsController extends Controller
 {
+    /**
+     * Unified House Operations Hub (/operations) — Single Daily Command Center
+     */
+    public function hub(Request $request, CentreScopeService $scope, AccountabilityService $acc): View
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+
+        $scopedIds = $scope->activeScopeCentreIds($user);
+        $accessibleCentres = $scope->accessibleCentres($user);
+        $today = today()->toDateString();
+
+        $activeResidentsCount = Admission::whereIn('centre_id', $scopedIds)->where('admission_status', 'active')->count();
+        $totalBeds = RoomBed::whereIn('centre_id', $scopedIds)->count();
+        $occupiedBeds = RoomBed::whereIn('centre_id', $scopedIds)->where('status', 'occupied')->count();
+
+        $amRollLogs = DailyRollCall::whereIn('centre_id', $scopedIds)->whereDate('roll_date', $today)->where('shift', 'morning')->get();
+        $pmRollLogs = DailyRollCall::whereIn('centre_id', $scopedIds)->whereDate('roll_date', $today)->where('shift', 'evening')->get();
+        $latestRoll = $pmRollLogs->isNotEmpty() ? $pmRollLogs : $amRollLogs;
+        $presentToday = $latestRoll->where('status', 'present')->count();
+        $missingToday = DailyRollCall::with(['client', 'centre'])
+            ->whereIn('centre_id', $scopedIds)
+            ->whereDate('roll_date', $today)
+            ->where('status', 'absent_missing')
+            ->get();
+        $sickOrHospitalToday = $latestRoll->whereIn('status', ['sick', 'hospital'])->count();
+
+        $activeVisits = ResidentVisitPass::with(['client', 'centre'])
+            ->whereIn('centre_id', $scopedIds)
+            ->where('status', 'active')
+            ->orderByDesc('started_at')
+            ->get();
+        $activeVisitorsCount = $activeVisits->where('entry_type', 'visitor')->count();
+        $activeHomePasses = $activeVisits->where('entry_type', 'home_pass');
+        $overdueHomePasses = $activeHomePasses->filter(
+            fn (ResidentVisitPass $vp) => $vp->expected_return_at && $vp->expected_return_at->isPast()
+        )->values();
+
+        $openIncidents = BehaviorIncident::with(['client', 'centre', 'reporter'])
+            ->whereIn('centre_id', $scopedIds)
+            ->whereNull('reviewed_at')
+            ->orderByRaw("CASE WHEN severity = 'critical' THEN 0 WHEN severity = 'medium' THEN 1 ELSE 2 END")
+            ->orderByDesc('occurred_at')
+            ->limit(10)
+            ->get();
+        $openIncidentsCount = BehaviorIncident::whereIn('centre_id', $scopedIds)->whereNull('reviewed_at')->count();
+
+        $todaySweepsCount = HouseRoomInspection::whereIn('centre_id', $scopedIds)->whereDate('inspection_date', $today)->count();
+        $todaySweepsIssues = HouseRoomInspection::whereIn('centre_id', $scopedIds)
+            ->whereDate('inspection_date', $today)
+            ->where(fn ($q) => $q->where('contraband_status', 'found')->orWhere('safety_status', 'repair_needed')->orWhere('cleanliness_status', 'needs_attention'))
+            ->count();
+
+        $todayMealsCount = DailyMealLog::whereIn('centre_id', $scopedIds)->whereDate('meal_date', $today)->count();
+        $todaySessionsCount = ProgramSession::whereIn('centre_id', $scopedIds)->whereDate('session_date', $today)->count();
+
+        $todayHandovers = DailyCentreHandover::with(['centre', 'submitter', 'acknowledger'])
+            ->whereIn('centre_id', $scopedIds)
+            ->whereDate('log_date', $today)
+            ->get();
+        $unacknowledgedHandovers = DailyCentreHandover::with(['centre', 'submitter'])
+            ->whereIn('centre_id', $scopedIds)
+            ->whereNull('acknowledged_at')
+            ->orderByDesc('log_date')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $openTickets = MaintenanceTicket::with(['centre', 'reporter'])
+            ->whereIn('centre_id', $scopedIds)
+            ->where('status', '!=', 'verified_closed')
+            ->orderByRaw("CASE WHEN urgency = 'critical' THEN 0 WHEN urgency = 'medium' THEN 1 ELSE 2 END")
+            ->latest('id')
+            ->limit(8)
+            ->get();
+        $openTicketsCount = MaintenanceTicket::whereIn('centre_id', $scopedIds)->where('status', '!=', 'verified_closed')->count();
+
+        $activeAdvances = ExpenseDisbursement::with(['requisition.centre', 'custodian'])
+            ->whereHas('requisition', fn ($q) => $q->whereIn('centre_id', $scopedIds)->where('status', 'disbursed'))
+            ->get();
+        $activeCashHeld = (float) $activeAdvances->sum('disbursed_amount');
+        $overdueAdvances = $acc->overdueUnretiredDisbursements()
+            ->filter(fn ($d) => $d->requisition && in_array((int) $d->requisition->centre_id, $scopedIds, true))
+            ->values();
+
+        $recentSweeps = HouseRoomInspection::with(['centre', 'inspector'])
+            ->whereIn('centre_id', $scopedIds)
+            ->orderByDesc('inspection_date')
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get();
+
+        $checklist = [
+            [
+                'step' => '1. AM Roll Call',
+                'status' => $amRollLogs->count() >= max(1, $activeResidentsCount) ? 'done' : ($amRollLogs->isNotEmpty() ? 'partial' : 'pending'),
+                'meta' => $amRollLogs->count().'/'.$activeResidentsCount,
+                'url' => route('operations.roll-call', ['shift' => 'morning']),
+            ],
+            [
+                'step' => '2. Dorm & Contraband Sweep',
+                'status' => $todaySweepsCount > 0 ? ($todaySweepsIssues > 0 ? 'alert' : 'done') : 'pending',
+                'meta' => $todaySweepsCount > 0 ? $todaySweepsCount.' room(s)' : 'Not done',
+                'url' => route('operations.incidents', ['tab' => 'sweeps']),
+            ],
+            [
+                'step' => '3. Daily Meals',
+                'status' => $todayMealsCount >= 3 ? 'done' : ($todayMealsCount > 0 ? 'partial' : 'pending'),
+                'meta' => $todayMealsCount.' logged',
+                'url' => $user->hasPermission('kitchen.manage') ? route('kitchen.meals') : route('operations.hub'),
+            ],
+            [
+                'step' => '4. Recovery Sessions',
+                'status' => $todaySessionsCount > 0 ? 'done' : 'pending',
+                'meta' => $todaySessionsCount.' today',
+                'url' => route('operations.sessions'),
+            ],
+            [
+                'step' => '5. PM Roll Call',
+                'status' => $pmRollLogs->count() >= max(1, $activeResidentsCount) ? 'done' : ($pmRollLogs->isNotEmpty() ? 'partial' : 'pending'),
+                'meta' => $pmRollLogs->count().'/'.$activeResidentsCount,
+                'url' => route('operations.roll-call', ['shift' => 'evening']),
+            ],
+            [
+                'step' => '6. Shift Handover',
+                'status' => $todayHandovers->isNotEmpty() ? 'done' : 'pending',
+                'meta' => $todayHandovers->count().' submitted',
+                'url' => route('operations.handover'),
+            ],
+        ];
+
+        return view('operations.hub', compact(
+            'accessibleCentres',
+            'activeResidentsCount',
+            'totalBeds',
+            'occupiedBeds',
+            'amRollLogs',
+            'pmRollLogs',
+            'presentToday',
+            'missingToday',
+            'sickOrHospitalToday',
+            'activeVisitorsCount',
+            'activeHomePasses',
+            'overdueHomePasses',
+            'openIncidents',
+            'openIncidentsCount',
+            'todaySweepsCount',
+            'todaySweepsIssues',
+            'recentSweeps',
+            'unacknowledgedHandovers',
+            'openTickets',
+            'openTicketsCount',
+            'activeCashHeld',
+            'overdueAdvances',
+            'checklist',
+        ));
+    }
+
     public function rollCall(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
@@ -49,6 +213,18 @@ class OperationsController extends Controller
             ->get()
             ->keyBy('admission_id');
 
+        // Auto-detect residents currently out on an active Home Pass so Roll Call pre-highlights Authorized Leave!
+        $activeHomePasses = ResidentVisitPass::query()
+            ->where('centre_id', $centreId)
+            ->where('entry_type', 'home_pass')
+            ->where('status', 'active')
+            ->get()
+            ->keyBy('admission_id');
+
+        $admissionsByRoom = $admissions->groupBy(function (Admission $adm) {
+            return $adm->bed?->room_name ?: ($adm->bed?->room_code ?: 'Unassigned Room');
+        })->sortKeys();
+
         $isTimeLocked = $this->isRollDateLocked($centreId, $rollDate);
 
         return view('operations.roll-call', compact(
@@ -57,7 +233,9 @@ class OperationsController extends Controller
             'rollDate',
             'shift',
             'admissions',
+            'admissionsByRoom',
             'existingLogs',
+            'activeHomePasses',
             'isTimeLocked',
         ));
     }
@@ -81,7 +259,7 @@ class OperationsController extends Controller
         $isLocked = $this->isRollDateLocked($centreId, $data['roll_date']);
 
         if ($isLocked) {
-            abort_unless($user->roleEnum()->canOverrideDailyLock(), 403, 'Daily log is locked (>24h or handover submitted). Supervisor/Manager override required.');
+            abort_unless($user->hasPermission('operations.override'), 403, 'Daily log is locked (>24h or handover submitted). Supervisor/Manager override required.');
             if (trim((string) ($data['override_reason'] ?? '')) === '') {
                 return back()->withInput()->withErrors(['override_reason' => __('shms.override_reason')]);
             }
@@ -420,22 +598,143 @@ class OperationsController extends Controller
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
         $scopedIds = $scope->activeScopeCentreIds($user);
 
+        $tab = $request->input('tab') === 'sweeps' ? 'sweeps' : 'incidents';
+        $search = trim((string) $request->input('q', ''));
+        $severityFilter = in_array((string) $request->input('severity'), ['info', 'low', 'medium', 'critical'], true)
+            ? (string) $request->input('severity')
+            : '';
+        $reviewFilter = in_array((string) $request->input('review'), ['open', 'reviewed'], true)
+            ? (string) $request->input('review')
+            : '';
+
         $admissions = Admission::query()
-            ->with('client')
+            ->with(['client', 'bed'])
             ->where('centre_id', $centreId)
             ->where('admission_status', 'active')
+            ->orderBy('id')
             ->get();
 
         $incidents = BehaviorIncident::query()
             ->with(['client', 'centre', 'reporter', 'reviewer', 'maintenanceTicket'])
             ->whereIn('centre_id', $scopedIds)
+            ->when($severityFilter !== '', fn ($q) => $q->where('severity', $severityFilter))
+            ->when($reviewFilter === 'open', fn ($q) => $q->whereNull('reviewed_at'))
+            ->when($reviewFilter === 'reviewed', fn ($q) => $q->whereNotNull('reviewed_at'))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('title', 'like', $like)
+                        ->orWhere('description', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
             ->orderByDesc('occurred_at')
-            ->limit(25)
-            ->get();
+            ->paginate(20)
+            ->withQueryString();
+
+        $rooms = RoomBed::query()
+            ->where('centre_id', $centreId)
+            ->select('room_name')
+            ->distinct()
+            ->orderBy('room_name')
+            ->pluck('room_name')
+            ->filter()
+            ->values();
+
+        $roomInspections = HouseRoomInspection::query()
+            ->with(['centre', 'inspector', 'incident', 'maintenanceTicket'])
+            ->whereIn('centre_id', $scopedIds)
+            ->orderByDesc('inspection_date')
+            ->orderByDesc('id')
+            ->paginate(20, ['*'], 'sweeps_page')
+            ->withQueryString();
 
         $incidentCategories = SystemLookup::forGroup('incident_category');
 
-        return view('operations.incidents', compact('accessibleCentres', 'centreId', 'admissions', 'incidents', 'incidentCategories'));
+        return view('operations.incidents', compact(
+            'accessibleCentres',
+            'centreId',
+            'admissions',
+            'incidents',
+            'incidentCategories',
+            'tab',
+            'search',
+            'severityFilter',
+            'reviewFilter',
+            'rooms',
+            'roomInspections',
+        ));
+    }
+
+    public function storeRoomInspection(Request $request, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+
+        $data = $request->validate([
+            'centre_id' => ['required', 'integer', 'exists:centres,id'],
+            'room_label' => ['required', 'string', 'max:80'],
+            'inspection_date' => ['required', 'date'],
+            'cleanliness_status' => ['required', 'in:pass,needs_attention'],
+            'contraband_status' => ['required', 'in:clear,found'],
+            'safety_status' => ['required', 'in:ok,repair_needed'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'create_maintenance_ticket' => ['nullable', 'boolean'],
+        ]);
+
+        $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
+
+        $inspection = DB::transaction(function () use ($data, $centreId, $user, $request) {
+            $ticketId = null;
+            if ($data['safety_status'] === 'repair_needed' && $request->boolean('create_maintenance_ticket')) {
+                $ticket = MaintenanceTicket::create([
+                    'ticket_no' => 'MNT-'.now()->format('Y').'-'.strtoupper(Str::random(4)),
+                    'centre_id' => $centreId,
+                    'title' => "Dormitory Sweep Safety Issue: {$data['room_label']}",
+                    'description' => $data['notes'] ?: "Safety / fixture repair flagged during dormitory sweep of {$data['room_label']}.",
+                    'urgency' => 'medium',
+                    'status' => 'reported',
+                    'reported_by' => $user->id,
+                ]);
+                $ticketId = $ticket->id;
+            }
+
+            $inspection = HouseRoomInspection::create([
+                'centre_id' => $centreId,
+                'room_label' => $data['room_label'],
+                'inspection_date' => $data['inspection_date'],
+                'cleanliness_status' => $data['cleanliness_status'],
+                'contraband_status' => $data['contraband_status'],
+                'safety_status' => $data['safety_status'],
+                'notes' => $data['notes'] ?? null,
+                'maintenance_ticket_id' => $ticketId,
+                'inspected_by' => $user->id,
+            ]);
+
+            if ($data['contraband_status'] === 'found') {
+                AlertService::notifyLeadershipAndCentreHead(
+                    $centreId,
+                    'critical',
+                    'contraband_sweep_alert',
+                    "CONTRABAND FOUND — Dormitory Sweep ({$data['room_label']})",
+                    $data['notes'] ?: "Contraband detected during room sweep of {$data['room_label']} by {$user->name}.",
+                    route('operations.incidents', ['tab' => 'sweeps'])
+                );
+            }
+
+            AuditLogger::record('operations.room_sweep_logged', $inspection, $centreId, null, [
+                'room' => $inspection->room_label,
+                'cleanliness' => $inspection->cleanliness_status,
+                'contraband' => $inspection->contraband_status,
+                'safety' => $inspection->safety_status,
+            ]);
+
+            return $inspection;
+        });
+
+        return redirect()
+            ->route('operations.incidents', ['tab' => 'sweeps'])
+            ->with('success', "Dormitory sweep logged for {$inspection->room_label}.");
     }
 
     public function storeIncident(Request $request, CentreScopeService $scope, BillingService $billing): RedirectResponse
@@ -544,7 +843,7 @@ class OperationsController extends Controller
         return back()->with('success', 'Incident marked as reviewed.');
     }
 
-    public function handover(Request $request, CentreScopeService $scope): View
+    public function handover(Request $request, CentreScopeService $scope, AccountabilityService $acc): View
     {
         $user = $request->user();
         abort_unless($user->hasPermission('operations.write'), 403);
@@ -552,6 +851,14 @@ class OperationsController extends Controller
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
         $logDate = $request->input('log_date', today()->toDateString());
+        $shiftType = in_array((string) $request->input('shift_type'), ['day', 'night'], true)
+            ? (string) $request->input('shift_type')
+            : (now()->hour >= 18 ? 'night' : 'day');
+
+        $activePasses = ResidentVisitPass::where('centre_id', $centreId)
+            ->where('entry_type', 'home_pass')
+            ->where('status', 'active')
+            ->get();
 
         $todayMetrics = [
             'active_count' => Admission::where('centre_id', $centreId)->where('admission_status', 'active')->count(),
@@ -559,21 +866,29 @@ class OperationsController extends Controller
             'pm_roll' => DailyRollCall::where('centre_id', $centreId)->whereDate('roll_date', $logDate)->where('shift', 'evening')->count(),
             'sessions' => ProgramSession::where('centre_id', $centreId)->whereDate('session_date', $logDate)->count(),
             'incidents' => BehaviorIncident::where('centre_id', $centreId)->whereDate('occurred_at', $logDate)->count(),
+            'meals_logged' => DailyMealLog::where('centre_id', $centreId)->whereDate('meal_date', $logDate)->count(),
+            'sweeps_done' => HouseRoomInspection::where('centre_id', $centreId)->whereDate('inspection_date', $logDate)->count(),
+            'active_passes' => $activePasses->count(),
+            'overdue_passes' => $activePasses->filter(fn ($p) => $p->expected_return_at && $p->expected_return_at->isPast())->count(),
+            'critical_tickets' => MaintenanceTicket::where('centre_id', $centreId)->where('urgency', 'critical')->where('status', '!=', 'verified_closed')->count(),
+            'overdue_marejesho' => $acc->overdueUnretiredDisbursements()->filter(fn ($d) => (int) ($d->requisition?->centre_id ?? 0) === $centreId)->count(),
         ];
 
         $existingHandover = DailyCentreHandover::query()
             ->where('centre_id', $centreId)
             ->whereDate('log_date', $logDate)
+            ->where('shift_type', $shiftType)
             ->first();
 
         $handovers = DailyCentreHandover::query()
-            ->with(['centre', 'submitter'])
+            ->with(['centre', 'submitter', 'acknowledger'])
             ->whereIn('centre_id', $scope->activeScopeCentreIds($user))
             ->orderByDesc('log_date')
-            ->limit(15)
+            ->orderByDesc('id')
+            ->limit(25)
             ->get();
 
-        return view('operations.handover', compact('accessibleCentres', 'centreId', 'logDate', 'todayMetrics', 'existingHandover', 'handovers'));
+        return view('operations.handover', compact('accessibleCentres', 'centreId', 'logDate', 'shiftType', 'todayMetrics', 'existingHandover', 'handovers'));
     }
 
     public function storeHandover(Request $request, CentreScopeService $scope): RedirectResponse
@@ -584,15 +899,18 @@ class OperationsController extends Controller
         $data = $request->validate([
             'centre_id' => ['required', 'integer', 'exists:centres,id'],
             'log_date' => ['required', 'date'],
+            'shift_type' => ['nullable', 'in:day,night'],
             'summary_notes' => ['required', 'string'],
             'urgent_flags' => ['nullable', 'string'],
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
+        $shiftType = $data['shift_type'] ?? 'day';
 
         $handover = DailyCentreHandover::query()
             ->where('centre_id', $centreId)
             ->whereDate('log_date', $data['log_date'])
+            ->where('shift_type', $shiftType)
             ->first();
 
         if ($handover) {
@@ -606,6 +924,7 @@ class OperationsController extends Controller
             $handover = DailyCentreHandover::create([
                 'centre_id' => $centreId,
                 'log_date' => $data['log_date'],
+                'shift_type' => $shiftType,
                 'summary_notes' => $data['summary_notes'],
                 'urgent_flags' => $data['urgent_flags'] ?? null,
                 'submitted_by' => $user->id,
@@ -613,9 +932,40 @@ class OperationsController extends Controller
             ]);
         }
 
-        AuditLogger::record('handover.submitted', $handover, $centreId, null, ['log_date' => $data['log_date']]);
+        AuditLogger::record('handover.submitted', $handover, $centreId, null, [
+            'log_date' => $data['log_date'],
+            'shift_type' => $shiftType,
+        ]);
 
-        return back()->with('success', 'End-of-day centre handover submitted.');
+        return back()->with('success', ucfirst($shiftType).' shift handover submitted cleanly.');
+    }
+
+    public function acknowledgeHandover(Request $request, DailyCentreHandover $handover, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+        $scope->assertCanAccessCentre($user, (int) $handover->centre_id);
+
+        if ((int) $handover->submitted_by === (int) $user->id && ! $user->hasPermission('settings.roles')) {
+            abort(403, 'Separation of Duties: The incoming shift supervisor (a different staff member) must acknowledge this handover.');
+        }
+
+        $data = $request->validate([
+            'acknowledgment_notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $handover->update([
+            'acknowledged_by' => $user->id,
+            'acknowledged_at' => now(),
+            'acknowledgment_notes' => $data['acknowledgment_notes'] ?? null,
+        ]);
+
+        AuditLogger::record('handover.acknowledged', $handover, (int) $handover->centre_id, null, [
+            'shift_type' => $handover->shift_type,
+            'acknowledged_by' => $user->id,
+        ]);
+
+        return back()->with('success', 'Shift handover acknowledged and accepted.');
     }
 
     public function visitors(Request $request, CentreScopeService $scope): View
@@ -625,7 +975,11 @@ class OperationsController extends Controller
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
-        $filterType = (string) $request->input('type', 'all');
+        $scopedIds = $scope->activeScopeCentreIds($user);
+        $filterType = in_array((string) $request->input('type', 'all'), ['all', 'visitor', 'home_pass', 'overdue'], true)
+            ? (string) $request->input('type', 'all')
+            : 'all';
+        $search = trim((string) $request->input('q', ''));
 
         $admissions = Admission::query()
             ->with(['client', 'bed'])
@@ -634,23 +988,40 @@ class OperationsController extends Controller
             ->orderBy('id')
             ->get();
 
+        $overdueCount = ResidentVisitPass::query()
+            ->whereIn('centre_id', $scopedIds)
+            ->where('entry_type', 'home_pass')
+            ->where('status', 'active')
+            ->whereNotNull('expected_return_at')
+            ->where('expected_return_at', '<', now())
+            ->count();
+
         $visits = ResidentVisitPass::query()
             ->with(['client', 'admission', 'centre', 'logger'])
-            ->whereIn('centre_id', $scope->activeScopeCentreIds($user))
-            ->when($filterType !== 'all', fn ($q) => $q->where('entry_type', $filterType))
+            ->whereIn('centre_id', $scopedIds)
+            ->when($filterType === 'visitor', fn ($q) => $q->where('entry_type', 'visitor'))
+            ->when($filterType === 'home_pass', fn ($q) => $q->where('entry_type', 'home_pass'))
+            ->when($filterType === 'overdue', fn ($q) => $q->where('entry_type', 'home_pass')->where('status', 'active')->whereNotNull('expected_return_at')->where('expected_return_at', '<', now()))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('visitor_or_escort_name', 'like', $like)
+                        ->orWhere('phone', 'like', $like)
+                        ->orWhereHas('client', fn ($cq) => $cq->where('full_name', 'like', $like)->orWhere('client_code', 'like', $like));
+                });
+            })
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->orderByDesc('started_at')
-            ->limit(60)
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
-        return view('operations.visitors', compact('accessibleCentres', 'centreId', 'admissions', 'visits', 'filterType'));
+        return view('operations.visitors', compact('accessibleCentres', 'centreId', 'admissions', 'visits', 'filterType', 'search', 'overdueCount'));
     }
 
     public function storeVisitorPass(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
-        abort_unless($role->canWriteDailyOps(), 403);
+        abort_unless($user->hasPermission('operations.write'), 403);
 
         $data = $request->validate([
             'admission_id' => ['required', 'integer', 'exists:admissions,id'],
@@ -675,6 +1046,7 @@ class OperationsController extends Controller
         $contrabandCleared = $request->boolean('contraband_cleared');
         $overrideApproved = $request->boolean('probation_override_approved');
         $overrideReason = trim((string) ($data['override_reason'] ?? ''));
+        $canOverride = $user->hasPermission('operations.override');
 
         if ($data['entry_type'] === 'visitor' && ! $contrabandCleared) {
             return back()->withInput()->withErrors([
@@ -683,7 +1055,7 @@ class OperationsController extends Controller
         }
 
         if ($inProbation && $isOvernight) {
-            abort_unless($role->canOverrideDailyLock(), 403, '90-Day Probation Rule: Overnight off-premise stays require House Manager / HQ approval.');
+            abort_unless($canOverride, 403, '90-Day Probation Rule: Overnight off-premise stays require House Manager / HQ approval.');
             if (! $overrideApproved || $overrideReason === '') {
                 return back()->withInput()->withErrors([
                     'override_reason' => '90-Day Probation Rule: Overnight pass during first 90 days requires an explicit House Manager override reason.',
@@ -692,7 +1064,7 @@ class OperationsController extends Controller
         }
 
         if ($inProbation) {
-            abort_unless($role->canOverrideDailyLock(), 403, '90-Day Probation Rule: Visits and passes during the first 90 days require House Manager approval.');
+            abort_unless($canOverride, 403, '90-Day Probation Rule: Visits and passes during the first 90 days require House Manager approval.');
         }
 
         $record = ResidentVisitPass::create([
@@ -722,6 +1094,39 @@ class OperationsController extends Controller
         ], $record->override_reason);
 
         return back()->with('success', ucfirst(str_replace('_', ' ', $record->entry_type)).' logged.');
+    }
+
+    public function escalateOverduePass(Request $request, ResidentVisitPass $visitPass, CentreScopeService $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+        $scope->assertCanAccessCentre($user, (int) $visitPass->centre_id);
+
+        $visitPass->loadMissing(['client', 'centre']);
+        AlertService::notifyLeadershipAndCentreHead(
+            (int) $visitPass->centre_id,
+            'critical',
+            'overdue_home_pass',
+            "OVERDUE HOME PASS ALERT: {$visitPass->client?->displayName()}",
+            "Resident {$visitPass->client?->displayName()} ({$visitPass->client?->client_code}) was due back on {$visitPass->expected_return_at?->format('d M Y H:i')}. Escort: {$visitPass->visitor_or_escort_name} ({$visitPass->phone}). Escalated by {$user->name}.",
+            route('operations.visitors', ['type' => 'overdue'])
+        );
+
+        AuditLogger::record('operations.visitor_pass_overdue_escalated', $visitPass, (int) $visitPass->centre_id);
+
+        return back()->with('success', "Critical overdue alert dispatched to Leadership for {$visitPass->client?->displayName()}.");
+    }
+
+    public function printVisitorPass(Request $request, ResidentVisitPass $visitPass, CentreScopeService $scope, CompanyProfileService $profileSvc): View
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('operations.write'), 403);
+        $scope->assertCanAccessCentre($user, (int) $visitPass->centre_id);
+
+        $visitPass->load(['client', 'admission.bed', 'centre', 'logger']);
+        $companyProfile = $profileSvc->get();
+
+        return view('operations.visitor-pass-print', compact('visitPass', 'companyProfile'));
     }
 
     public function completeVisitorPass(Request $request, ResidentVisitPass $visitPass, CentreScopeService $scope): RedirectResponse
