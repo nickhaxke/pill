@@ -165,6 +165,11 @@
                                 <span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase leading-tight {{ $statusTone }}">
                                     {{ $isOverdue ? __('shms.req_overdue_badge') : $reqStatus($req->status) }}
                                 </span>
+                                @if($req->received_into_stock_at)
+                                    <div class="mt-1">
+                                        <span class="inline-block px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0D9488] text-[9.5px] font-bold uppercase">In Store &#10003;</span>
+                                    </div>
+                                @endif
                             </td>
                             <td class="py-2.5 px-3 align-top text-right">
                                 <div class="flex flex-wrap items-center justify-end gap-1">
@@ -181,6 +186,11 @@
                                         @else
                                             <button type="button" onclick="openShmsDrawer('decideReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.req_approve_pay') }}</button>
                                         @endif
+                                    @endif
+                                    @if(in_array($req->status, ['disbursed', 'retired_pending_verify', 'verified_closed'], true) && !$req->received_into_stock_at && $req->category !== 'utilities' && $req->items->isNotEmpty() && auth()->user()->hasPermission('inventory.manage'))
+                                        <button type="button" onclick="openShmsDrawer('receiveStockDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                                            {{ app()->getLocale() === 'sw' ? 'Ingiza Stoo ✓' : 'Receive to Store' }}
+                                        </button>
                                     @endif
                                     @if($req->status === 'disbursed' && $disb)
                                         <button type="button" onclick="openShmsDrawer('retireReqDrawer-{{ $req->id }}')" class="px-2.5 py-1 min-h-[32px] rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold cursor-pointer">{{ __('shms.req_retire') }}</button>
@@ -431,6 +441,56 @@
             </div>
         </div>
     @endif
+
+    {{-- Receive into Store Drawer (1-click conversion from delivered requisition to Store stock) --}}
+    @if(in_array($req->status, ['disbursed', 'retired_pending_verify', 'verified_closed'], true) && !$req->received_into_stock_at && $req->category !== 'utilities' && $req->items->isNotEmpty() && auth()->user()->hasPermission('inventory.manage'))
+        <div id="receiveStockDrawer-{{ $req->id }}" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="receiveStockDrawer-{{ $req->id }}-title">
+            <div onclick="closeShmsDrawer('receiveStockDrawer-{{ $req->id }}')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+            <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+                <div class="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between shrink-0">
+                    <div>
+                        <h2 id="receiveStockDrawer-{{ $req->id }}-title" class="text-sm font-extrabold">
+                            {{ app()->getLocale() === 'sw' ? 'Ingiza Bidhaa Kwenye Stoo' : 'Receive into Store' }} ({{ $req->req_no }})
+                        </h2>
+                        <p class="text-[11px] text-slate-300 mt-0.5">{{ $req->title }}</p>
+                    </div>
+                    <button type="button" onclick="closeShmsDrawer('receiveStockDrawer-{{ $req->id }}')" aria-label="{{ __('shms.close') }}" class="text-slate-300 hover:text-white cursor-pointer">&#10005;</button>
+                </div>
+                <form method="POST" action="{{ route('requisitions.receive-stock', $req) }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+                    @csrf
+                    <p class="text-slate-600">
+                        {{ app()->getLocale() === 'sw' ? 'Thibitisha kiasi halisi kilichofika ili kiingizwe moja kwa moja kwenye Stoo (purchase_in).' : 'Confirm actual quantities delivered to convert these items directly into Store stock.' }}
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($req->items as $li)
+                            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="font-bold text-[#0F172A] truncate">{{ $li->item_name }}</div>
+                                    <div class="text-[10.5px] text-slate-500 font-mono">
+                                        Requested: {{ number_format((float) $li->quantity, 1) }}
+                                        @if($li->inventoryItem)
+                                            &middot; Linked: {{ $li->inventoryItem->sku }}
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="shrink-0">
+                                    <label class="sr-only" for="recQty-{{ $li->id }}">Delivered Qty</label>
+                                    <input id="recQty-{{ $li->id }}" type="number" name="received_qtys[{{ $li->id }}]" value="{{ (float) $li->quantity }}" min="0" step="0.5" required
+                                           class="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-right font-bold">
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-200 flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('receiveStockDrawer-{{ $req->id }}')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                            {{ app()->getLocale() === 'sw' ? 'Thibitisha & Ingiza Stoo ✓' : 'Confirm & Add to Store ✓' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 @endforeach
 
 {{-- New requisition drawer --}}
@@ -491,10 +551,20 @@
                 </div>
                 <div id="reqItemsContainer" class="space-y-2">
                     <div class="space-y-1.5 border-b border-slate-200 pb-2">
-                        <input type="text" name="items[0][item_name]" required value="{{ old('item_name', $prefill['item_name'] ?? '') }}" placeholder="{{ __('shms.req_item_placeholder') }}" aria-label="{{ __('shms.req_item_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] bg-white">
+                        @if(isset($kitchenStoreItems) && $kitchenStoreItems->isNotEmpty())
+                            <select name="items[0][inventory_item_id]" onchange="syncStoreItemToReqRow(this, 0)" class="w-full rounded-lg border border-teal-200 bg-teal-50/40 px-2.5 py-1.5 text-xs text-slate-700">
+                                <option value="">-- {{ app()->getLocale() === 'sw' ? 'Chagua kutoka Stoo ya Jiko (au andika mpya chini)' : 'Pick from Kitchen Store (or type new below)' }} --</option>
+                                @foreach($kitchenStoreItems as $ksi)
+                                    <option value="{{ $ksi->id }}" data-name="{{ $ksi->item_name }}" data-cost="{{ (int) $ksi->unit_avg_cost }}">
+                                        {{ $ksi->item_name }} ({{ number_format((float) $ksi->current_stock, 1) }} {{ $ksi->unit }} left)
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
+                        <input id="reqItemName-0" type="text" name="items[0][item_name]" required value="{{ old('item_name', $prefill['item_name'] ?? '') }}" placeholder="{{ __('shms.req_item_placeholder') }}" aria-label="{{ __('shms.req_item_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] bg-white">
                         <div class="grid grid-cols-2 gap-2">
                             <input type="number" name="items[0][quantity]" value="1" min="0.5" step="0.5" required placeholder="{{ __('shms.col_qty') }}" aria-label="{{ __('shms.col_qty') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
-                            <input type="number" name="items[0][unit_price]" min="500" step="500" required placeholder="{{ __('shms.req_unit_price') }}" aria-label="{{ __('shms.req_unit_price') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
+                            <input id="reqItemPrice-0" type="number" name="items[0][unit_price]" min="500" step="500" required placeholder="{{ __('shms.req_unit_price') }}" aria-label="{{ __('shms.req_unit_price') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
                         </div>
                     </div>
                 </div>
@@ -513,22 +583,68 @@
 @endsection
 
 @push('scripts')
+@php
+    $reqKitchenItemsJs = isset($kitchenStoreItems)
+        ? $kitchenStoreItems->map(fn ($ksi) => [
+            'id' => $ksi->id,
+            'name' => $ksi->item_name,
+            'unit' => $ksi->unit,
+            'stock' => (float) $ksi->current_stock,
+            'cost' => (int) $ksi->unit_avg_cost,
+        ])->values()->all()
+        : [];
+@endphp
 <script>
+const SHMS_REQ_KITCHEN_ITEMS = @json($reqKitchenItemsJs);
 let reqItemRowIdx = 1;
+
+function syncStoreItemToReqRow(sel, idx) {
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) return;
+    const nameEl = document.getElementById('reqItemName-' + idx);
+    const priceEl = document.getElementById('reqItemPrice-' + idx);
+    if (nameEl && opt.dataset.name) nameEl.value = opt.dataset.name;
+    if (priceEl && opt.dataset.cost && Number(opt.dataset.cost) > 0) priceEl.value = opt.dataset.cost;
+}
+
 function addReqItemRow() {
     const c = document.getElementById('reqItemsContainer');
     if (!c) return;
+    const idx = reqItemRowIdx++;
     const div = document.createElement('div');
     div.className = 'space-y-1.5 border-b border-slate-200 pb-2';
-    div.innerHTML = `
-        <input type="text" name="items[${reqItemRowIdx}][item_name]" required placeholder="@js(__('shms.req_item_placeholder'))" aria-label="@js(__('shms.req_item_placeholder'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] bg-white">
+
+    if (SHMS_REQ_KITCHEN_ITEMS.length > 0) {
+        const sel = document.createElement('select');
+        sel.name = 'items[' + idx + '][inventory_item_id]';
+        sel.className = 'w-full rounded-lg border border-teal-200 bg-teal-50/40 px-2.5 py-1.5 text-xs text-slate-700';
+        const o0 = document.createElement('option');
+        o0.value = '';
+        o0.textContent = '-- Pick from Kitchen Store (optional) --';
+        sel.appendChild(o0);
+        SHMS_REQ_KITCHEN_ITEMS.forEach(it => {
+            const o = document.createElement('option');
+            o.value = String(it.id);
+            o.dataset.name = it.name;
+            o.dataset.cost = String(it.cost);
+            o.textContent = it.name + ' (' + it.stock.toFixed(1) + ' ' + it.unit + ' left)';
+            sel.appendChild(o);
+        });
+        sel.onchange = function () { syncStoreItemToReqRow(sel, idx); };
+        div.appendChild(sel);
+    }
+
+    const inner = document.createElement('div');
+    inner.className = 'space-y-1.5';
+    inner.innerHTML = `
+        <input id="reqItemName-${idx}" type="text" name="items[${idx}][item_name]" required placeholder="@js(__('shms.req_item_placeholder'))" aria-label="@js(__('shms.req_item_placeholder'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] bg-white">
         <div class="grid grid-cols-2 gap-2">
-            <input type="number" name="items[${reqItemRowIdx}][quantity]" value="1" min="0.5" step="0.5" required placeholder="@js(__('shms.col_qty'))" aria-label="@js(__('shms.col_qty'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
-            <input type="number" name="items[${reqItemRowIdx}][unit_price]" min="500" step="500" required placeholder="@js(__('shms.req_unit_price'))" aria-label="@js(__('shms.req_unit_price'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
+            <input type="number" name="items[${idx}][quantity]" value="1" min="0.5" step="0.5" required placeholder="@js(__('shms.col_qty'))" aria-label="@js(__('shms.col_qty'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
+            <input id="reqItemPrice-${idx}" type="number" name="items[${idx}][unit_price]" min="500" step="500" required placeholder="@js(__('shms.req_unit_price'))" aria-label="@js(__('shms.req_unit_price'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
         </div>
     `;
+    div.appendChild(inner);
     c.appendChild(div);
-    reqItemRowIdx++;
 }
 
 function updateChenji(input, disbursed, targetId) {

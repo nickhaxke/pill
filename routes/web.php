@@ -214,6 +214,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/requisitions/{requisition}/decide', [MaintenanceAndExpenseController::class, 'approveAndDisburse'])->name('requisitions.decide');
     Route::post('/requisitions/{requisition}/retire', [MaintenanceAndExpenseController::class, 'submitRetirement'])->name('requisitions.retire');
     Route::post('/requisitions/{requisition}/verify-retirement', [MaintenanceAndExpenseController::class, 'verifyRetirement'])->name('requisitions.verify');
+    Route::post('/requisitions/{requisition}/receive-stock', [MaintenanceAndExpenseController::class, 'receiveIntoStock'])->name('requisitions.receive-stock');
 
     // Parent Report & Official 20 Reports Hub
     Route::get('/reports', [ReportHubController::class, 'index'])->name('reports.hub');

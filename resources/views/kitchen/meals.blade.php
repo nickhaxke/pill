@@ -425,6 +425,26 @@
                        class="w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-[#0D9488] focus:outline-none">
             </div>
 
+            @if($canManageInventory && $foodItems->where('current_stock', '>', 0)->isNotEmpty())
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wide text-[#0F172A]">
+                                {{ app()->getLocale() === 'sw' ? 'Vyakula Vilivyotumika (Kukata Stoo)' : 'Ingredients Used (Auto-Deduct)' }}
+                            </div>
+                            <div class="text-[10.5px] text-slate-500">
+                                {{ app()->getLocale() === 'sw' ? 'Hiari: Chagua bidhaa zilizopikwa zikatwe moja kwa moja kwenye stoo.' : 'Optional: Deduct pantry ingredients automatically when saving this meal.' }}
+                            </div>
+                        </div>
+                        <button type="button" onclick="addMealIngredientRow()"
+                                class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap">
+                            + {{ app()->getLocale() === 'sw' ? 'Ongeza' : 'Add Item' }}
+                        </button>
+                    </div>
+                    <div id="mealIngredientsList" class="space-y-2"></div>
+                </div>
+            @endif
+
             <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button type="button" onclick="closeShmsDrawer('logMealDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer">{{ __('shms.close') }}</button>
                 <button type="submit" id="mealDrawerSubmit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
@@ -435,8 +455,72 @@
 @endsection
 
 @push('scripts')
+@php
+    $pantryOptionsJs = $foodItems->where('current_stock', '>', 0)->map(fn ($fi) => [
+        'id' => $fi->id,
+        'name' => $fi->item_name,
+        'unit' => $fi->unit,
+        'stock' => (float) $fi->current_stock,
+    ])->values()->all();
+@endphp
 <script>
 (function () {
+    const pantryOptions = @json($pantryOptionsJs);
+    let mealIngIdx = 0;
+
+    window.addMealIngredientRow = function () {
+        const list = document.getElementById('mealIngredientsList');
+        if (!list) return;
+        const idx = mealIngIdx++;
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 bg-white border border-slate-200 rounded-lg p-2';
+
+        const sel = document.createElement('select');
+        sel.name = 'ingredients[' + idx + '][inventory_item_id]';
+        sel.required = true;
+        sel.className = 'flex-1 min-w-0 rounded-md border border-slate-300 px-2 py-1.5 text-xs bg-white';
+        const opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = 'Select pantry item...';
+        sel.appendChild(opt0);
+        pantryOptions.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.textContent = item.name + ' (' + item.stock.toFixed(1) + ' ' + item.unit + ')';
+            opt.dataset.max = String(item.stock);
+            opt.dataset.unit = item.unit;
+            sel.appendChild(opt);
+        });
+
+        const qty = document.createElement('input');
+        qty.type = 'number';
+        qty.name = 'ingredients[' + idx + '][quantity]';
+        qty.step = '0.5';
+        qty.min = '0.1';
+        qty.required = true;
+        qty.placeholder = 'Qty';
+        qty.className = 'w-20 rounded-md border border-slate-300 px-2 py-1.5 text-xs font-mono';
+
+        sel.addEventListener('change', function () {
+            const chosen = sel.options[sel.selectedIndex];
+            if (chosen && chosen.dataset.max) {
+                qty.max = chosen.dataset.max;
+                qty.placeholder = chosen.dataset.unit || 'Qty';
+            }
+        });
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '✕';
+        del.className = 'px-2 py-1 rounded text-slate-400 hover:text-red-600 font-bold cursor-pointer';
+        del.onclick = function () { row.remove(); };
+
+        row.appendChild(sel);
+        row.appendChild(qty);
+        row.appendChild(del);
+        list.appendChild(row);
+    };
+
     const centreId = @json((string) $centreId);
     const mealDate = @json($date);
     const titleEdit = @json(__('shms.kit_slot_update_title'));
@@ -516,6 +600,8 @@
         }
 
         openShmsDrawer('logMealDrawer');
+        const ingList = document.getElementById('mealIngredientsList');
+        if (ingList) ingList.innerHTML = '';
     };
 
     window.filterPantryRows = function () {

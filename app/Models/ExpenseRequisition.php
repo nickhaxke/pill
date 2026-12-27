@@ -28,6 +28,8 @@ class ExpenseRequisition extends Model
         'approved_by',
         'endorsed_at',
         'approved_at',
+        'received_into_stock_at',
+        'received_into_stock_by',
         'rejection_reason',
     ];
 
@@ -38,6 +40,7 @@ class ExpenseRequisition extends Model
             'approved_total' => 'decimal:2',
             'endorsed_at' => 'datetime',
             'approved_at' => 'datetime',
+            'received_into_stock_at' => 'datetime',
         ];
     }
 
@@ -74,5 +77,10 @@ class ExpenseRequisition extends Model
     public function disbursement(): HasOne
     {
         return $this->hasOne(ExpenseDisbursement::class, 'requisition_id');
+    }
+
+    public function stockReceiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_into_stock_by');
     }
 }

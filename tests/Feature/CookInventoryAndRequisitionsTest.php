@@ -171,4 +171,134 @@ class CookInventoryAndRequisitionsTest extends TestCase
             'requested_by' => $cook->id,
         ]);
     }
+
+    public function test_approved_kitchen_requisition_converts_into_store_stock_once_and_blocks_double_receive(): void
+    {
+        $cook = $this->createRoleUser('cook', 'cook.conv@shms.test');
+
+        $rice = InventoryItem::create([
+            'sku' => 'KIT-RICE2',
+            'centre_id' => $this->kigMen->id,
+            'store_category' => 'kitchen_food',
+            'item_name' => 'Rice',
+            'unit' => 'kg',
+            'current_stock' => 10,
+            'reorder_level' => 15,
+            'unit_avg_cost' => 2800,
+        ]);
+
+        // 1. Cook submits kitchen requisition picking Rice (linked) + a brand new item (Cooking Salt)
+        $this->actingAs($cook)->post(route('requisitions.store'), [
+            'centre_id' => $this->kigMen->id,
+            'category' => 'kitchen_food',
+            'title' => 'Weekly Market Restock',
+            'justification' => 'Low stock replenishment',
+            'items' => [
+                ['inventory_item_id' => $rice->id, 'item_name' => 'Rice', 'quantity' => 50, 'unit_price' => 2900],
+                ['inventory_item_id' => '', 'item_name' => 'Cooking Salt', 'quantity' => 10, 'unit_price' => 1500],
+            ],
+        ])->assertRedirect();
+
+        $req = ExpenseRequisition::with('items')->where('title', 'Weekly Market Restock')->firstOrFail();
+
+        // Cannot receive before disbursement
+        $this->actingAs($cook)->post(route('requisitions.receive-stock', $req))->assertStatus(422);
+
+        // Simulate HQ approval & disbursement
+        $req->update(['status' => 'disbursed', 'approved_total' => 160000]);
+
+        // 2. Cook clicks "Receive into Store"
+        $this->actingAs($cook)->post(route('requisitions.receive-stock', $req))->assertRedirect();
+
+        $this->assertEquals(60.0, (float) $rice->fresh()->current_stock);
+        $this->assertDatabaseHas('inventory_items', [
+            'centre_id' => $this->kigMen->id,
+            'store_category' => 'kitchen_food',
+            'item_name' => 'Cooking Salt',
+            'current_stock' => 10,
+        ]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'inventory_item_id' => $rice->id,
+            'movement_type' => 'purchase_in',
+            'reference_requisition_id' => $req->id,
+            'quantity' => 50,
+        ]);
+        $this->assertNotNull($req->fresh()->received_into_stock_at);
+
+        // 3. Second receive attempt MUST be blocked (zero double-stocking!)
+        $this->actingAs($cook)->post(route('requisitions.receive-stock', $req))->assertStatus(422);
+        $this->assertEquals(60.0, (float) $rice->fresh()->current_stock);
+    }
+
+    public function test_logging_meal_auto_deducts_pantry_ingredients_and_rolls_back_on_insufficient_stock(): void
+    {
+        $cook = $this->createRoleUser('cook', 'cook.meal@shms.test');
+
+        $rice = InventoryItem::create([
+            'sku' => 'KIT-RC3',
+            'centre_id' => $this->kigMen->id,
+            'store_category' => 'kitchen_food',
+            'item_name' => 'Rice',
+            'unit' => 'kg',
+            'current_stock' => 30,
+            'reorder_level' => 10,
+            'unit_avg_cost' => 3000,
+        ]);
+        $beans = InventoryItem::create([
+            'sku' => 'KIT-BN3',
+            'centre_id' => $this->kigMen->id,
+            'store_category' => 'kitchen_food',
+            'item_name' => 'Beans',
+            'unit' => 'kg',
+            'current_stock' => 12,
+            'reorder_level' => 5,
+            'unit_avg_cost' => 3500,
+        ]);
+
+        // 1. Log Lunch + deduct 8 kg Rice & 4 kg Beans in ONE step
+        $this->actingAs($cook)->post(route('kitchen.meals.store'), [
+            'centre_id' => $this->kigMen->id,
+            'meal_date' => today()->toDateString(),
+            'meal_slot' => 'lunch',
+            'menu_description' => 'Wali na Maharage',
+            'portions_served' => 40,
+            'ingredients' => [
+                ['inventory_item_id' => $rice->id, 'quantity' => 8],
+                ['inventory_item_id' => $beans->id, 'quantity' => 4],
+            ],
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('daily_meal_logs', [
+            'centre_id' => $this->kigMen->id,
+            'meal_slot' => 'lunch',
+            'menu_description' => 'Wali na Maharage',
+        ]);
+        $this->assertEquals(22.0, (float) $rice->fresh()->current_stock);
+        $this->assertEquals(8.0, (float) $beans->fresh()->current_stock);
+        $this->assertDatabaseHas('inventory_movements', [
+            'inventory_item_id' => $rice->id,
+            'movement_type' => 'meal_issue_out',
+            'quantity' => 8,
+        ]);
+
+        // 2. Trying to deduct more than available rolls back BOTH meal log and stock cleanly
+        $this->actingAs($cook)->post(route('kitchen.meals.store'), [
+            'centre_id' => $this->kigMen->id,
+            'meal_date' => today()->toDateString(),
+            'meal_slot' => 'dinner',
+            'menu_description' => 'Pilau',
+            'portions_served' => 40,
+            'ingredients' => [
+                ['inventory_item_id' => $rice->id, 'quantity' => 5],
+                ['inventory_item_id' => $beans->id, 'quantity' => 99], // exceeds 8 kg available!
+            ],
+        ])->assertSessionHasErrors('quantity');
+
+        $this->assertDatabaseMissing('daily_meal_logs', [
+            'centre_id' => $this->kigMen->id,
+            'meal_slot' => 'dinner',
+        ]);
+        $this->assertEquals(22.0, (float) $rice->fresh()->current_stock);
+        $this->assertEquals(8.0, (float) $beans->fresh()->current_stock);
+    }
 }

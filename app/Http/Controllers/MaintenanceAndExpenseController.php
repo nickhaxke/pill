@@ -8,6 +8,7 @@ use App\Models\ExpenseRequisition;
 use App\Models\ExpenseRequisitionItem;
 use App\Models\ExpenseRetirement;
 use App\Models\FacilityAsset;
+use App\Models\InventoryItem;
 use App\Models\MaintenanceTicket;
 use App\Services\AccountabilityService;
 use App\Services\AlertService;
@@ -15,6 +16,7 @@ use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
 use App\Services\CompanyProfileService;
+use App\Services\InventoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -229,7 +231,7 @@ class MaintenanceAndExpenseController extends Controller
             && ! $user->hasAnyPermission(['finance.billing', 'finance.approve', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.override']);
 
         $requisitions = ExpenseRequisition::query()
-            ->with(['centre', 'maintenanceTicket', 'items', 'requester', 'endorser', 'approver', 'disbursement.custodian', 'disbursement.retirement'])
+            ->with(['centre', 'maintenanceTicket', 'items.inventoryItem', 'requester', 'endorser', 'approver', 'stockReceiver', 'disbursement.custodian', 'disbursement.retirement'])
             ->whereIn('centre_id', $scopedIds)
             ->when($isPureCook, function ($q) use ($user) {
                 $q->where(function ($sq) use ($user) {
@@ -289,6 +291,12 @@ class MaintenanceAndExpenseController extends Controller
             'currency' => AppSetting::getVal('default_currency', 'TZS') ?: 'TZS',
         ];
 
+        $kitchenStoreItems = InventoryItem::query()
+            ->whereIn('centre_id', $scopedIds)
+            ->where('store_category', 'kitchen_food')
+            ->orderBy('item_name')
+            ->get(['id', 'centre_id', 'item_name', 'unit', 'current_stock', 'unit_avg_cost']);
+
         return view('requisitions.index', compact(
             'accessibleCentres',
             'requisitions',
@@ -300,6 +308,7 @@ class MaintenanceAndExpenseController extends Controller
             'fundStats',
             'canAccessMaintenance',
             'isPureCook',
+            'kitchenStoreItems',
         ));
     }
 
@@ -325,6 +334,7 @@ class MaintenanceAndExpenseController extends Controller
             'quantity' => ['required_without:items', 'nullable', 'numeric', 'min:0.1'],
             'unit_price' => ['required_without:items', 'nullable', 'numeric', 'min:1'],
             'items' => ['nullable', 'array', 'min:1'],
+            'items.*.inventory_item_id' => ['nullable', 'integer', 'exists:inventory_items,id'],
             'items.*.item_name' => ['required_with:items', 'string', 'max:191'],
             'items.*.quantity' => ['required_with:items', 'numeric', 'min:0.1'],
             'items.*.unit_price' => ['required_with:items', 'numeric', 'min:1'],
@@ -350,7 +360,15 @@ class MaintenanceAndExpenseController extends Controller
             foreach ($data['items'] as $row) {
                 $qty = (float) $row['quantity'];
                 $price = (float) $row['unit_price'];
+                $invItemId = ! empty($row['inventory_item_id']) ? (int) $row['inventory_item_id'] : null;
+                if ($invItemId !== null) {
+                    $validItem = InventoryItem::where('id', $invItemId)
+                        ->where(fn ($q) => $q->where('centre_id', $centreId)->orWhereNull('centre_id'))
+                        ->exists();
+                    abort_unless($validItem, 403, 'Selected store item does not belong to this centre.');
+                }
                 $lineItems[] = [
+                    'inventory_item_id' => $invItemId,
                     'item_name' => $row['item_name'],
                     'quantity' => $qty,
                     'unit_price' => $price,
@@ -622,5 +640,115 @@ class MaintenanceAndExpenseController extends Controller
         $safeNo = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $requisition->req_no) ?: 'VOUCHER';
 
         return $pdf->download("Voucher-{$safeNo}.pdf");
+    }
+
+    /**
+     * Convert delivered items from an approved/disbursed/retired requisition directly into Store stock (purchase_in).
+     * Idempotent & locked via received_into_stock_at so a requisition can NEVER be double-received.
+     */
+    public function receiveIntoStock(
+        Request $request,
+        ExpenseRequisition $requisition,
+        CentreScopeService $scope,
+        InventoryService $invSvc
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to receive stock into store.');
+        $scope->assertCanAccessCentre($user, (int) $requisition->centre_id);
+
+        $isPureCook = $user->hasPermission('kitchen.manage')
+            && ! $user->hasAnyPermission(['finance.billing', 'finance.approve', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.override']);
+        if ($isPureCook && $requisition->category !== 'kitchen_food') {
+            abort(403, 'Kitchen staff may only receive Kitchen & Food requisitions into store.');
+        }
+
+        abort_unless(
+            in_array($requisition->status, ['disbursed', 'retired_pending_verify', 'verified_closed'], true),
+            422,
+            'Only disbursed or retired requisitions can be received into store.'
+        );
+
+        $storeCategory = match ($requisition->category) {
+            'kitchen_food' => 'kitchen_food',
+            'medical_pharmacy' => 'pharmacy_medical',
+            'maintenance' => 'maintenance_spares',
+            default => 'housekeeping_supplies',
+        };
+
+        $data = $request->validate([
+            'received_qtys' => ['nullable', 'array'],
+            'received_qtys.*' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $receivedCount = 0;
+
+        DB::transaction(function () use ($requisition, $storeCategory, $data, $user, $invSvc, &$receivedCount) {
+            /** @var ExpenseRequisition $locked */
+            $locked = ExpenseRequisition::query()->with('items.inventoryItem')->lockForUpdate()->findOrFail($requisition->id);
+
+            abort_if($locked->received_into_stock_at !== null, 422, 'This requisition has already been received into store.');
+
+            foreach ($locked->items as $line) {
+                $qty = isset($data['received_qtys'][$line->id])
+                    ? (float) $data['received_qtys'][$line->id]
+                    : (float) $line->quantity;
+
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $invItem = $line->inventoryItem;
+                if (! $invItem || (int) $invItem->centre_id !== (int) $locked->centre_id) {
+                    $invItem = InventoryItem::query()
+                        ->where('centre_id', (int) $locked->centre_id)
+                        ->where('store_category', $storeCategory)
+                        ->whereRaw('LOWER(item_name) = ?', [mb_strtolower(trim($line->item_name))])
+                        ->first();
+                }
+
+                if (! $invItem) {
+                    $invItem = InventoryItem::create([
+                        'sku' => strtoupper(substr($storeCategory, 0, 3)).'-'.strtoupper(Str::random(5)),
+                        'centre_id' => (int) $locked->centre_id,
+                        'store_category' => $storeCategory,
+                        'item_name' => trim($line->item_name),
+                        'unit' => 'pcs',
+                        'current_stock' => 0,
+                        'reorder_level' => 5,
+                        'unit_avg_cost' => (float) $line->unit_price,
+                        'tracks_expiry' => $storeCategory === 'pharmacy_medical',
+                    ]);
+                }
+
+                if ((int) $line->inventory_item_id !== (int) $invItem->id) {
+                    $line->update(['inventory_item_id' => $invItem->id]);
+                }
+
+                $invSvc->recordMovement(
+                    $invItem,
+                    'purchase_in',
+                    $qty,
+                    (float) $line->unit_price,
+                    null,
+                    null,
+                    null,
+                    $locked->id,
+                    "Received from Requisition {$locked->req_no}"
+                );
+                $receivedCount++;
+            }
+
+            $locked->update([
+                'received_into_stock_at' => now(),
+                'received_into_stock_by' => $user->id,
+            ]);
+        });
+
+        AuditLogger::record('requisition.received_into_stock', $requisition, (int) $requisition->centre_id, null, [
+            'req_no' => $requisition->req_no,
+            'items_received' => $receivedCount,
+        ]);
+
+        return back()->with('success', "{$requisition->req_no}: {$receivedCount} item(s) received into store & stock balances updated!");
     }
 }

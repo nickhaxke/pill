@@ -9,6 +9,7 @@ class ExpenseRequisitionItem extends Model
 {
     protected $fillable = [
         'requisition_id',
+        'inventory_item_id',
         'item_name',
         'quantity',
         'unit_price',
@@ -27,5 +28,10 @@ class ExpenseRequisitionItem extends Model
     public function requisition(): BelongsTo
     {
         return $this->belongsTo(ExpenseRequisition::class, 'requisition_id');
+    }
+
+    public function inventoryItem(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItem::class, 'inventory_item_id');
     }
 }

@@ -91,7 +91,7 @@ class InventoryAndKitchenController extends Controller
         ));
     }
 
-    public function storeMeal(Request $request, CentreScopeService $scope): RedirectResponse
+    public function storeMeal(Request $request, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->hasPermission('kitchen.manage'), 403);
@@ -103,39 +103,94 @@ class InventoryAndKitchenController extends Controller
             'menu_description' => ['required', 'string', 'max:255'],
             'portions_served' => ['required', 'integer', 'min:0'],
             'special_diet_notes' => ['nullable', 'string', 'max:255'],
+            'ingredients' => ['nullable', 'array'],
+            'ingredients.*.inventory_item_id' => ['nullable', 'integer', 'exists:inventory_items,id'],
+            'ingredients.*.quantity' => ['nullable', 'numeric', 'min:0.1'],
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
         $headcount = Admission::where('centre_id', $centreId)->where('admission_status', 'active')->count();
 
-        $existing = DailyMealLog::where('centre_id', $centreId)->whereDate('meal_date', $data['meal_date'])->where('meal_slot', $data['meal_slot'])->first();
-        if ($existing) {
-            $existing->update([
-                'menu_description' => $data['menu_description'],
-                'active_headcount' => $headcount,
-                'portions_served' => (int) $data['portions_served'],
-                'special_diet_notes' => $data['special_diet_notes'] ?? null,
-                'logged_by' => $user->id,
-            ]);
-        } else {
-            DailyMealLog::create([
-                'centre_id' => $centreId,
-                'meal_date' => $data['meal_date'],
-                'meal_slot' => $data['meal_slot'],
-                'menu_description' => $data['menu_description'],
-                'active_headcount' => $headcount,
-                'portions_served' => (int) $data['portions_served'],
-                'special_diet_notes' => $data['special_diet_notes'] ?? null,
-                'logged_by' => $user->id,
-            ]);
+        // Filter out blank ingredient rows
+        $validIngredients = collect($data['ingredients'] ?? [])
+            ->filter(fn ($row) => ! empty($row['inventory_item_id']) && ! empty($row['quantity']) && (float) $row['quantity'] > 0)
+            ->values();
+
+        if ($validIngredients->isNotEmpty()) {
+            abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to deduct kitchen store stock.');
         }
+
+        $slotLabels = [
+            'breakfast' => 'Breakfast',
+            'lunch' => 'Lunch',
+            'dinner' => 'Dinner',
+            'fruits_special' => 'Fruits & Special Diet',
+        ];
+        $slotLabel = $slotLabels[$data['meal_slot']] ?? ucfirst($data['meal_slot']);
+
+        $deductedCount = 0;
+
+        DB::transaction(function () use ($centreId, $data, $headcount, $user, $validIngredients, $invSvc, $slotLabel, &$deductedCount) {
+            $existing = DailyMealLog::where('centre_id', $centreId)
+                ->whereDate('meal_date', $data['meal_date'])
+                ->where('meal_slot', $data['meal_slot'])
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'menu_description' => $data['menu_description'],
+                    'active_headcount' => $headcount,
+                    'portions_served' => (int) $data['portions_served'],
+                    'special_diet_notes' => $data['special_diet_notes'] ?? null,
+                    'logged_by' => $user->id,
+                ]);
+            } else {
+                DailyMealLog::create([
+                    'centre_id' => $centreId,
+                    'meal_date' => $data['meal_date'],
+                    'meal_slot' => $data['meal_slot'],
+                    'menu_description' => $data['menu_description'],
+                    'active_headcount' => $headcount,
+                    'portions_served' => (int) $data['portions_served'],
+                    'special_diet_notes' => $data['special_diet_notes'] ?? null,
+                    'logged_by' => $user->id,
+                ]);
+            }
+
+            foreach ($validIngredients as $ing) {
+                $invItem = InventoryItem::findOrFail((int) $ing['inventory_item_id']);
+                abort_unless(
+                    (int) $invItem->centre_id === $centreId && $invItem->store_category === 'kitchen_food',
+                    403,
+                    'Ingredients must belong to this centre\'s Kitchen Food Store.'
+                );
+
+                $invSvc->recordMovement(
+                    $invItem,
+                    'meal_issue_out',
+                    (float) $ing['quantity'],
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "Used for {$slotLabel} ({$data['meal_date']})"
+                );
+                $deductedCount++;
+            }
+        });
 
         AuditLogger::record('kitchen.meal_logged', DailyMealLog::class, $centreId, null, [
             'slot' => $data['meal_slot'],
             'portions' => $data['portions_served'],
+            'ingredients_deducted' => $deductedCount,
         ]);
 
-        return back()->with('success', 'Meal log saved cleanly.');
+        $msg = $deductedCount > 0
+            ? "Meal log saved & {$deductedCount} pantry ingredient(s) deducted from Kitchen Store."
+            : 'Meal log saved cleanly.';
+
+        return back()->with('success', $msg);
     }
 
     /**
