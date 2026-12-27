@@ -138,14 +138,48 @@ class InventoryAndKitchenController extends Controller
         return back()->with('success', 'Meal log saved cleanly.');
     }
 
+    /**
+     * Resolve allowed store categories strictly from DB permissions (no legacy roleEnum dependency).
+     *
+     * @return array<int, string>
+     */
+    private function allowedCategoriesFor(\App\Models\User $user): array
+    {
+        $hasBroadStoreAccess = $user->hasAnyPermission(['operations.write', 'admissions.manage', 'settings.inventory', 'finance.approve']);
+        if (! $hasBroadStoreAccess) {
+            if ($user->hasPermission('kitchen.manage') && ! $user->hasPermission('clinical.nurse')) {
+                return ['kitchen_food'];
+            }
+            if ($user->hasPermission('clinical.nurse') && ! $user->hasPermission('kitchen.manage')) {
+                return ['pharmacy_medical'];
+            }
+        }
+
+        return ['kitchen_food', 'pharmacy_medical', 'housekeeping_supplies', 'maintenance_spares'];
+    }
+
     public function inventory(Request $request, CentreScopeService $scope): View
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('inventory.manage'), 403);
+
         $scopedCentreIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
-        $category = $request->input('category', 'all');
+        $allowedCategories = $this->allowedCategoriesFor($user);
+        $isPureCook = $allowedCategories === ['kitchen_food'];
+
+        $category = (string) $request->input('category', count($allowedCategories) === 1 ? $allowedCategories[0] : 'all');
+        if ($category !== 'all' && ! in_array($category, $allowedCategories, true)) {
+            $category = count($allowedCategories) === 1 ? $allowedCategories[0] : 'all';
+        }
         $lowStockOnly = $request->boolean('low_stock');
         $search = trim((string) $request->input('q', ''));
+        $activeTab = in_array((string) $request->input('tab', 'stock'), ['stock', 'movements', 'audits'], true)
+            ? (string) $request->input('tab', 'stock')
+            : 'stock';
+        $perPage = in_array((int) $request->input('per_page', 25), [25, 50, 100], true)
+            ? (int) $request->input('per_page', 25)
+            : 25;
         $sort = in_array($request->input('sort'), ['item_name', 'sku', 'current_stock'], true)
             ? $request->input('sort')
             : 'item_name';
@@ -153,21 +187,19 @@ class InventoryAndKitchenController extends Controller
             ? strtolower($request->input('dir', 'asc'))
             : 'asc';
 
-        $role = $user->roleEnum();
-        abort_unless($user->hasPermission('inventory.manage'), 403);
-        $allowedCategories = match ($role) {
-            UserRole::Cook => ['kitchen_food'],
-            UserRole::Nurse => ['pharmacy_medical'],
-            default => ['kitchen_food', 'pharmacy_medical', 'housekeeping_supplies', 'maintenance_spares'],
-        };
-
-        $items = InventoryItem::query()
-            ->with(['centre', 'batches'])
+        $baseQuery = InventoryItem::query()
             ->where(function ($q) use ($scopedCentreIds) {
                 $q->whereIn('centre_id', $scopedCentreIds)->orWhereNull('centre_id');
             })
             ->whereIn('store_category', $allowedCategories)
-            ->when($category !== 'all' && in_array($category, $allowedCategories, true), fn ($q) => $q->where('store_category', $category))
+            ->when($category !== 'all', fn ($q) => $q->where('store_category', $category));
+
+        $totalItemsCount = (clone $baseQuery)->count();
+        $lowCount = (clone $baseQuery)->whereColumn('current_stock', '<=', 'reorder_level')->count();
+        $totalStockValue = (float) (clone $baseQuery)->selectRaw('COALESCE(SUM(current_stock * unit_avg_cost), 0) as total_val')->value('total_val');
+
+        $items = (clone $baseQuery)
+            ->with(['centre', 'batches'])
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($sq) use ($search) {
                     $sq->where('item_name', 'like', "%{$search}%")
@@ -178,10 +210,19 @@ class InventoryAndKitchenController extends Controller
             ->when($sort === 'current_stock', fn ($q) => $q->orderBy('current_stock', $dir))
             ->when($sort === 'sku', fn ($q) => $q->orderBy('sku', $dir))
             ->when($sort === 'item_name', fn ($q) => $q->orderBy('item_name', $dir))
-            ->paginate(25)
+            ->paginate($perPage)
             ->withQueryString();
 
-        $lowCount = $items->filter(fn ($i) => $i->current_stock <= $i->reorder_level)->count();
+        $todayMovementsCount = InventoryMovement::query()
+            ->whereIn('centre_id', $scopedCentreIds)
+            ->whereDate('moved_at', today()->toDateString())
+            ->whereHas('item', function ($q) use ($allowedCategories, $category) {
+                $q->whereIn('store_category', $allowedCategories);
+                if ($category !== 'all') {
+                    $q->where('store_category', $category);
+                }
+            })
+            ->count();
 
         $expiringBatches = InventoryBatch::query()
             ->with('item.centre')
@@ -210,7 +251,7 @@ class InventoryAndKitchenController extends Controller
                 }
             })
             ->orderByDesc('moved_at')
-            ->limit(20)
+            ->limit(30)
             ->get();
 
         $transfers = StockTransfer::query()
@@ -228,7 +269,7 @@ class InventoryAndKitchenController extends Controller
             ->whereIn('centre_id', $scopedCentreIds)
             ->whereIn('store_category', $allowedCategories)
             ->latest('id')
-            ->limit(10)
+            ->limit(15)
             ->get();
 
         $allCentres = Centre::where('is_active', true)->orderBy('id')->get();
@@ -237,12 +278,18 @@ class InventoryAndKitchenController extends Controller
         return view('inventory.index', compact(
             'items',
             'allowedCategories',
+            'isPureCook',
+            'activeTab',
+            'perPage',
             'category',
             'lowStockOnly',
             'search',
             'sort',
             'dir',
+            'totalItemsCount',
             'lowCount',
+            'totalStockValue',
+            'todayMovementsCount',
             'accessibleCentres',
             'expiringBatches',
             'expiringCount',
@@ -257,7 +304,6 @@ class InventoryAndKitchenController extends Controller
     public function storeItem(Request $request, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to manage inventory.');
 
         $data = $request->validate([
@@ -270,12 +316,8 @@ class InventoryAndKitchenController extends Controller
             'tracks_expiry' => ['nullable', 'boolean'],
         ]);
 
-        if ($role === UserRole::Cook && $data['store_category'] !== 'kitchen_food') {
-            abort(403, 'Cook may only create Kitchen Food items.');
-        }
-        if ($role === UserRole::Nurse && $data['store_category'] !== 'pharmacy_medical') {
-            abort(403, 'Nurse may only create Pharmacy/Medical items.');
-        }
+        $allowed = $this->allowedCategoriesFor($user);
+        abort_unless(in_array($data['store_category'], $allowed, true), 403, 'You are not authorized to create items in this store category.');
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
 
@@ -299,7 +341,6 @@ class InventoryAndKitchenController extends Controller
     public function recordMovement(Request $request, InventoryItem $item, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to record inventory movements.');
 
         if ($item->centre_id) {
@@ -308,12 +349,8 @@ class InventoryAndKitchenController extends Controller
             abort(403, 'Only HQ roles may modify global inventory items.');
         }
 
-        if ($role === UserRole::Cook && $item->store_category !== 'kitchen_food') {
-            abort(403, 'Cook may only manage Kitchen Food stock.');
-        }
-        if ($role === UserRole::Nurse && $item->store_category !== 'pharmacy_medical') {
-            abort(403, 'Nurse may only manage Pharmacy/Medical stock.');
-        }
+        $allowed = $this->allowedCategoriesFor($user);
+        abort_unless(in_array($item->store_category, $allowed, true), 403, 'You are not authorized to manage stock in this store category.');
 
         $data = $request->validate([
             'movement_type' => ['required', 'in:purchase_in,donation_in,meal_issue_out,clinical_issue_out,housekeeping_out,expired_writeoff'],
@@ -348,7 +385,6 @@ class InventoryAndKitchenController extends Controller
     public function storeStockTake(Request $request, InventoryItem $item, CentreScopeService $scope): RedirectResponse
     {
         $user = $request->user();
-        $role = $user->roleEnum();
         abort_unless($user->hasPermission('inventory.manage'), 403, 'You do not have permission to submit stock-takes.');
 
         if ($item->centre_id) {
@@ -357,12 +393,8 @@ class InventoryAndKitchenController extends Controller
             abort(403, 'Only HQ roles may audit global inventory items.');
         }
 
-        if ($role === UserRole::Cook && $item->store_category !== 'kitchen_food') {
-            abort(403, 'Cook may only audit Kitchen Food stock.');
-        }
-        if ($role === UserRole::Nurse && $item->store_category !== 'pharmacy_medical') {
-            abort(403, 'Nurse may only audit Pharmacy/Medical stock.');
-        }
+        $allowed = $this->allowedCategoriesFor($user);
+        abort_unless(in_array($item->store_category, $allowed, true), 403, 'You are not authorized to audit stock in this store category.');
 
         $data = $request->validate([
             'physical_qty' => ['required', 'numeric', 'min:0'],
@@ -372,6 +404,7 @@ class InventoryAndKitchenController extends Controller
         $systemQty = (float) $item->current_stock;
         $physicalQty = (float) $data['physical_qty'];
         $varianceQty = round($physicalQty - $systemQty, 2);
+        $canAutoApprove = $user->hasPermission('finance.requisitions.approve');
 
         $take = StockTake::create([
             'audit_no' => 'AUD-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
@@ -384,9 +417,9 @@ class InventoryAndKitchenController extends Controller
             'variance_qty' => $varianceQty,
             'variance_value' => round($varianceQty * (float) $item->unit_avg_cost, 2),
             'reason' => $data['reason'],
-            'status' => $user->roleEnum()->canApproveRequisition() ? 'approved_hq' : 'submitted',
+            'status' => $canAutoApprove ? 'approved_hq' : 'submitted',
             'conducted_by' => $user->id,
-            'approved_by' => $user->roleEnum()->canApproveRequisition() ? $user->id : null,
+            'approved_by' => $canAutoApprove ? $user->id : null,
         ]);
 
         if ($take->status === 'approved_hq' && $varianceQty != 0.0) {

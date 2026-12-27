@@ -300,8 +300,9 @@
         }
         // Maintenance & Requisitions
         elseif (str_starts_with($routeName, 'maintenance.') || str_starts_with($routeName, 'requisitions.')) {
+            $parentUrl = str_starts_with($routeName, 'requisitions.') ? route('inventory.index') : route('maintenance.index');
             $breadcrumbs = [
-                ['label' => __('shms.nav_supply'), 'url' => route('maintenance.index'), 'active' => false],
+                ['label' => __('shms.nav_supply'), 'url' => $parentUrl, 'active' => false],
                 ['label' => match($routeName) {
                     'maintenance.index' => __('shms.nav_maintenance'),
                     'maintenance.assets.store' => __('shms.nav_new_asset'),

@@ -224,22 +224,43 @@ class MaintenanceAndExpenseController extends Controller
         abort_unless($authz->canAccessRequisitions($user), 403, 'Expense requisitions are restricted.');
         $scopedIds = $scope->activeScopeCentreIds($user);
         $accessibleCentres = $scope->accessibleCentres($user);
+        $canAccessMaintenance = $authz->canAccessMaintenance($user);
+        $isPureCook = $user->hasPermission('kitchen.manage')
+            && ! $user->hasAnyPermission(['finance.billing', 'finance.approve', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.override']);
 
         $requisitions = ExpenseRequisition::query()
             ->with(['centre', 'maintenanceTicket', 'items', 'requester', 'endorser', 'approver', 'disbursement.custodian', 'disbursement.retirement'])
             ->whereIn('centre_id', $scopedIds)
+            ->when($isPureCook, function ($q) use ($user) {
+                $q->where(function ($sq) use ($user) {
+                    $sq->where('category', 'kitchen_food')
+                        ->orWhere('requested_by', $user->id);
+                });
+            })
             ->latest('id')
             ->get();
 
         $overdueAdvances = $acc->overdueUnretiredDisbursements()
-            ->filter(fn ($d) => $d->requisition === null || in_array((int) $d->requisition->centre_id, $scopedIds, true))
+            ->filter(function ($d) use ($scopedIds, $isPureCook, $user) {
+                $inCentre = $d->requisition === null || in_array((int) $d->requisition->centre_id, $scopedIds, true);
+                if (! $inCentre) {
+                    return false;
+                }
+                if ($isPureCook) {
+                    return (int) $d->custodian_user_id === (int) $user->id;
+                }
+
+                return true;
+            })
             ->values();
         $userHasOverdueLock = $acc->hasOverdueAdvances($user);
-        $openTickets = MaintenanceTicket::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['verified_closed'])->get();
+        $openTickets = $canAccessMaintenance
+            ? MaintenanceTicket::whereIn('centre_id', $scopedIds)->whereNotIn('status', ['verified_closed'])->get()
+            : collect();
         $managerLimit = AppSetting::intVal('manager_requisition_limit_tzs', 300000);
         $prefill = [
             'centre_id' => $request->input('centre_id'),
-            'category' => $request->input('category', 'maintenance'),
+            'category' => $isPureCook ? 'kitchen_food' : $request->input('category', 'maintenance'),
             'maintenance_ticket_id' => $request->input('maintenance_ticket_id'),
             'title' => $request->input('title', ''),
             'item_name' => $request->input('item_name', ''),
@@ -277,6 +298,8 @@ class MaintenanceAndExpenseController extends Controller
             'managerLimit',
             'prefill',
             'fundStats',
+            'canAccessMaintenance',
+            'isPureCook',
         ));
     }
 
@@ -309,6 +332,12 @@ class MaintenanceAndExpenseController extends Controller
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
+
+        $isPureCook = $user->hasPermission('kitchen.manage')
+            && ! $user->hasAnyPermission(['finance.billing', 'finance.approve', 'finance.requisitions.endorse', 'finance.requisitions.approve', 'operations.override']);
+        if ($isPureCook && $data['category'] !== 'kitchen_food') {
+            abort(403, 'Kitchen staff may only submit Kitchen & Food requisitions.');
+        }
 
         // Rule 7.1: Evidence before cash for maintenance
         if ($data['category'] === 'maintenance' && empty($data['maintenance_ticket_id'])) {

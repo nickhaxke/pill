@@ -12,16 +12,25 @@
 
 <div class="space-y-4 pb-16 lg:pb-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-            <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_requisitions') }}</h1>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">{{ $requisitions->count() }}</span>
+        <div>
+            <div class="flex items-center gap-2.5">
+                <h1 class="text-xl font-extrabold text-[#0F172A]">{{ !empty($isPureCook) ? (app()->getLocale() === 'sw' ? 'Maombi ya Manunuzi ya Jiko' : 'Kitchen Requisitions') : __('shms.nav_requisitions') }}</h1>
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">{{ $requisitions->count() }}</span>
+            </div>
+            @if(!empty($isPureCook))
+                <p class="text-xs text-slate-500 mt-0.5">{{ app()->getLocale() === 'sw' ? 'Maombi yako ya ununuzi wa vyakula, gesi na bidhaa za jikoni.' : 'Your kitchen food, gas, and pantry supply purchase requests & Marejesho.' }}</p>
+            @endif
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
             <button type="button" onclick="openShmsDrawer('newRequisitionDrawer')" @disabled($userHasOverdueLock)
-                    class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold cursor-pointer">
-                + {{ __('shms.req_new') }}
+                    class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold cursor-pointer">
+                + {{ !empty($isPureCook) ? (app()->getLocale() === 'sw' ? 'Ombi Jipya la Jiko' : 'New Kitchen Request') : __('shms.req_new') }}
             </button>
-            <a href="{{ route('maintenance.index') }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">{{ __('shms.nav_maintenance') }}</a>
+            @if(!empty($isPureCook))
+                <a href="{{ route('kitchen.meals') }}" class="px-3 py-2 inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">&larr; {{ __('shms.nav_sub_kitchen_service') }}</a>
+            @elseif(!empty($canAccessMaintenance))
+                <a href="{{ route('maintenance.index') }}" class="px-3 py-2 inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold">{{ __('shms.nav_maintenance') }}</a>
+            @endif
         </div>
     </div>
 
@@ -446,13 +455,17 @@
                 <div>
                     <label for="reqCategory" class="block font-semibold text-slate-700 mb-1">{{ __('shms.tar_category') }} *</label>
                     <select id="reqCategory" name="category" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
-                        @php $pfCat = old('category', $prefill['category'] ?? 'maintenance'); @endphp
-                        @foreach(['maintenance', 'kitchen_food', 'medical_pharmacy', 'utilities', 'operations'] as $cat)
+                        @php
+                            $pfCat = old('category', $prefill['category'] ?? (!empty($isPureCook) ? 'kitchen_food' : 'maintenance'));
+                            $reqCats = !empty($isPureCook) ? ['kitchen_food'] : ['maintenance', 'kitchen_food', 'medical_pharmacy', 'utilities', 'operations'];
+                        @endphp
+                        @foreach($reqCats as $cat)
                             <option value="{{ $cat }}" @selected($pfCat === $cat)>{{ __('shms.req_cat_' . $cat) }}</option>
                         @endforeach
                     </select>
                 </div>
             </div>
+            @if(!empty($canAccessMaintenance) && empty($isPureCook))
             <div>
                 <label for="reqTicket" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_linked_ticket') }}</label>
                 <select id="reqTicket" name="maintenance_ticket_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] bg-white">
@@ -462,6 +475,7 @@
                     @endforeach
                 </select>
             </div>
+            @endif
             <div>
                 <label for="reqTitle" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_title') }} *</label>
                 <input id="reqTitle" type="text" name="title" required value="{{ old('title', $prefill['title'] ?? '') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
