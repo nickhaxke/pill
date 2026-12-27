@@ -340,7 +340,8 @@ class CashierInvoicesReceiptsAndDebtorsTest extends TestCase
             ->assertSee($accountant->name)
             ->assertSee($payment->receipt_no)
             ->assertSee('PAID IN FULL')
-            ->assertSee('Print Receipt (80mm / 58mm / A5)')
+            ->assertSee('Print Receipt')
+            ->assertSee('shmsDirectPrintReceipt')
             ->assertSee('Download / Print Invoice (A4)');
     }
 }

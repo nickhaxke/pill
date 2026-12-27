@@ -47,9 +47,10 @@
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
                                     @if($r->invoice)
-                                        <a href="{{ route('cashier.invoices.show', $r->invoice) }}" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">Invoice</a>
+                                        <button type="button" onclick="shmsDirectPrintRow('{{ route('cashier.invoices.show', $r->invoice) }}', this)" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer">Print Invoice</button>
                                     @endif
-                                    <a href="{{ route('cashier.receipts.show', $r) }}" class="px-2.5 py-1 rounded-lg bg-[#0F172A] text-white font-semibold hover:bg-slate-800">Receipt</a>
+                                    <button type="button" onclick="shmsDirectPrintRow('{{ route('cashier.receipts.show', $r) }}?format=thermal80', this)" class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">Print</button>
+                                    <a href="{{ route('cashier.receipts.show', $r) }}" class="px-2.5 py-1 rounded-lg bg-[#0F172A] text-white font-semibold hover:bg-slate-800">View</a>
                                 </div>
                             </td>
                         </tr>
@@ -62,4 +63,26 @@
         <div class="px-4 py-3 border-t border-slate-100">{{ $receipts->links() }}</div>
     </div>
 </div>
+
+<script>
+function shmsDirectPrintRow(url, btn) {
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Printing...';
+    let frame = document.getElementById('shmsHiddenPrintFrame');
+    if (frame) frame.remove();
+    frame = document.createElement('iframe');
+    frame.id = 'shmsHiddenPrintFrame';
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+    frame.onload = function () {
+        setTimeout(() => {
+            try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+            catch (e) { window.open(url, '_blank'); }
+            finally { btn.disabled = false; btn.textContent = orig; }
+        }, 250);
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
+}
+</script>
 @endsection
