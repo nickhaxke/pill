@@ -519,5 +519,6 @@
         openShmsDrawer('cashierAdjustmentDrawer');
     }
     </script>
+    @include('cashier.partials.payment-confirmed-modal')
 @endif
 @endsection

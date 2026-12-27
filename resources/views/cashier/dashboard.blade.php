@@ -185,14 +185,31 @@
                                 {{ $ai->billingAgreement ? $currency . ' ' . number_format($caseDue, 0) : 'Pending Bill' }}
                             </td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                @php
+                                    $quickPayIntake = ($primaryInv && $primaryInv->balanceDue() > 0) ? [
+                                        'invoice_id' => $primaryInv->id,
+                                        'invoice_no' => $primaryInv->invoice_no,
+                                        'client_name' => $ai->client?->full_name,
+                                        'client_code' => $ai->client?->client_code,
+                                        'balance' => round($primaryInv->balanceDue(), 2),
+                                        'payer_name' => $ai->client?->full_name,
+                                        'centre_id' => $ai->centre_id,
+                                    ] : null;
+                                @endphp
                                 <div class="inline-flex items-center gap-1.5">
+                                    @if($quickPayIntake)
+                                        <button type="button" onclick='openQuickPayDrawer(@json($quickPayIntake))'
+                                                class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                                            Pay
+                                        </button>
+                                    @endif
                                     @if($primaryInv)
-                                        <a href="{{ route('cashier.invoices.show', $primaryInv) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
+                                        <a href="{{ route('cashier.invoices.show', $primaryInv) }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
                                             Invoice
                                         </a>
                                     @endif
-                                    <a href="{{ route('cashier.payments.create', ['intake_id' => $ai->id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                        Open Bill &rarr;
+                                    <a href="{{ route('cashier.payments.create', ['intake_id' => $ai->id]) }}" class="px-2.5 py-1.5 rounded-lg {{ $quickPayIntake ? 'border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700' : 'bg-[#0D9488] hover:bg-[#0F766E] text-white' }} font-semibold">
+                                        {{ $quickPayIntake ? 'Bill' : 'Setup Bill →' }}
                                     </a>
                                 </div>
                             </td>
@@ -240,12 +257,27 @@
                                 {{ $currency }} {{ number_format($inv->balanceDue(), 0) }}
                             </td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                @php
+                                    $quickPayInv = [
+                                        'invoice_id' => $inv->id,
+                                        'invoice_no' => $inv->invoice_no,
+                                        'client_name' => $inv->client?->full_name,
+                                        'client_code' => $inv->client?->client_code,
+                                        'balance' => round($inv->balanceDue(), 2),
+                                        'payer_name' => $inv->client?->full_name,
+                                        'centre_id' => $inv->centre_id,
+                                    ];
+                                @endphp
                                 <div class="inline-flex items-center gap-1.5">
-                                    <a href="{{ route('cashier.invoices.show', $inv) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
+                                    <button type="button" onclick='openQuickPayDrawer(@json($quickPayInv))'
+                                            class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                                        Pay
+                                    </button>
+                                    <a href="{{ route('cashier.invoices.show', $inv) }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
                                         Invoice
                                     </a>
-                                    <a href="{{ route('cashier.payments.create', ['client_id' => $inv->client_id]) }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                        Collect &rarr;
+                                    <a href="{{ route('cashier.payments.create', ['client_id' => $inv->client_id]) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F172A] text-slate-700 font-semibold">
+                                        Bill
                                     </a>
                                 </div>
                             </td>
@@ -297,5 +329,111 @@
             </form>
         </div>
     </div>
+    {{-- Quick Pay Slide-Over Drawer (Pay right from the Debtors List without leaving the page!) --}}
+    <div id="cashierQuickPayDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cashierQuickPayDrawer-title">
+        <div onclick="closeShmsDrawer('cashierQuickPayDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+        <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+            <div class="h-14 px-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 id="cashierQuickPayDrawer-title" class="text-sm font-bold text-[#0F172A]">Receive &amp; Confirm Payment</h2>
+                    <div id="qpClientMeta" class="text-[11px] font-mono text-[#0D9488] font-semibold"></div>
+                </div>
+                <button type="button" onclick="closeShmsDrawer('cashierQuickPayDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+            </div>
+
+            @if(!$activeShift)
+                <form method="POST" action="{{ route('cashier.shifts.open') }}" class="p-5 space-y-4 text-xs">
+                    @csrf
+                    <input id="qpShiftCentreId" type="hidden" name="centre_id" value="{{ $accessibleCentres->first()?->id ?? 1 }}">
+                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1">
+                        <div class="font-bold">Open your Cashier Shift first</div>
+                        <p class="text-[11px]">To confirm cash or mobile money payments with accountability, open today's shift below.</p>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Opening Cash Float ({{ $currency }}) *</label>
+                        <input type="number" name="opening_cash" value="0" min="0" step="1000" required class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold">
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('cashierQuickPayDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white font-bold cursor-pointer">Open Shift Now</button>
+                    </div>
+                </form>
+            @else
+                <form method="POST" action="{{ route('cashier.payments.store') }}" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+                    @csrf
+                    <input id="qpInvoiceId" type="hidden" name="invoice_id" value="">
+
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Invoice Balance Due</div>
+                            <div id="qpBalanceDisplay" class="font-mono text-lg font-extrabold text-[#D97706] mt-0.5"></div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Confirmed By</div>
+                            <div class="font-bold text-[#0F172A] mt-0.5">{{ auth()->user()->name }}</div>
+                            <div class="font-mono text-[10px] text-emerald-700">{{ $activeShift->shift_no }}</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Amount Received ({{ $currency }}) *</label>
+                            <input id="qpAmount" type="number" name="amount" step="0.01" min="0.01" required class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold focus:border-[#0D9488] outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Payment Method *</label>
+                            <select name="payment_method" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                <option value="cash">Cash</option>
+                                <option value="mpesa">M-Pesa</option>
+                                <option value="mixx">Mixx by Yas</option>
+                                <option value="airtel">Airtel Money</option>
+                                <option value="bank">Bank Transfer</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Payer Name *</label>
+                        <input id="qpPayerName" type="text" name="payer_name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-[#0D9488] outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Reference # (M-Pesa / Bank — Optional for Cash)</label>
+                        <input type="text" name="reference_no" placeholder="e.g. QK48F29A10" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono">
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Notes</label>
+                        <input type="text" name="notes" placeholder="Optional payment note..." class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('cashierQuickPayDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Confirm Payment</button>
+                    </div>
+                </form>
+            @endif
+        </div>
+    </div>
+
+    <script>
+    function openQuickPayDrawer(cfg) {
+        document.getElementById('qpClientMeta').textContent = (cfg.client_name || '') + ' · ' + (cfg.invoice_no || '');
+        const invEl = document.getElementById('qpInvoiceId');
+        if (invEl) {
+            invEl.value = cfg.invoice_id;
+            document.getElementById('qpBalanceDisplay').textContent = @json($currency) + ' ' + Number(cfg.balance || 0).toLocaleString();
+            const amtEl = document.getElementById('qpAmount');
+            amtEl.value = Number(cfg.balance || 0).toFixed(2);
+            amtEl.max = Number(cfg.balance || 0).toFixed(2);
+            document.getElementById('qpPayerName').value = cfg.payer_name || cfg.client_name || '';
+        }
+        const cEl = document.getElementById('qpShiftCentreId');
+        if (cEl && cfg.centre_id) cEl.value = cfg.centre_id;
+        openShmsDrawer('cashierQuickPayDrawer');
+    }
+    </script>
+
+    @include('cashier.partials.payment-confirmed-modal')
 </div>
 @endsection

@@ -229,6 +229,12 @@ class CashierController extends Controller
             ->where('admission_status', 'active')
             ->count();
 
+        $confirmedPayment = session('confirmed_payment_id')
+            ? ClientPayment::with(['client', 'centre', 'invoice.items', 'receiver', 'shift'])
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->find((int) session('confirmed_payment_id'))
+            : null;
+
         return view('cashier.dashboard', compact(
             'currency',
             'accessibleCentres',
@@ -241,6 +247,7 @@ class CashierController extends Controller
             'approvedIntakesAwaitingFinance',
             'openDebtorInvoices',
             'pendingApprovedRefunds',
+            'confirmedPayment',
         ));
     }
 
@@ -471,6 +478,12 @@ class CashierController extends Controller
             ? $selectedClient->pocketTransactions()->latest('id')->limit(6)->get()
             : collect();
 
+        $confirmedPayment = session('confirmed_payment_id')
+            ? ClientPayment::with(['client', 'centre', 'invoice.items', 'receiver', 'shift'])
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->find((int) session('confirmed_payment_id'))
+            : null;
+
         return view('cashier.collect', compact(
             'currency',
             'activeShift',
@@ -487,6 +500,7 @@ class CashierController extends Controller
             'pendingIntakes',
             'activeTariffs',
             'tariffPrices',
+            'confirmedPayment',
         ));
     }
 
@@ -612,9 +626,9 @@ class CashierController extends Controller
             $data['notes'] ?? null
         );
 
-        return redirect()
-            ->route('cashier.receipts.show', $payment)
-            ->with('success', "Receipt {$payment->receipt_no} issued cleanly.");
+        return back()
+            ->with('success', "Payment confirmed — Receipt {$payment->receipt_no} received by {$request->user()->name}.")
+            ->with('confirmed_payment_id', $payment->id);
     }
 
     public function setupIntakeBilling(Request $request, AdmissionIntake $intake, ResidentialIntakeService $intakeSvc): RedirectResponse

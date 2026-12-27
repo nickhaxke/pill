@@ -288,4 +288,59 @@ class CashierInvoicesReceiptsAndDebtorsTest extends TestCase
             ->assertDontSee('href="'.route('billing.index').'"', false)
             ->assertDontSee('href="'.route('billing.tariffs').'"', false);
     }
+
+    public function test_recording_payment_stays_on_page_and_shows_confirmed_receipt_popup_with_receiver_details(): void
+    {
+        $accountant = User::where('email', 'accountant@shms.local')->firstOrFail();
+        $kigMen = Centre::where('code', 'KIG-ME')->firstOrFail();
+        $client = Client::whereHas('activeAdmission', fn ($q) => $q->where('centre_id', $kigMen->id))->firstOrFail();
+
+        // Open cashier shift
+        $this->actingAs($accountant)->post(route('cashier.shifts.open'), [
+            'centre_id' => $kigMen->id,
+            'opening_cash' => 50000,
+        ])->assertRedirect();
+
+        $invoice = ClientInvoice::create([
+            'invoice_no' => 'INV-POPUP-001',
+            'client_id' => $client->id,
+            'centre_id' => $kigMen->id,
+            'payer_type' => 'family',
+            'billing_period' => 'Popup Receipt Test',
+            'subtotal' => 120000,
+            'discount_total' => 0,
+            'net_total' => 120000,
+            'amount_paid' => 0,
+            'status' => 'issued',
+            'due_date' => now()->addDays(7)->toDateString(),
+            'issued_by' => $accountant->id,
+        ]);
+
+        // Pay directly from /cashier -> stays right on /cashier with confirmed_payment_id!
+        $payResponse = $this->actingAs($accountant)
+            ->from(route('cashier.dashboard'))
+            ->post(route('cashier.payments.store'), [
+                'invoice_id' => $invoice->id,
+                'amount' => 120000,
+                'payment_method' => 'cash',
+                'payer_name' => 'Mama Test',
+            ]);
+
+        $payResponse->assertRedirect(route('cashier.dashboard'));
+        $payResponse->assertSessionHas('confirmed_payment_id');
+
+        $payment = ClientPayment::where('invoice_id', $invoice->id)->latest('id')->firstOrFail();
+
+        // Following redirect on /cashier displays the Payment Confirmed popup with receiver accountability & print/download buttons
+        $this->actingAs($accountant)
+            ->withSession(['confirmed_payment_id' => $payment->id])
+            ->get(route('cashier.dashboard'))
+            ->assertOk()
+            ->assertSee('Payment Confirmed')
+            ->assertSee($accountant->name)
+            ->assertSee($payment->receipt_no)
+            ->assertSee('PAID IN FULL')
+            ->assertSee('Print Receipt (80mm / 58mm / A5)')
+            ->assertSee('Download / Print Invoice (A4)');
+    }
 }
