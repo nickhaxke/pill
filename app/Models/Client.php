@@ -159,6 +159,16 @@ class Client extends Model
         return $this->hasMany(DailyRollCall::class);
     }
 
+    public function aftercareFollowups(): HasMany
+    {
+        return $this->hasMany(AftercareFollowup::class)->orderByDesc('followup_date')->orderByDesc('id');
+    }
+
+    public function latestAftercareFollowup(): HasOne
+    {
+        return $this->hasOne(AftercareFollowup::class)->latestOfMany('id');
+    }
+
     public function sessionAttendances(): HasMany
     {
         return $this->hasMany(SessionAttendance::class);

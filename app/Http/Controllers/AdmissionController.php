@@ -643,6 +643,25 @@ class AdmissionController extends Controller
                 'status' => $data['discharge_type'] === 'graduated' ? 'aftercare' : 'discharged',
             ]);
 
+            if (! in_array(strtolower((string) $data['discharge_type']), ['deceased'], true)) {
+                $intervalDays = max(7, \App\Models\AppSetting::intVal('clinical_aftercare_default_interval_days', 30));
+                \App\Models\AftercareFollowup::create([
+                    'client_id' => $admission->client_id,
+                    'admission_id' => $admission->id,
+                    'centre_id' => (int) $admission->centre_id,
+                    'assigned_to' => $user->id,
+                    'followup_date' => today()->addDays($intervalDays)->toDateString(),
+                    'milestone_stage' => 'month_1',
+                    'contact_channel' => 'phone',
+                    'contact_person' => 'client',
+                    'sobriety_status' => 'sober',
+                    'risk_level' => 'low',
+                    'notes' => "Auto-scheduled Month 1 aftercare check-in following discharge ({$data['discharge_type']}).",
+                    'status' => 'scheduled',
+                    'logged_by' => $user->id,
+                ]);
+            }
+
             AuditLogger::record(
                 'admission.discharged',
                 $admission,

@@ -227,8 +227,11 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Aftercare & Relapse Prevention Follow-Up
     Route::get('/aftercare', [AftercareController::class, 'index'])->name('aftercare.index');
+    Route::get('/aftercare/pdf', [AftercareController::class, 'exportPdf'])->name('aftercare.pdf');
     Route::post('/aftercare/followups', [AftercareController::class, 'store'])->name('aftercare.store');
     Route::post('/aftercare/followups/{followup}/complete', [AftercareController::class, 'complete'])->name('aftercare.complete');
+    Route::post('/aftercare/followups/{followup}/missed', [AftercareController::class, 'markMissed'])->name('aftercare.missed');
+    Route::post('/aftercare/clients/{client}/refer-readmission', [AftercareController::class, 'referReadmission'])->name('aftercare.refer-readmission');
 
     // Human Resources (Employees, Attendance, Leave & Payroll)
     Route::get('/hr', [HrController::class, 'index'])->name('hr.index');
