@@ -103,10 +103,10 @@
             {{-- 3 Simple Direct-Print Action Buttons (Zero New Pages / Zero Redirects!) --}}
             <div class="pt-1 flex flex-wrap items-center justify-end gap-2">
                 @if($cpInvoiceUrl)
-                    <button type="button" onclick="shmsDirectPrint(@json($cpInvoiceUrl), this)"
+                    <button type="button" onclick="shmsDirectPrintInvoice(this)"
                             class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold inline-flex items-center gap-1.5 cursor-pointer">
                         <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>Download / Print Invoice (A4)</span>
+                        <span>Print / Save PDF Invoice (A4)</span>
                     </button>
                 @endif
                 <button type="button" onclick="shmsDirectPrintReceipt(this)"
@@ -126,6 +126,7 @@
 <script>
 let shmsConfirmedReceiptFmt = 'thermal80';
 const shmsConfirmedReceiptBaseUrl = @json($cpReceiptBaseUrl);
+const shmsConfirmedInvoiceUrl = @json($cpInvoiceUrl);
 
 function selectConfirmedReceiptFmt(fmt) {
     shmsConfirmedReceiptFmt = fmt;
@@ -140,6 +141,11 @@ function selectConfirmedReceiptFmt(fmt) {
 function shmsDirectPrintReceipt(btn) {
     const sep = shmsConfirmedReceiptBaseUrl.includes('?') ? '&' : '?';
     shmsDirectPrint(shmsConfirmedReceiptBaseUrl + sep + 'format=' + encodeURIComponent(shmsConfirmedReceiptFmt), btn);
+}
+
+function shmsDirectPrintInvoice(btn) {
+    if (!shmsConfirmedInvoiceUrl) return;
+    shmsDirectPrint(shmsConfirmedInvoiceUrl, btn);
 }
 
 function shmsDirectPrint(url, btn) {

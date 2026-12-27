@@ -342,6 +342,7 @@ class CashierInvoicesReceiptsAndDebtorsTest extends TestCase
             ->assertSee('PAID IN FULL')
             ->assertSee('Print Receipt')
             ->assertSee('shmsDirectPrintReceipt')
-            ->assertSee('Download / Print Invoice (A4)');
+            ->assertSee('shmsDirectPrintInvoice')
+            ->assertSee('Print / Save PDF Invoice (A4)');
     }
 }
