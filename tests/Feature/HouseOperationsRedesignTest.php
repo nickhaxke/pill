@@ -219,4 +219,66 @@ class HouseOperationsRedesignTest extends TestCase
         // Unauthorized clinical role blocked
         $this->actingAs($doctor)->get(route('requisitions.pdf', $req))->assertForbidden();
     }
+
+    public function test_roll_call_shows_not_submitted_before_saving_then_locks_into_clean_readonly_summary_report(): void
+    {
+        $kigMen = Centre::where('code', 'KIG-ME')->firstOrFail();
+        $sup = User::where('email', 'sup.kigmen@shms.local')->firstOrFail();
+        $asst = User::where('email', 'asst.sup@shms.local')->firstOrFail();
+        $adm = Admission::where('centre_id', $kigMen->id)->where('admission_status', 'active')->firstOrFail();
+        $today = today()->toDateString();
+
+        // 1. Before submission -> shows "Not Yet Submitted" checklist mode (not falsely submitted)
+        $this->actingAs($asst)
+            ->get(route('operations.roll-call', ['centre_id' => $kigMen->id, 'roll_date' => $today, 'shift' => 'evening']))
+            ->assertOk()
+            ->assertSee('Not Yet Submitted')
+            ->assertSee('Submit &amp; Lock', false);
+
+        // 2. Submit PM Roll Call
+        $this->actingAs($asst)
+            ->post(route('operations.roll-call.store'), [
+                'centre_id' => $kigMen->id,
+                'roll_date' => $today,
+                'shift' => 'evening',
+                'statuses' => [$adm->id => 'sick'],
+                'notes' => [$adm->id => 'Mild fever reported'],
+            ])
+            ->assertRedirect(route('operations.roll-call', ['centre_id' => $kigMen->id, 'roll_date' => $today, 'shift' => 'evening']));
+
+        // 3. Re-opening PM Roll Call now renders Clean Read-Only Submitted & Locked Report with Exceptions Spotlight!
+        $this->actingAs($asst)
+            ->get(route('operations.roll-call', ['centre_id' => $kigMen->id, 'roll_date' => $today, 'shift' => 'evening']))
+            ->assertOk()
+            ->assertSee('Submitted &amp; Locked', false)
+            ->assertSee($asst->name)
+            ->assertSee('Exceptions Requiring Attention')
+            ->assertSee('Mild fever reported');
+
+        // 4. Assistant Supervisor cannot silently edit submitted Roll Call -> 403 Forbidden!
+        $this->actingAs($asst)
+            ->post(route('operations.roll-call.store'), [
+                'centre_id' => $kigMen->id,
+                'roll_date' => $today,
+                'shift' => 'evening',
+                'statuses' => [$adm->id => 'present'],
+            ])
+            ->assertForbidden();
+
+        // 5. Head Supervisor CAN amend with mandatory audit reason
+        $this->actingAs($sup)
+            ->post(route('operations.roll-call.store'), [
+                'centre_id' => $kigMen->id,
+                'roll_date' => $today,
+                'shift' => 'evening',
+                'statuses' => [$adm->id => 'present'],
+                'override_reason' => 'Nurse cleared resident fever; returned to dorm.',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'roll_call.locked_override',
+            'reason' => 'Nurse cleared resident fever; returned to dorm.',
+        ]);
+    }
 }

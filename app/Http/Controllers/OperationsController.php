@@ -207,6 +207,7 @@ class OperationsController extends Controller
             ->get();
 
         $existingLogs = DailyRollCall::query()
+            ->with('recorder:id,name')
             ->where('centre_id', $centreId)
             ->whereDate('roll_date', $rollDate)
             ->where('shift', $shift)
@@ -222,10 +223,30 @@ class OperationsController extends Controller
             ->keyBy('admission_id');
 
         $admissionsByRoom = $admissions->groupBy(function (Admission $adm) {
-            return $adm->bed?->room_name ?: ($adm->bed?->room_code ?: 'Unassigned Room');
+            return $adm->bed?->room_name ?: 'Unassigned Room';
         })->sortKeys();
 
-        $isTimeLocked = $this->isRollDateLocked($centreId, $rollDate);
+        $isSubmitted = $existingLogs->isNotEmpty();
+        $isTimeLocked = $isSubmitted || $this->isRollDateLocked($centreId, $rollDate);
+        $editMode = $request->boolean('edit') && $user->hasPermission('operations.override');
+
+        $latestLogMeta = $existingLogs->sortByDesc('updated_at')->first();
+        $rollSummary = [
+            'total' => $admissions->count(),
+            'present' => $existingLogs->where('status', 'present')->count(),
+            'sick' => $existingLogs->where('status', 'sick')->count(),
+            'hospital' => $existingLogs->where('status', 'hospital')->count(),
+            'authorized_leave' => $existingLogs->where('status', 'authorized_leave')->count(),
+            'absent_missing' => $existingLogs->where('status', 'absent_missing')->count(),
+            'recorded_by' => $latestLogMeta?->recorder?->name,
+            'recorded_at' => $latestLogMeta?->updated_at,
+        ];
+
+        $exceptionRows = $admissions->filter(function (Admission $adm) use ($existingLogs) {
+            $log = $existingLogs->get($adm->id);
+
+            return $log && $log->status !== 'present';
+        })->values();
 
         return view('operations.roll-call', compact(
             'accessibleCentres',
@@ -236,7 +257,11 @@ class OperationsController extends Controller
             'admissionsByRoom',
             'existingLogs',
             'activeHomePasses',
+            'isSubmitted',
             'isTimeLocked',
+            'editMode',
+            'rollSummary',
+            'exceptionRows',
         ));
     }
 
@@ -256,10 +281,15 @@ class OperationsController extends Controller
         ]);
 
         $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
-        $isLocked = $this->isRollDateLocked($centreId, $data['roll_date']);
+        $alreadySubmitted = DailyRollCall::query()
+            ->where('centre_id', $centreId)
+            ->whereDate('roll_date', $data['roll_date'])
+            ->where('shift', $data['shift'])
+            ->exists();
+        $isLocked = $alreadySubmitted || $this->isRollDateLocked($centreId, $data['roll_date']);
 
         if ($isLocked) {
-            abort_unless($user->hasPermission('operations.override'), 403, 'Daily log is locked (>24h or handover submitted). Supervisor/Manager override required.');
+            abort_unless($user->hasPermission('operations.override'), 403, 'Roll call is submitted & locked. Supervisor/Manager override required to amend.');
             if (trim((string) ($data['override_reason'] ?? '')) === '') {
                 return back()->withInput()->withErrors(['override_reason' => __('shms.override_reason')]);
             }
@@ -338,7 +368,9 @@ class OperationsController extends Controller
             AuditLogger::record('roll_call.missing_alert', DailyRollCall::class, $centreId, null, ['missing' => $missingNames]);
         }
 
-        return back()->with('success', 'Roll call saved cleanly.');
+        return redirect()
+            ->route('operations.roll-call', ['centre_id' => $centreId, 'roll_date' => $data['roll_date'], 'shift' => $data['shift']])
+            ->with('success', $alreadySubmitted ? 'Roll call correction saved & audit-logged.' : 'Roll call submitted and locked cleanly.');
     }
 
     public function sessions(Request $request, CentreScopeService $scope): View
