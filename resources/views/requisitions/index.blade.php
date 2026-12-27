@@ -424,7 +424,7 @@
                     @csrf
                     <div>
                         <label for="approvedTotal-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_approved_amount') }} *</label>
-                        <input id="approvedTotal-{{ $req->id }}" type="number" name="approved_total" value="{{ (int) $req->estimated_total }}" min="100" step="500" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
+                        <input id="approvedTotal-{{ $req->id }}" type="number" name="approved_total" value="{{ (int) $req->estimated_total }}" min="1" step="1" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
                     </div>
                     <div>
                         <label for="channel-{{ $req->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.req_channel') }} *</label>
@@ -524,7 +524,7 @@
                                 </div>
                                 <div class="shrink-0">
                                     <label class="sr-only" for="recQty-{{ $li->id }}">Delivered Qty</label>
-                                    <input id="recQty-{{ $li->id }}" type="number" name="received_qtys[{{ $li->id }}]" value="{{ (float) $li->quantity }}" min="0" step="0.5" required
+                                    <input id="recQty-{{ $li->id }}" type="number" name="received_qtys[{{ $li->id }}]" value="{{ (float) $li->quantity }}" min="0" step="any" required
                                            class="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-right font-bold">
                                 </div>
                             </div>
@@ -617,8 +617,8 @@
                         @endif
                         <input id="reqItemName-0" type="text" name="items[0][item_name]" required value="{{ old('item_name', $prefill['item_name'] ?? '') }}" placeholder="{{ __('shms.req_item_placeholder') }}" aria-label="{{ __('shms.req_item_placeholder') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] bg-white">
                         <div class="grid grid-cols-2 gap-2">
-                            <input type="number" name="items[0][quantity]" value="1" min="0.5" step="0.5" required placeholder="{{ __('shms.col_qty') }}" aria-label="{{ __('shms.col_qty') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
-                            <input id="reqItemPrice-0" type="number" name="items[0][unit_price]" min="500" step="500" required placeholder="{{ __('shms.req_unit_price') }}" aria-label="{{ __('shms.req_unit_price') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
+                            <input type="number" name="items[0][quantity]" value="1" min="0.1" step="any" required placeholder="{{ __('shms.col_qty') }}" aria-label="{{ __('shms.col_qty') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
+                            <input id="reqItemPrice-0" type="number" name="items[0][unit_price]" min="1" step="1" required placeholder="{{ __('shms.req_unit_price') }}" aria-label="{{ __('shms.req_unit_price') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 min-h-[38px] font-mono bg-white">
                         </div>
                     </div>
                 </div>
@@ -693,8 +693,8 @@ function addReqItemRow() {
     inner.innerHTML = `
         <input id="reqItemName-${idx}" type="text" name="items[${idx}][item_name]" required placeholder="@js(__('shms.req_item_placeholder'))" aria-label="@js(__('shms.req_item_placeholder'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] bg-white">
         <div class="grid grid-cols-2 gap-2">
-            <input type="number" name="items[${idx}][quantity]" value="1" min="0.5" step="0.5" required placeholder="@js(__('shms.col_qty'))" aria-label="@js(__('shms.col_qty'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
-            <input id="reqItemPrice-${idx}" type="number" name="items[${idx}][unit_price]" min="500" step="500" required placeholder="@js(__('shms.req_unit_price'))" aria-label="@js(__('shms.req_unit_price'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
+            <input type="number" name="items[${idx}][quantity]" value="1" min="0.1" step="any" required placeholder="@js(__('shms.col_qty'))" aria-label="@js(__('shms.col_qty'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
+            <input id="reqItemPrice-${idx}" type="number" name="items[${idx}][unit_price]" min="1" step="1" required placeholder="@js(__('shms.req_unit_price'))" aria-label="@js(__('shms.req_unit_price'))" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs min-h-[38px] font-mono bg-white">
         </div>
     `;
     div.appendChild(inner);
