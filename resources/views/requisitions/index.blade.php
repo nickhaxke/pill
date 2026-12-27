@@ -112,6 +112,32 @@
         @endif
     @endif
 
+    {{-- Clear Visual 4-Step Request Flow Tracker --}}
+    <div class="bg-white border border-slate-200 rounded-xl px-4 py-3 text-[11px]">
+        <div class="flex flex-wrap items-center gap-2 text-slate-600">
+            <span class="font-bold uppercase tracking-wider text-[#0F172A] mr-1">{{ app()->getLocale() === 'sw' ? 'Mtiririko (Flow):' : 'Request Flow:' }}</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[#0F172A] font-semibold">
+                <span class="w-4 h-4 rounded-full bg-[#0F172A] text-white inline-flex items-center justify-center text-[10px]">1</span>
+                {{ !empty($isPureCook) ? (app()->getLocale() === 'sw' ? 'Mpishi Anaomba' : 'Cook Submits List') : 'Staff Requests' }}
+            </span>
+            <span class="text-slate-400">&rarr;</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 font-semibold">
+                <span class="w-4 h-4 rounded-full bg-[#D97706] text-white inline-flex items-center justify-center text-[10px]">2</span>
+                {{ app()->getLocale() === 'sw' ? 'Msimamizi / Meneja Anakagua' : 'Supervisor Endorses' }}
+            </span>
+            <span class="text-slate-400">&rarr;</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] font-semibold">
+                <span class="w-4 h-4 rounded-full bg-[#0D9488] text-white inline-flex items-center justify-center text-[10px]">3</span>
+                {{ app()->getLocale() === 'sw' ? 'Meneja / Mkurugenzi Anathibitisha' : 'Manager / Director Confirms' }}
+            </span>
+            <span class="text-slate-400">&rarr;</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold">
+                <span class="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center text-[10px]">✓</span>
+                {{ !empty($isPureCook) ? (app()->getLocale() === 'sw' ? 'Inaingia Stoo ya Jiko Moja kwa Moja' : 'Auto-Added to Kitchen Store') : 'Disbursed / Auto-Added to Store' }}
+            </span>
+        </div>
+    </div>
+
     {{-- Status filters --}}
     <div class="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center gap-1 text-xs" role="tablist" aria-label="{{ __('shms.status') }}">
         <button type="button" role="tab" aria-selected="true" onclick="filterReqStatus('all', this)" class="req-filter-btn px-3 py-1.5 min-h-[34px] rounded-lg font-semibold bg-[#0F172A] text-white cursor-pointer">{{ __('shms.all') }}</button>
@@ -186,6 +212,10 @@
                                     <div class="mt-1">
                                         <span class="inline-block px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0D9488] text-[9.5px] font-bold uppercase">In Store &#10003;</span>
                                     </div>
+                                @elseif($req->status === 'submitted')
+                                    <div class="text-[10px] text-amber-700 mt-1">Waiting: Supervisor / Manager</div>
+                                @elseif($req->status === 'endorsed_centre')
+                                    <div class="text-[10px] text-teal-700 mt-1">Endorsed · Waiting: Manager / Director</div>
                                 @endif
                             </td>
                             <td class="py-2.5 px-3 align-top text-right">

@@ -10,6 +10,7 @@ use App\Models\ExpenseRetirement;
 use App\Models\FacilityAsset;
 use App\Models\InventoryItem;
 use App\Models\MaintenanceTicket;
+use App\Models\SystemNotification;
 use App\Services\AccountabilityService;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
@@ -409,9 +410,18 @@ class MaintenanceAndExpenseController extends Controller
             return $req;
         });
 
+        AlertService::notifyLeadershipAndCentreHead(
+            $centreId,
+            'info',
+            'requisition_submitted',
+            "New Requisition {$req->req_no}: {$req->title}",
+            "{$user->name} submitted a ".str_replace('_', ' ', $req->category).' request for TZS '.number_format($total).'.',
+            route('requisitions.index')
+        );
+
         AuditLogger::record('requisition.submitted', $req, $centreId, null, ['total' => $total]);
 
-        return back()->with('success', "Requisition {$req->req_no} submitted for endorsement & HQ approval.");
+        return back()->with('success', "Requisition {$req->req_no} submitted! Sent to Head Supervisor & Manager for confirmation.");
     }
 
     public function endorse(ExpenseRequisition $requisition, CentreScopeService $scope): RedirectResponse
@@ -457,6 +467,17 @@ class MaintenanceAndExpenseController extends Controller
                 'approved_at' => now(),
                 'rejection_reason' => $data['rejection_reason'] ?? 'Rejected by HQ Management',
             ]);
+            if ($requisition->requested_by) {
+                SystemNotification::create([
+                    'user_id' => $requisition->requested_by,
+                    'centre_id' => (int) $requisition->centre_id,
+                    'severity' => 'warning',
+                    'category' => 'requisition_rejected',
+                    'title' => "Request {$requisition->req_no} Rejected",
+                    'message' => $requisition->rejection_reason,
+                    'action_url' => route('requisitions.index'),
+                ]);
+            }
             AuditLogger::record('requisition.rejected', $requisition, (int) $requisition->centre_id, null, null, $requisition->rejection_reason);
 
             return back()->with('success', "{$requisition->req_no} rejected.");
@@ -499,6 +520,22 @@ class MaintenanceAndExpenseController extends Controller
                 $autoStockCount = $this->convertRequisitionItemsToStock($requisition, $user, $invSvc);
             }
         });
+
+        if ($requisition->requested_by) {
+            SystemNotification::create([
+                'user_id' => $requisition->requested_by,
+                'centre_id' => (int) $requisition->centre_id,
+                'severity' => 'info',
+                'category' => 'requisition_approved',
+                'title' => $autoStockCount > 0
+                    ? "Request {$requisition->req_no} Confirmed & Added to Kitchen Store ✓"
+                    : "Requisition {$requisition->req_no} Approved & Disbursed",
+                'message' => $autoStockCount > 0
+                    ? "{$user->name} confirmed your request. {$autoStockCount} item(s) have been added to Kitchen Food Store automatically."
+                    : "{$user->name} approved TZS ".number_format($amount).'.',
+                'action_url' => $autoStockCount > 0 ? route('inventory.index', ['category' => 'kitchen_food']) : route('requisitions.index'),
+            ]);
+        }
 
         AuditLogger::record('requisition.disbursed', $requisition, (int) $requisition->centre_id, null, [
             'disbursed_amount' => $amount,
