@@ -301,4 +301,77 @@ class CookInventoryAndRequisitionsTest extends TestCase
         $this->assertEquals(22.0, (float) $rice->fresh()->current_stock);
         $this->assertEquals(8.0, (float) $beans->fresh()->current_stock);
     }
+
+    public function test_approving_kitchen_requisition_auto_converts_into_store_and_cook_ui_stays_clean(): void
+    {
+        $cook = $this->createRoleUser('cook', 'cook.auto@shms.test');
+        $manager = $this->createRoleUser('manager', 'mgr.auto@shms.test');
+
+        $rice = InventoryItem::create([
+            'sku' => 'KIT-AUTO1',
+            'centre_id' => $this->kigMen->id,
+            'store_category' => 'kitchen_food',
+            'item_name' => 'Rice',
+            'unit' => 'kg',
+            'current_stock' => 20,
+            'reorder_level' => 15,
+            'unit_avg_cost' => 3000,
+        ]);
+
+        // 1. Cook submits Kitchen Request
+        $this->actingAs($cook)->post(route('requisitions.store'), [
+            'centre_id' => $this->kigMen->id,
+            'category' => 'kitchen_food',
+            'title' => 'Monthly Rice Supply',
+            'justification' => 'Replenish kitchen store',
+            'items' => [
+                ['inventory_item_id' => $rice->id, 'item_name' => 'Rice', 'quantity' => 40, 'unit_price' => 3000],
+            ],
+        ])->assertRedirect();
+
+        $req = ExpenseRequisition::where('title', 'Monthly Rice Supply')->firstOrFail();
+
+        // 2. Manager approves & confirms -> MUST auto-convert into Kitchen Store immediately!
+        $this->actingAs($manager)->post(route('requisitions.decide', $req), [
+            'decision' => 'approve_disburse',
+            'approved_total' => 120000,
+            'channel' => 'mpesa',
+        ])->assertRedirect();
+
+        $this->assertEquals(60.0, (float) $rice->fresh()->current_stock);
+        $this->assertNotNull($req->fresh()->received_into_stock_at);
+
+        // 3. Dedicated Kitchen Usage Pop-Up endpoint deducts stock cleanly
+        $this->actingAs($cook)->post(route('kitchen.usage.store'), [
+            'centre_id' => $this->kigMen->id,
+            'meal_date' => today()->toDateString(),
+            'meal_slot' => 'lunch',
+            'note' => 'Afternoon cooking',
+            'ingredients' => [
+                ['inventory_item_id' => $rice->id, 'quantity' => 10],
+            ],
+        ])->assertRedirect();
+
+        $this->assertEquals(50.0, (float) $rice->fresh()->current_stock);
+
+        // 4. Verify Cook's 3 clean screens:
+        // Store = List + Reconcile ONLY (no - Issue / + In buttons)
+        $invRes = $this->actingAs($cook)->get(route('inventory.index'));
+        $invRes->assertOk();
+        $invRes->assertSee('Reconcile');
+        $invRes->assertDontSee('onclick="openStockMoveDrawer(', false);
+
+        // Requisitions = Clean Cook KPIs (no Active Cash in Hand / Rule 7.3)
+        $reqRes = $this->actingAs($cook)->get(route('requisitions.index'));
+        $reqRes->assertOk();
+        $reqRes->assertSee('Confirmed &amp; In Store', false);
+        $reqRes->assertDontSee('Active Cash in Hand');
+        $reqRes->assertDontSee('Rule 7.3');
+
+        // Meal Service = Record Kitchen Usage Pop-Up + Today's Usage Log
+        $mealRes = $this->actingAs($cook)->get(route('kitchen.meals'));
+        $mealRes->assertOk();
+        $mealRes->assertSee('Record Kitchen Usage');
+        $mealRes->assertSee('Used for Lunch');
+    }
 }

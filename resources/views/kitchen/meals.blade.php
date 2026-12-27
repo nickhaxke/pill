@@ -76,9 +76,13 @@
             @endif
 
             @if($canManageInventory)
+                <button type="button" onclick="openKitchenUsageModal('lunch')"
+                        class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold shadow-xs cursor-pointer transition">
+                    + {{ $sw ? 'Weka Matumizi ya Leo' : 'Record Kitchen Usage' }}
+                </button>
                 <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}"
                    class="px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold transition">
-                    {{ $sw ? 'Stoo ya Jiko & Ukaguzi' : 'Kitchen Store & Reconcile' }} &rarr;
+                    {{ $sw ? 'Stoo ya Jiko & Reconcile' : 'Kitchen Store & Reconcile' }} &rarr;
                 </a>
             @endif
         </div>
@@ -237,39 +241,55 @@
                 </table>
             </div>
 
-            {{-- Today's Kitchen Usage Summary --}}
-            <div class="border-t border-slate-200 bg-slate-50/70 px-4 py-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            {{-- Today's Kitchen Usage Log & Summary --}}
+            <div class="border-t border-slate-200 bg-slate-50/70 px-4 py-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wide">
-                        {{ $sw ? 'Muhtasari wa Matumizi ya Jiko Leo' : "Today's Kitchen Usage Summary" }} ({{ $selectedDateLabel }})
+                        {{ $sw ? 'Matumizi Yote ya Jiko Leo' : "Today's Kitchen Usage Log" }} ({{ $selectedDateLabel }})
                     </div>
-                    @if($canManageInventory)
-                        <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}" class="text-[11px] font-bold text-[#0D9488] hover:underline">
-                            {{ $sw ? 'Angalia Salio Zote & Reconcile Stoo' : 'Open Store Balances & Reconcile' }} &rarr;
-                        </a>
-                    @endif
+                    <div class="flex items-center gap-2">
+                        @if($canManageInventory)
+                            <button type="button" onclick="openKitchenUsageModal('general')"
+                                    class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-[11px] font-bold cursor-pointer">
+                                + {{ $sw ? 'Ongeza Matumizi' : 'Add Usage' }}
+                            </button>
+                            <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}" class="text-[11px] font-bold text-[#0F172A] hover:underline">
+                                {{ $sw ? 'Stoo & Reconcile' : 'Store & Reconcile' }} &rarr;
+                            </a>
+                        @endif
+                    </div>
                 </div>
 
-                @if($todayUsageSummary->isNotEmpty())
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        @foreach($todayUsageSummary as $us)
-                            <div class="rounded-lg bg-white border {{ $us['is_low'] ? 'border-amber-300' : 'border-slate-200' }} p-3 flex items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="font-bold text-xs text-[#0F172A] truncate">{{ $us['item_name'] }}</div>
-                                    <div class="text-[10.5px] {{ $us['is_low'] ? 'text-[#D97706] font-semibold' : 'text-slate-500' }}">
-                                        {{ $sw ? 'Salio stoo:' : 'In store:' }} <span class="font-mono">{{ number_format($us['remaining_stock'], 1) }} {{ $us['unit'] }}</span>
-                                    </div>
-                                </div>
-                                <div class="text-right shrink-0">
-                                    <div class="font-mono font-extrabold text-sm text-[#DC2626]">-{{ number_format($us['used_qty'], 1) }}</div>
-                                    <div class="text-[10px] text-slate-400 uppercase">{{ $us['unit'] }}</div>
-                                </div>
-                            </div>
-                        @endforeach
+                @if($todayIssues->isNotEmpty())
+                    <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-50 text-[10.5px] uppercase text-slate-500 border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2 px-3">{{ $sw ? 'Muda' : 'Time' }}</th>
+                                        <th class="py-2 px-3">{{ $sw ? 'Bidhaa' : 'Item' }}</th>
+                                        <th class="py-2 px-3">{{ $sw ? 'Matumizi / Mlo' : 'Used For' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi Kilichotumika' : 'Qty Used' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Salio Stoo' : 'Store Balance' }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @foreach($todayIssues as $iss)
+                                        <tr class="hover:bg-slate-50/70">
+                                            <td class="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">{{ $iss->moved_at?->format('H:i') }}</td>
+                                            <td class="py-2 px-3 font-bold text-[#0F172A]">{{ $iss->item?->item_name }}</td>
+                                            <td class="py-2 px-3 text-slate-600">{{ $iss->note ?: 'Kitchen Issue' }}</td>
+                                            <td class="py-2 px-3 text-right font-mono font-bold text-[#DC2626] whitespace-nowrap">-{{ number_format((float) $iss->quantity, 1) }} {{ $iss->item?->unit }}</td>
+                                            <td class="py-2 px-3 text-right font-mono font-semibold text-[#0D9488] whitespace-nowrap">{{ number_format((float) ($iss->item?->current_stock ?? 0), 1) }} {{ $iss->item?->unit }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 @else
-                    <div class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-4 text-center text-xs text-slate-400">
-                        {{ $sw ? 'Hakuna matumizi ya stoo yaliyorekodiwa bado leo. Bofya "Rekodi Mlo & Matumizi" hapo juu kuanza.' : 'No pantry usage logged yet for this date. Click "Log Meal & Usage" on any meal above to record ingredients used.' }}
+                    <div class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-5 text-center text-xs text-slate-400">
+                        {{ $sw ? 'Hakuna matumizi ya jiko yaliyorekodiwa leo. Bofya "+ Weka Matumizi ya Leo" kuanza.' : 'No kitchen usage logged yet today. Click "+ Record Kitchen Usage" to add items used.' }}
                     </div>
                 @endif
             </div>
@@ -457,6 +477,109 @@
         </form>
     </div>
 </div>
+
+{{-- ===================================================================== --}}
+{{-- DEDICATED CENTERED POP-UP MODAL: RECORD ALL KITCHEN USAGE TODAY       --}}
+{{-- ===================================================================== --}}
+@if($canManageInventory)
+<div id="kitchenUsageModal" class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="kuModalTitle">
+    <div onclick="closeKitchenUsageModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+
+    <div class="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between gap-3 shrink-0">
+            <div>
+                <h2 class="text-sm font-extrabold" id="kuModalTitle">{{ $sw ? 'Weka Matumizi ya Jiko Leo' : 'Record Kitchen Usage Today' }}</h2>
+                <p class="text-[11px] text-slate-300 mt-0.5 font-mono">{{ $selectedDateLabel }} &middot; {{ $sw ? 'Vitu vitakatwa moja kwa moja kwenye Stoo ya Jiko' : 'Items added here are deducted directly from Kitchen Store' }}</p>
+            </div>
+            <button type="button" onclick="closeKitchenUsageModal()" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer" aria-label="{{ __('shms.close') }}">✕</button>
+        </div>
+
+        <form id="kitchenUsageForm" method="POST" action="{{ route('kitchen.usage.store') }}" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs" onsubmit="return validateKuSubmit()">
+            @csrf
+            <input type="hidden" name="centre_id" value="{{ $centreId }}">
+            <input type="hidden" name="meal_date" value="{{ $date }}">
+
+            <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="kuMealSlot" class="block font-bold text-slate-800 mb-1">{{ $sw ? 'Kwa Ajili ya Mlo / Matumizi' : 'For Meal / Purpose' }}</label>
+                    <select id="kuMealSlot" name="meal_slot" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+                        <option value="breakfast">{{ $sw ? 'Chai / Asubuhi (Breakfast)' : 'Breakfast' }}</option>
+                        <option value="lunch" selected>{{ $sw ? 'Chakula cha Mchana (Lunch)' : 'Lunch' }}</option>
+                        <option value="dinner">{{ $sw ? 'Chakula cha Jioni (Dinner)' : 'Dinner' }}</option>
+                        <option value="fruits_special">{{ $sw ? 'Matunda & Chakula Maalum' : 'Fruits & Special Diet' }}</option>
+                        <option value="general">{{ $sw ? 'Matumizi ya Jumla Jikoni' : 'General Kitchen (Tea / Gas / Spices)' }}</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="kuNote" class="block font-bold text-slate-800 mb-1">{{ $sw ? 'Maelezo Mafupi (Hiari)' : 'Short Note (Optional)' }}</label>
+                    <input type="text" id="kuNote" name="note" placeholder="{{ $sw ? 'Mfano: Wali maharage mchana...' : 'e.g. Afternoon cooking...' }}"
+                           class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                <div class="text-[11px] font-bold uppercase tracking-wide text-[#0F172A]">
+                    {{ $sw ? 'Ongeza Bidhaa Zilizotumika' : 'Add Items Used' }}
+                </div>
+
+                @if(count($pantryOptionsJs) > 0)
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <select id="kuPickerItem" onchange="syncKuUnit()"
+                                class="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium">
+                            <option value="">-- {{ $sw ? 'Chagua bidhaa kutoka stoo...' : 'Select kitchen store item...' }} --</option>
+                            @foreach($pantryOptionsJs as $po)
+                                <option value="{{ $po['id'] }}" data-unit="{{ $po['unit'] }}" data-stock="{{ $po['stock'] }}">
+                                    {{ $po['name'] }} ({{ number_format($po['stock'], 1) }} {{ $po['unit'] }} available)
+                                </option>
+                            @endforeach
+                        </select>
+
+                        <div class="relative w-28 shrink-0">
+                            <input type="number" id="kuPickerQty" step="0.5" min="0.1" placeholder="Qty"
+                                   onkeydown="if(event.key==='Enter'){event.preventDefault();addKuRow();}"
+                                   class="w-full rounded-lg border border-slate-300 bg-white pl-2.5 pr-9 py-2 text-xs font-mono">
+                            <span id="kuPickerUnit" class="absolute right-2.5 top-2 text-[10.5px] font-mono text-slate-400"></span>
+                        </div>
+
+                        <button type="button" onclick="addKuRow()"
+                                class="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0">
+                            + {{ $sw ? 'Ongeza' : 'Add' }}
+                        </button>
+                    </div>
+
+                    <div id="kuError" class="hidden text-[11px] font-semibold text-[#DC2626]"></div>
+
+                    <div id="kuTableWrap" class="hidden rounded-lg border border-slate-200 bg-white overflow-hidden">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-100 text-[10.5px] uppercase text-slate-500">
+                                <tr>
+                                    <th class="py-2 px-3">{{ $sw ? 'Bidhaa' : 'Item' }}</th>
+                                    <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi' : 'Qty Used' }}</th>
+                                    <th class="py-2 px-3 text-right">{{ $sw ? 'Salio Baada' : 'Balance After' }}</th>
+                                    <th class="py-2 px-2"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="kuTableBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                    <div id="kuHiddenInputs"></div>
+                @else
+                    <div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        {{ $sw ? 'Hakuna bidhaa zenye salio kwenye stoo kwa sasa.' : 'No kitchen items currently have available stock.' }}
+                    </div>
+                @endif
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeKitchenUsageModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                    {{ $sw ? 'Hifadhi & Kata Stoo' : 'Save & Deduct from Store' }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
@@ -613,8 +736,126 @@
         document.getElementById('logMealModal').classList.add('hidden');
     };
 
+    // Dedicated Kitchen Usage Pop-Up Modal Logic
+    let kuRows = [];
+
+    function renderKuList() {
+        const wrap = document.getElementById('kuTableWrap');
+        const tbody = document.getElementById('kuTableBody');
+        const hidden = document.getElementById('kuHiddenInputs');
+        if (!wrap || !tbody || !hidden) return;
+        if (kuRows.length === 0) {
+            wrap.classList.add('hidden');
+            tbody.innerHTML = '';
+            hidden.innerHTML = '';
+            return;
+        }
+        wrap.classList.remove('hidden');
+        tbody.innerHTML = kuRows.map((row, idx) => {
+            const after = Math.max(0, row.stock - row.qty);
+            return '<tr>'
+                + '<td class="py-2 px-3 font-bold text-[#0F172A]">' + escHtml(row.name) + '</td>'
+                + '<td class="py-2 px-3 text-right font-mono font-bold text-[#DC2626]">-' + row.qty.toFixed(1) + ' ' + escHtml(row.unit) + '</td>'
+                + '<td class="py-2 px-3 text-right font-mono text-slate-600">' + after.toFixed(1) + ' ' + escHtml(row.unit) + '</td>'
+                + '<td class="py-2 px-2 text-right"><button type="button" onclick="removeKuRow(' + idx + ')" class="px-1.5 py-0.5 rounded text-slate-400 hover:text-red-600 font-bold cursor-pointer">✕</button></td>'
+                + '</tr>';
+        }).join('');
+        hidden.innerHTML = kuRows.map((row, idx) =>
+            '<input type="hidden" name="ingredients[' + idx + '][inventory_item_id]" value="' + row.id + '">'
+            + '<input type="hidden" name="ingredients[' + idx + '][quantity]" value="' + row.qty + '">'
+        ).join('');
+    }
+
+    window.openKitchenUsageModal = function (defaultSlot) {
+        const modal = document.getElementById('kitchenUsageModal');
+        if (!modal) return;
+        const slotEl = document.getElementById('kuMealSlot');
+        if (slotEl && defaultSlot) slotEl.value = defaultSlot;
+        kuRows = [];
+        renderKuList();
+        const err = document.getElementById('kuError');
+        if (err) err.classList.add('hidden');
+        modal.classList.remove('hidden');
+    };
+
+    window.closeKitchenUsageModal = function () {
+        const modal = document.getElementById('kitchenUsageModal');
+        if (modal) modal.classList.add('hidden');
+    };
+
+    window.syncKuUnit = function () {
+        const sel = document.getElementById('kuPickerItem');
+        const unitEl = document.getElementById('kuPickerUnit');
+        const qtyEl = document.getElementById('kuPickerQty');
+        const opt = sel?.options[sel.selectedIndex];
+        if (unitEl) unitEl.textContent = opt?.dataset?.unit || '';
+        if (qtyEl && opt?.dataset?.stock) {
+            qtyEl.max = opt.dataset.stock;
+            qtyEl.focus();
+        }
+    };
+
+    window.addKuRow = function () {
+        const sel = document.getElementById('kuPickerItem');
+        const qtyEl = document.getElementById('kuPickerQty');
+        const err = document.getElementById('kuError');
+        if (!sel || !qtyEl) return;
+        if (err) { err.classList.add('hidden'); err.textContent = ''; }
+
+        const id = Number(sel.value);
+        const qty = parseFloat(qtyEl.value || '0');
+        const item = pantryItems.find(p => Number(p.id) === id);
+        if (!item) {
+            if (err) { err.textContent = 'Please select an item from Kitchen Store.'; err.classList.remove('hidden'); }
+            return;
+        }
+        if (!(qty > 0)) {
+            if (err) { err.textContent = 'Enter a quantity greater than 0.'; err.classList.remove('hidden'); }
+            return;
+        }
+        const existing = kuRows.find(r => r.id === id);
+        const total = (existing ? existing.qty : 0) + qty;
+        if (total > item.stock) {
+            if (err) { err.textContent = 'Insufficient stock for ' + item.name + ' (Available: ' + item.stock.toFixed(1) + ' ' + item.unit + ').'; err.classList.remove('hidden'); }
+            return;
+        }
+        if (existing) existing.qty = Math.round(total * 100) / 100;
+        else kuRows.push({ id: item.id, name: item.name, unit: item.unit, stock: item.stock, qty: qty });
+
+        sel.value = '';
+        qtyEl.value = '';
+        const unitEl = document.getElementById('kuPickerUnit');
+        if (unitEl) unitEl.textContent = '';
+        renderKuList();
+    };
+
+    window.removeKuRow = function (idx) {
+        kuRows.splice(idx, 1);
+        renderKuList();
+    };
+
+    window.validateKuSubmit = function () {
+        if (kuRows.length === 0) {
+            // Auto-add current picker selection if user forgot to click + Add
+            const sel = document.getElementById('kuPickerItem');
+            const qtyEl = document.getElementById('kuPickerQty');
+            if (sel && sel.value && parseFloat(qtyEl?.value || '0') > 0) {
+                addKuRow();
+            }
+        }
+        if (kuRows.length === 0) {
+            const err = document.getElementById('kuError');
+            if (err) { err.textContent = 'Add at least one item used before saving.'; err.classList.remove('hidden'); }
+            return false;
+        }
+        return true;
+    };
+
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') closeMealModal();
+        if (e.key === 'Escape') {
+            closeMealModal();
+            closeKitchenUsageModal();
+        }
     });
 })();
 </script>

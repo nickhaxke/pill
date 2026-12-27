@@ -226,6 +226,73 @@ class InventoryAndKitchenController extends Controller
     }
 
     /**
+     * Dedicated fast endpoint for the "Record Kitchen Usage" Pop-Up Modal on /kitchen/meals.
+     * Allows Cook to add all daily ingredients used in one step and deduct them atomically from Kitchen Store.
+     */
+    public function storeUsage(Request $request, CentreScopeService $scope, InventoryService $invSvc): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('kitchen.manage') && $user->hasPermission('inventory.manage'), 403, 'You do not have permission to record kitchen usage.');
+
+        $data = $request->validate([
+            'centre_id' => ['required', 'integer', 'exists:centres,id'],
+            'meal_date' => ['required', 'date'],
+            'meal_slot' => ['required', 'in:breakfast,lunch,dinner,fruits_special,general'],
+            'note' => ['nullable', 'string', 'max:200'],
+            'ingredients' => ['required', 'array', 'min:1'],
+            'ingredients.*.inventory_item_id' => ['required', 'integer', 'exists:inventory_items,id'],
+            'ingredients.*.quantity' => ['required', 'numeric', 'min:0.1'],
+        ]);
+
+        $centreId = $scope->activeFormCentreId($user, (int) $data['centre_id']);
+
+        $slotLabels = [
+            'breakfast' => 'Breakfast',
+            'lunch' => 'Lunch',
+            'dinner' => 'Dinner',
+            'fruits_special' => 'Fruits & Special Diet',
+            'general' => 'General Kitchen',
+        ];
+        $slotLabel = $slotLabels[$data['meal_slot']] ?? 'Kitchen';
+        $extraNote = trim((string) ($data['note'] ?? ''));
+        $movementNote = "Used for {$slotLabel} ({$data['meal_date']})".($extraNote !== '' ? " — {$extraNote}" : '');
+
+        $deductedCount = 0;
+
+        DB::transaction(function () use ($centreId, $data, $invSvc, $movementNote, &$deductedCount) {
+            foreach ($data['ingredients'] as $ing) {
+                $invItem = InventoryItem::findOrFail((int) $ing['inventory_item_id']);
+                abort_unless(
+                    (int) $invItem->centre_id === $centreId && $invItem->store_category === 'kitchen_food',
+                    403,
+                    'Ingredients must belong to this centre\'s Kitchen Food Store.'
+                );
+
+                $invSvc->recordMovement(
+                    $invItem,
+                    'meal_issue_out',
+                    (float) $ing['quantity'],
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    $movementNote
+                );
+                $deductedCount++;
+            }
+        });
+
+        AuditLogger::record('kitchen.usage_recorded', InventoryMovement::class, $centreId, null, [
+            'slot' => $data['meal_slot'],
+            'date' => $data['meal_date'],
+            'items_count' => $deductedCount,
+        ]);
+
+        return back()->with('success', "{$deductedCount} kitchen usage item(s) recorded & deducted from Kitchen Store.");
+    }
+
+    /**
      * Resolve allowed store categories strictly from DB permissions (no legacy roleEnum dependency).
      *
      * @return array<int, string>

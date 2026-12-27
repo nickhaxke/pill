@@ -65,7 +65,7 @@
             </h1>
             <p class="text-xs text-slate-500 mt-0.5">
                 @if($isPureCook)
-                    {{ $sw ? 'Fuatilia salio la vyakula, pokea bidhaa mpya, toa kwa matumizi ya jiko na fanya ukaguzi.' : 'Track pantry balances, receive deliveries, issue out for cooking, and submit restock requests.' }}
+                    {{ $sw ? 'Orodha ya salio la stoo ya jiko na ukaguzi (Reconcile). Matumizi ya kila siku yanawekwa kwenye Meal Service.' : 'Kitchen stock balances & physical stock reconciliation. Daily cooking usage is recorded under Meal Service.' }}
                 @else
                     {{ $sw ? 'Usimamizi wa stoo zote, miamala ya kuingia/kutoka, ukaguzi wa mizigo na uhamisho.' : 'Central stock register, stock movements, expiry locks, physical stock-takes & transfers.' }}
                 @endif
@@ -77,15 +77,19 @@
                 <a href="{{ route('kitchen.meals') }}" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">
                     &larr; {{ __('shms.nav_sub_kitchen_service') }}
                 </a>
-            @endif
-            @if($canTransfer && $items->where('current_stock', '>', 0)->isNotEmpty())
-                <button type="button" onclick="openShmsDrawer('transferStockDrawer')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold cursor-pointer">
-                    {{ __('shms.inv_transfer_stock') }}
+                <a href="{{ route('requisitions.index') }}" class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
+                    {{ $sw ? 'Maombi ya Mahitaji' : 'Kitchen Requests' }} &rarr;
+                </a>
+            @else
+                @if($canTransfer && $items->where('current_stock', '>', 0)->isNotEmpty())
+                    <button type="button" onclick="openShmsDrawer('transferStockDrawer')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold cursor-pointer">
+                        {{ __('shms.inv_transfer_stock') }}
+                    </button>
+                @endif
+                <button type="button" onclick="openShmsDrawer('newItemDrawer')" class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                    + {{ __('shms.inv_new_item') }}
                 </button>
             @endif
-            <button type="button" onclick="openShmsDrawer('newItemDrawer')" class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
-                + {{ __('shms.inv_new_item') }}
-            </button>
         </div>
     </div>
 
@@ -319,27 +323,41 @@
 
                                 <td class="py-3 px-4 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center gap-1.5">
-                                        <button type="button"
-                                                onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ $defaultOut }}')"
-                                                class="px-2.5 py-1.5 rounded-lg bg-[#0D9488]/10 border border-[#0D9488]/30 text-[#0D9488] text-[11px] font-bold hover:bg-[#0D9488] hover:text-white cursor-pointer transition">
-                                            - {{ __('shms.inv_issue') }}
-                                        </button>
-                                        <button type="button"
-                                                onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', 'purchase_in')"
-                                                class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer transition">
-                                            + {{ __('shms.inv_in') }}
-                                        </button>
-                                        @if($isLow)
-                                            <a href="{{ route('requisitions.index', ['centre_id' => $item->centre_id, 'category' => $reqCat, 'title' => 'Restock: ' . $item->item_name, 'item_name' => $item->item_name]) }}"
-                                               class="px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-200 transition">
-                                                {{ __('shms.inv_restock') }}
-                                            </a>
+                                        @if($isPureCook)
+                                            @if($isLow)
+                                                <a href="{{ route('requisitions.index', ['centre_id' => $item->centre_id, 'category' => $reqCat, 'title' => 'Restock: ' . $item->item_name, 'item_name' => $item->item_name]) }}"
+                                                   class="px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-200 transition">
+                                                    {{ __('shms.inv_restock') }}
+                                                </a>
+                                            @endif
+                                            <button type="button"
+                                                    onclick="openStockTakeDrawer('{{ route('inventory.stock-take.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ number_format($item->current_stock, 1) }} {{ $item->unit }}')"
+                                                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-[#0F172A] hover:text-white text-slate-800 text-[11px] font-bold cursor-pointer transition">
+                                                {{ $sw ? 'Reconcile / Kagua' : 'Reconcile' }}
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                    onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ $defaultOut }}')"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-[#0D9488]/10 border border-[#0D9488]/30 text-[#0D9488] text-[11px] font-bold hover:bg-[#0D9488] hover:text-white cursor-pointer transition">
+                                                - {{ __('shms.inv_issue') }}
+                                            </button>
+                                            <button type="button"
+                                                    onclick="openStockMoveDrawer('{{ route('inventory.movements.store', $item) }}', '{{ addslashes($item->item_name) }}', 'purchase_in')"
+                                                    class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer transition">
+                                                + {{ __('shms.inv_in') }}
+                                            </button>
+                                            @if($isLow)
+                                                <a href="{{ route('requisitions.index', ['centre_id' => $item->centre_id, 'category' => $reqCat, 'title' => 'Restock: ' . $item->item_name, 'item_name' => $item->item_name]) }}"
+                                                   class="px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-200 transition">
+                                                    {{ __('shms.inv_restock') }}
+                                                </a>
+                                            @endif
+                                            <button type="button"
+                                                    onclick="openStockTakeDrawer('{{ route('inventory.stock-take.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ number_format($item->current_stock, 1) }} {{ $item->unit }}')"
+                                                    class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-[11px] font-semibold cursor-pointer transition" title="{{ __('shms.inv_audit') }}">
+                                                Reconcile
+                                            </button>
                                         @endif
-                                        <button type="button"
-                                                onclick="openStockTakeDrawer('{{ route('inventory.stock-take.store', $item) }}', '{{ addslashes($item->item_name) }}', '{{ number_format($item->current_stock, 1) }} {{ $item->unit }}')"
-                                                class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer transition" title="{{ __('shms.inv_audit') }}" aria-label="{{ __('shms.inv_audit_2') }}">
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
-                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -628,13 +646,16 @@
 </div>
 
 {{-- ===================================================================== --}}
-{{-- DRAWER 3: PHYSICAL STOCK-TAKE                                         --}}
+{{-- CENTERED POP-UP MODAL: PHYSICAL STOCK RECONCILIATION                  --}}
 {{-- ===================================================================== --}}
-<div id="stockTakeDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="auditDrawerTitle">
-    <div onclick="closeShmsDrawer('stockTakeDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
-    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+<div id="stockTakeDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="auditDrawerTitle">
+    <div onclick="closeShmsDrawer('stockTakeDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+    <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
         <div class="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between">
-            <h2 class="text-sm font-extrabold" id="auditDrawerTitle">{{ __('shms.inv_physical_stock_take') }}</h2>
+            <div>
+                <h2 class="text-sm font-extrabold" id="auditDrawerTitle">{{ __('shms.inv_physical_stock_take') }}</h2>
+                <p class="text-[11px] text-slate-300 mt-0.5">{{ $sw ? 'Linganisha salio la mfumo na mzigo uliopo stoo.' : 'Reconcile system stock balance against physical count.' }}</p>
+            </div>
             <button type="button" onclick="closeShmsDrawer('stockTakeDrawer')" aria-label="{{ __('shms.close') }}" class="text-slate-300 hover:text-white cursor-pointer">&#10005;</button>
         </div>
         <form id="stockTakeForm" method="POST" action="" class="p-5 space-y-3.5 text-xs">
@@ -644,16 +665,16 @@
                 <strong id="auditSystemQty"></strong>
             </div>
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.inv_actual_physical_count') }}</label>
+                <label class="block font-bold text-slate-800 mb-1">{{ __('shms.inv_actual_physical_count') }}</label>
                 <input type="number" name="physical_qty" step="0.1" min="0" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
             </div>
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.inv_audit_note_reason') }}</label>
-                <input type="text" name="reason" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <label class="block font-bold text-slate-800 mb-1">{{ __('shms.inv_audit_note_reason') }}</label>
+                <input type="text" name="reason" required placeholder="{{ $sw ? 'Mfano: Hesabu ya mwisho wa wiki jikoni' : 'e.g. Weekly physical pantry count' }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
             </div>
             <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button type="button" onclick="closeShmsDrawer('stockTakeDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
+                <button type="submit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ $sw ? 'Hifadhi Reconcile' : 'Save Reconciliation' }}</button>
             </div>
         </form>
     </div>

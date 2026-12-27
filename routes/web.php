@@ -194,6 +194,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Kitchen Meals & 4-Store Stock Control
     Route::get('/kitchen/meals', [InventoryAndKitchenController::class, 'meals'])->name('kitchen.meals');
     Route::post('/kitchen/meals', [InventoryAndKitchenController::class, 'storeMeal'])->name('kitchen.meals.store');
+    Route::post('/kitchen/meals/usage', [InventoryAndKitchenController::class, 'storeUsage'])->name('kitchen.usage.store');
     Route::get('/inventory', [InventoryAndKitchenController::class, 'inventory'])->name('inventory.index');
     Route::post('/inventory/items', [InventoryAndKitchenController::class, 'storeItem'])->name('inventory.items.store');
     Route::post('/inventory/items/{item}/movements', [InventoryAndKitchenController::class, 'recordMovement'])->name('inventory.movements.store');

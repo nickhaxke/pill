@@ -58,40 +58,57 @@
         </div>
     @endif
 
-    {{-- Institutional House Funds KPI Strip --}}
+    {{-- Institutional House Funds KPI Strip (Clean 3-card Cook KPIs vs Full Finance KPIs) --}}
     @if(!empty($fundStats))
         @php $fCur = $fundStats['currency'] ?? 'TZS'; @endphp
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <div class="bg-white border border-slate-200 rounded-2xl p-4">
-                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Disbursed (This Month)</div>
-                <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fCur }} {{ number_format((float) $fundStats['disbursed_this_month'], 0) }}</div>
-                <div class="mt-1 text-[11px] text-[#0D9488] font-medium">Institutional House Ops Funds</div>
+        @if(!empty($isPureCook))
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div class="bg-white border border-slate-200 rounded-xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ app()->getLocale() === 'sw' ? 'Jumla ya Maombi ya Jiko' : 'Total Kitchen Requests' }}</div>
+                    <div class="mt-1 font-mono text-2xl font-extrabold text-[#0F172A]">{{ $requisitions->count() }}</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#D97706]">{{ app()->getLocale() === 'sw' ? 'Yanasubiri Uthibitisho' : 'Pending Confirmation' }}</div>
+                    <div class="mt-1 font-mono text-2xl font-extrabold text-[#D97706]">{{ $fundStats['pending_approvals'] }}</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#0D9488]">{{ app()->getLocale() === 'sw' ? 'Yameingia Stoo ✓' : 'Confirmed & In Store ✓' }}</div>
+                    <div class="mt-1 font-mono text-2xl font-extrabold text-[#0D9488]">{{ $fundStats['confirmed_in_store'] ?? 0 }}</div>
+                </div>
             </div>
-            <div class="bg-white border border-slate-200 rounded-2xl p-4">
-                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Active Cash in Hand</div>
-                <div class="mt-1 font-mono text-xl font-extrabold text-[#D97706]">{{ $fCur }} {{ number_format((float) $fundStats['active_cash_in_hand'], 0) }}</div>
-                <div class="mt-1 text-[11px] text-slate-500">Unretired staff advances</div>
+        @else
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Disbursed (This Month)</div>
+                    <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fCur }} {{ number_format((float) $fundStats['disbursed_this_month'], 0) }}</div>
+                    <div class="mt-1 text-[11px] text-[#0D9488] font-medium">Institutional House Ops Funds</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Active Cash in Hand</div>
+                    <div class="mt-1 font-mono text-xl font-extrabold text-[#D97706]">{{ $fCur }} {{ number_format((float) $fundStats['active_cash_in_hand'], 0) }}</div>
+                    <div class="mt-1 text-[11px] text-slate-500">Unretired staff advances</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Pending Approvals</div>
+                    <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fundStats['pending_approvals'] }}</div>
+                    <div class="mt-1 text-[11px] text-slate-500">Submitted &amp; endorsed requests</div>
+                </div>
+                <div class="bg-white border {{ $fundStats['overdue_count'] > 0 ? 'border-red-300 bg-red-50/20' : 'border-slate-200' }} rounded-2xl p-4">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Overdue Marejesho (&gt;72h)</div>
+                    <div class="mt-1 font-mono text-xl font-extrabold {{ $fundStats['overdue_count'] > 0 ? 'text-[#DC2626]' : 'text-emerald-700' }}">{{ $fundStats['overdue_count'] }}</div>
+                    <div class="mt-1 text-[11px] text-slate-500">Rule 7.3 custodian lock status</div>
+                </div>
             </div>
-            <div class="bg-white border border-slate-200 rounded-2xl p-4">
-                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Pending Approvals</div>
-                <div class="mt-1 font-mono text-xl font-extrabold text-[#0F172A]">{{ $fundStats['pending_approvals'] }}</div>
-                <div class="mt-1 text-[11px] text-slate-500">Submitted &amp; endorsed requests</div>
-            </div>
-            <div class="bg-white border {{ $fundStats['overdue_count'] > 0 ? 'border-red-300 bg-red-50/20' : 'border-slate-200' }} rounded-2xl p-4">
-                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Overdue Marejesho (&gt;72h)</div>
-                <div class="mt-1 font-mono text-xl font-extrabold {{ $fundStats['overdue_count'] > 0 ? 'text-[#DC2626]' : 'text-emerald-700' }}">{{ $fundStats['overdue_count'] }}</div>
-                <div class="mt-1 text-[11px] text-slate-500">Rule 7.3 custodian lock status</div>
-            </div>
-        </div>
-        @if(!empty($fundStats['spend_by_category']))
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span class="font-bold uppercase tracking-wider text-slate-400 mr-1">Spend by Category:</span>
-                @foreach($fundStats['spend_by_category'] as $scKey => $scAmt)
-                    <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700">
-                        {{ $catKey($scKey) }}: <strong class="font-mono text-[#0F172A]">{{ $fCur }} {{ number_format((float) $scAmt, 0) }}</strong>
-                    </span>
-                @endforeach
-            </div>
+            @if(!empty($fundStats['spend_by_category']))
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span class="font-bold uppercase tracking-wider text-slate-400 mr-1">Spend by Category:</span>
+                    @foreach($fundStats['spend_by_category'] as $scKey => $scAmt)
+                        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700">
+                            {{ $catKey($scKey) }}: <strong class="font-mono text-[#0F172A]">{{ $fCur }} {{ number_format((float) $scAmt, 0) }}</strong>
+                        </span>
+                    @endforeach
+                </div>
+            @endif
         @endif
     @endif
 
@@ -201,7 +218,9 @@
                                             <button type="submit" data-confirm-title="{{ __('shms.req_verify_close') }}" data-confirm="{{ __('shms.req_verify_confirm', ['no' => $req->req_no]) }}" data-confirm-label="{{ __('shms.req_verify_close') }}" data-confirm-variant="primary" class="px-2.5 py-1 min-h-[32px] rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">{{ __('shms.req_verify_close') }}</button>
                                         </form>
                                     @endif
-                                    <a href="{{ route('requisitions.pdf', $req) }}" class="px-2 py-1 min-h-[32px] inline-flex items-center rounded border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-bold">Voucher PDF</a>
+                                    @if(empty($isPureCook))
+                                        <a href="{{ route('requisitions.pdf', $req) }}" class="px-2 py-1 min-h-[32px] inline-flex items-center rounded border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-bold">Voucher PDF</a>
+                                    @endif
                                     <button type="button" onclick="openShmsDrawer('viewReqDrawer-{{ $req->id }}')" class="px-2 py-1 min-h-[32px] rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">{{ __('shms.details') }}</button>
                                 </div>
                             </td>
@@ -493,13 +512,18 @@
     @endif
 @endforeach
 
-{{-- New requisition drawer --}}
-<div id="newRequisitionDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="newRequisitionDrawer-title">
-    <div onclick="closeShmsDrawer('newRequisitionDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
-    <div class="fixed inset-y-0 right-0 w-full max-w-lg bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-        <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-            <h2 id="newRequisitionDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.req_new') }}</h2>
-            <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
+{{-- New requisition pop-up modal (centered for clean list building) --}}
+<div id="newRequisitionDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="newRequisitionDrawer-title">
+    <div onclick="closeShmsDrawer('newRequisitionDrawer')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+    <div class="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between shrink-0">
+            <div>
+                <h2 id="newRequisitionDrawer-title" class="text-sm font-extrabold">{{ !empty($isPureCook) ? (app()->getLocale() === 'sw' ? 'Andaa Orodha ya Mahitaji ya Jiko' : 'New Kitchen Supply Request') : __('shms.req_new') }}</h2>
+                @if(!empty($isPureCook))
+                    <p class="text-[11px] text-slate-300 mt-0.5">{{ app()->getLocale() === 'sw' ? 'Likishathibitishwa, bidhaa zote zitaingia moja kwa moja kwenye Stoo ya Jiko.' : 'Once confirmed by Management, all items automatically enter Kitchen Store.' }}</p>
+                @endif
+            </div>
+            <button type="button" onclick="closeShmsDrawer('newRequisitionDrawer')" aria-label="{{ __('shms.close') }}" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer">{!! $closeIcon !!}</button>
         </div>
         <form method="POST" action="{{ route('requisitions.store') }}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
             @csrf
