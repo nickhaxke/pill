@@ -33,7 +33,7 @@ class InventoryAndKitchenController extends Controller
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
         $activeCentre = $accessibleCentres->firstWhere('id', $centreId);
         $date = $request->input('date', today()->toDateString());
-        $activeTab = in_array((string) $request->input('tab', 'meals'), ['meals', 'pantry', 'history'], true)
+        $activeTab = in_array((string) $request->input('tab', 'meals'), ['meals', 'history'], true)
             ? (string) $request->input('tab', 'meals')
             : 'meals';
         $canManageInventory = $user->hasPermission('inventory.manage');
@@ -45,13 +45,43 @@ class InventoryAndKitchenController extends Controller
         $mealSlots = SystemLookup::forGroup('meal_slot');
 
         $todayIssues = InventoryMovement::query()
-            ->with(['item:id,item_name,unit,sku', 'recorder:id,name'])
+            ->with(['item:id,item_name,unit,sku,current_stock,reorder_level', 'recorder:id,name'])
             ->where('centre_id', $centreId)
             ->where('movement_type', 'meal_issue_out')
             ->whereDate('moved_at', $date)
             ->orderByDesc('moved_at')
-            ->limit(25)
+            ->limit(60)
             ->get();
+
+        $slotNameMap = [
+            'breakfast' => 'Breakfast',
+            'lunch' => 'Lunch',
+            'dinner' => 'Dinner',
+            'fruits_special' => 'Fruits & Special Diet',
+        ];
+        $issuesBySlot = [];
+        foreach ($slotNameMap as $sKey => $sLabel) {
+            $issuesBySlot[$sKey] = $todayIssues
+                ->filter(fn (InventoryMovement $m) => str_contains((string) $m->note, "Used for {$sLabel}"))
+                ->values();
+        }
+
+        $todayUsageSummary = $todayIssues
+            ->groupBy('inventory_item_id')
+            ->map(function ($group) {
+                $first = $group->first();
+
+                return [
+                    'item_name' => $first->item?->item_name ?? 'Item',
+                    'unit' => $first->item?->unit ?? '',
+                    'used_qty' => round((float) $group->sum('quantity'), 2),
+                    'remaining_stock' => (float) ($first->item?->current_stock ?? 0),
+                    'is_low' => $first->item ? ((float) $first->item->current_stock <= (float) $first->item->reorder_level) : false,
+                    'entries_count' => $group->count(),
+                ];
+            })
+            ->sortByDesc('used_qty')
+            ->values();
 
         $selectedDate = Carbon::parse($date);
         $historyStart = $selectedDate->copy()->subDays(6)->toDateString();
@@ -86,6 +116,8 @@ class InventoryAndKitchenController extends Controller
             'todayMeals',
             'foodItems',
             'todayIssues',
+            'issuesBySlot',
+            'todayUsageSummary',
             'mealSlots',
             'weekHistory',
         ));

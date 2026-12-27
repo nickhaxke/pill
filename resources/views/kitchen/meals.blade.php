@@ -4,6 +4,7 @@
 
 @section('content')
 @php
+    $sw = app()->getLocale() === 'sw';
     $selectedCarbon = \Carbon\Carbon::parse($date);
     $selectedDateLabel = $selectedCarbon->format('d M Y');
     $prevDate = $selectedCarbon->copy()->subDay()->toDateString();
@@ -14,16 +15,29 @@
     $latestLog = $todayLogs->sortByDesc('updated_at')->first();
     $totalPortions = (int) $todayLogs->sum('portions_served');
 
-    $lowItems = $foodItems->filter(fn ($fi) => $fi->current_stock <= $fi->reorder_level);
-    $lowPantryCount = $lowItems->count();
-    $groupedFoodItems = $lowItems->concat($foodItems->reject(fn ($fi) => $fi->current_stock <= $fi->reorder_level));
+    $lowPantryCount = $foodItems->filter(fn ($fi) => $fi->current_stock <= $fi->reorder_level)->count();
 
-    $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
+    $pantryOptionsJs = $foodItems->where('current_stock', '>', 0)->map(fn ($fi) => [
+        'id' => $fi->id,
+        'name' => $fi->item_name,
+        'unit' => $fi->unit,
+        'stock' => (float) $fi->current_stock,
+    ])->values()->all();
+
+    $slotIssuedJs = [];
+    foreach ($issuesBySlot as $sKey => $mvs) {
+        $slotIssuedJs[$sKey] = $mvs->map(fn ($m) => [
+            'name' => $m->item?->item_name ?? 'Item',
+            'qty' => (float) $m->quantity,
+            'unit' => $m->item?->unit ?? '',
+            'time' => $m->moved_at?->format('H:i') ?? '',
+        ])->values()->all();
+    }
 @endphp
 
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
 
-    {{-- Clean Single Header (No duplicate centre dropdown; topbar handles centre switching) --}}
+    {{-- Clean Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <div class="flex items-center gap-2 flex-wrap">
@@ -35,12 +49,11 @@
                 @endif
             </div>
             <p class="text-xs text-slate-500 mt-0.5">
-                {{ app()->getLocale() === 'sw' ? 'Kurekodi milo ya kila siku, vyakula maalum, na utoaji wa bidhaa za jiko.' : 'Daily resident meal service, special diets, and kitchen pantry stock issue-out.' }}
+                {{ $sw ? 'Rekodi milo ya kila siku na matumizi yote ya jiko (yanakatwa moja kwa moja kwenye stoo).' : 'Record daily meals and all ingredients used (auto-deducted directly from Kitchen Store).' }}
             </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
-            {{-- Fast Date Stepper --}}
             <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden">
                 <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $prevDate, 'tab' => $activeTab]) }}"
                    class="px-2.5 py-2 hover:bg-slate-50 text-slate-600 font-bold border-r border-slate-200" title="Previous Day">&larr;</a>
@@ -58,38 +71,32 @@
             @if(!$isToday)
                 <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => today()->toDateString(), 'tab' => $activeTab]) }}"
                    class="px-2.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">
-                    {{ app()->getLocale() === 'sw' ? 'Leo' : 'Today' }}
+                    {{ $sw ? 'Leo' : 'Today' }}
                 </a>
             @endif
 
             @if($canManageInventory)
                 <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}"
                    class="px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold transition">
-                    {{ __('shms.kit_kitchen_store') }} &rarr;
+                    {{ $sw ? 'Stoo ya Jiko & Ukaguzi' : 'Kitchen Store & Reconcile' }} &rarr;
                 </a>
             @endif
         </div>
     </div>
 
-    {{-- Low Pantry Alert Strip --}}
+    {{-- Low Pantry Alert --}}
     @if($lowPantryCount > 0)
         <div role="alert" class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">
             <span class="inline-flex items-center gap-2 font-semibold">
                 <svg class="w-4 h-4 shrink-0 text-[#D97706]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
                 {{ __('shms.kit_low_pantry_alert', ['count' => $lowPantryCount]) }}
             </span>
-            <div class="flex items-center gap-2">
-                <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'pantry']) }}"
-                   class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-semibold">
-                    {{ app()->getLocale() === 'sw' ? 'Angalia Stoo' : 'View Pantry' }}
+            @if($canManageInventory)
+                <a href="{{ route('inventory.index', ['category' => 'kitchen_food', 'low_stock' => 1]) }}"
+                   class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white font-bold">
+                    {{ __('shms.kit_restock_now') }}
                 </a>
-                @if($canManageInventory)
-                    <a href="{{ route('inventory.index', ['category' => 'kitchen_food', 'low_stock' => 1]) }}"
-                       class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white font-bold">
-                        {{ __('shms.kit_restock_now') }}
-                    </a>
-                @endif
-            </div>
+            @endif
         </div>
     @endif
 
@@ -103,46 +110,40 @@
             </div>
         </div>
 
-        <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'meals']) }}"
-           class="bg-white border {{ $activeTab === 'meals' ? 'border-[#0D9488] ring-1 ring-[#0D9488]/15' : 'border-slate-200 hover:border-slate-300' }} rounded-xl p-4 transition">
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] font-semibold text-[#0D9488] uppercase tracking-wide">{{ __('shms.kit_meals_logged') }}</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="text-2xl font-extrabold font-mono text-[#0D9488]">{{ $todayMeals->count() }} / {{ $mealSlots->count() }}</span>
                 <span class="text-[11px] text-slate-500">{{ $selectedDateLabel }}</span>
             </div>
-        </a>
+        </div>
 
         <div class="bg-white border border-slate-200 rounded-xl p-4">
-            <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{{ __('shms.kit_total_portions') }}</div>
+            <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{{ $sw ? 'Matumizi Leo' : 'Items Used Today' }}</div>
             <div class="mt-1 flex items-baseline justify-between">
-                <span class="text-2xl font-extrabold font-mono text-[#0F172A]">{{ $totalPortions }}</span>
-                <span class="text-[11px] text-slate-500">{{ $todayIssues->count() }} {{ app()->getLocale() === 'sw' ? 'zimetolewa' : 'issues today' }}</span>
+                <span class="text-2xl font-extrabold font-mono text-[#0F172A]">{{ $todayUsageSummary->count() }}</span>
+                <span class="text-[11px] text-slate-500">{{ $totalPortions }} {{ $sw ? 'sahani' : 'portions' }}</span>
             </div>
         </div>
 
-        <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'pantry']) }}"
-           class="bg-white border {{ $activeTab === 'pantry' ? 'border-[#D97706] ring-1 ring-[#D97706]/20' : 'border-slate-200 hover:border-amber-300' }} rounded-xl p-4 transition">
+        <a href="{{ route('inventory.index', ['category' => 'kitchen_food', 'low_stock' => 1]) }}"
+           class="bg-white border {{ $lowPantryCount > 0 ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200' }} hover:border-amber-400 rounded-xl p-4 transition">
             <div class="text-[11px] font-semibold {{ $lowPantryCount > 0 ? 'text-[#D97706]' : 'text-slate-500' }} uppercase tracking-wide">{{ __('shms.kit_low_pantry_items') }}</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="text-2xl font-extrabold font-mono {{ $lowPantryCount > 0 ? 'text-[#D97706]' : 'text-[#0D9488]' }}">{{ $lowPantryCount }}</span>
-                <span class="text-[11px] text-slate-500">{{ $foodItems->count() }} {{ app()->getLocale() === 'sw' ? 'bidhaa' : 'total items' }}</span>
+                <span class="text-[11px] text-slate-500">{{ $foodItems->count() }} {{ $sw ? 'bidhaa stoo' : 'in store' }}</span>
             </div>
         </a>
     </div>
 
-    {{-- Full-Width Tabbed Workspace (Zero Horizontal Clipping!) --}}
+    {{-- Clean 2-Tab Full-Width Workspace --}}
     <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div class="px-4 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-1">
                 <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'meals']) }}"
                    class="px-3.5 py-2 text-xs font-bold border-b-2 transition {{ $activeTab === 'meals' ? 'border-[#0D9488] text-[#0F172A]' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
-                    {{ app()->getLocale() === 'sw' ? 'Milo ya Siku' : 'Daily Meals' }}
+                    {{ $sw ? 'Milo & Matumizi ya Leo' : 'Daily Meals & Usage' }}
                     <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono {{ $activeTab === 'meals' ? 'bg-teal-50 text-[#0D9488]' : 'bg-slate-100 text-slate-600' }}">{{ $todayMeals->count() }}/{{ $mealSlots->count() }}</span>
-                </a>
-                <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'pantry']) }}"
-                   class="px-3.5 py-2 text-xs font-bold border-b-2 transition {{ $activeTab === 'pantry' ? 'border-[#0D9488] text-[#0F172A]' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
-                    {{ app()->getLocale() === 'sw' ? 'Stoo ya Jiko & Utoaji' : 'Pantry Stock & Issue-Out' }}
-                    <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono {{ $lowPantryCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600' }}">{{ $foodItems->count() }}</span>
                 </a>
                 <a href="{{ route('kitchen.meals', ['centre_id' => $centreId, 'date' => $date, 'tab' => 'history']) }}"
                    class="px-3.5 py-2 text-xs font-bold border-b-2 transition {{ $activeTab === 'history' ? 'border-[#0D9488] text-[#0F172A]' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
@@ -152,21 +153,11 @@
 
             @if($activeTab === 'meals' && $latestLog?->updated_at)
                 <span class="text-[11px] text-slate-500 pb-2">{{ __('shms.kit_recent_log') }}: <strong class="font-mono text-slate-700">{{ $latestLog->updated_at->format('d M Y H:i') }}</strong></span>
-            @elseif($activeTab === 'pantry')
-                <div class="flex items-center gap-2 pb-2">
-                    <input type="text" id="pantrySearchInput" oninput="filterPantryRows()"
-                           placeholder="{{ app()->getLocale() === 'sw' ? 'Tafuta bidhaa ya jiko...' : 'Search pantry item...' }}"
-                           class="w-52 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-[#0D9488] focus:outline-none">
-                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
-                        <input type="checkbox" id="pantryLowOnly" onchange="filterPantryRows()" class="rounded border-slate-300 text-[#D97706]">
-                        <span>{{ app()->getLocale() === 'sw' ? 'Zilizopungua tu' : 'Low only' }}</span>
-                    </label>
-                </div>
             @endif
         </div>
 
-        {{-- TAB 1: DAILY MEALS (Full-Width 4-Row Schedule) --}}
         @if($activeTab === 'meals')
+            {{-- Daily Meals Table (Shows Menu + Ingredients Used per Meal!) --}}
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
                     <caption class="sr-only">{{ __('shms.kit_daily_meal_service_log') }}</caption>
@@ -174,9 +165,8 @@
                         <tr>
                             <th scope="col" class="py-3 px-4">{{ __('shms.kit_meal_slot') }}</th>
                             <th scope="col" class="py-3 px-3">{{ __('shms.status') }}</th>
-                            <th scope="col" class="py-3 px-3">{{ __('shms.kit_menu_served') }}</th>
+                            <th scope="col" class="py-3 px-3">{{ $sw ? 'Mlo & Vyakula Vilivyotumika' : 'Menu & Ingredients Used' }}</th>
                             <th scope="col" class="py-3 px-3 text-right">{{ __('shms.kit_portions') }}</th>
-                            <th scope="col" class="py-3 px-3">{{ __('shms.kit_special_diet') }}</th>
                             <th scope="col" class="py-3 px-4 text-right">{{ __('shms.kit_action') }}</th>
                         </tr>
                     </thead>
@@ -186,10 +176,11 @@
                                 $slotKey = $ms->code;
                                 $slotLabel = $ms->label(app()->getLocale());
                                 $logged = $todayMeals->get($slotKey);
+                                $slotMvs = $issuesBySlot[$slotKey] ?? collect();
                             @endphp
                             <tr class="hover:bg-slate-50/70 transition">
-                                <td class="py-3.5 px-4 font-bold text-[#0F172A] whitespace-nowrap">{{ $slotLabel }}</td>
-                                <td class="py-3.5 px-3 whitespace-nowrap">
+                                <td class="py-3.5 px-4 align-top font-bold text-[#0F172A] whitespace-nowrap">{{ $slotLabel }}</td>
+                                <td class="py-3.5 px-3 align-top whitespace-nowrap">
                                     @if($logged)
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200 uppercase">
                                             &#10003; {{ __('shms.kit_logged') }}
@@ -200,10 +191,26 @@
                                         </span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-3 text-slate-800 font-medium">
-                                    {{ $logged?->menu_description ?? '—' }}
+                                <td class="py-3.5 px-3 align-top space-y-1.5">
+                                    <div class="font-semibold text-slate-800">{{ $logged?->menu_description ?? '—' }}</div>
+                                    @if($logged?->special_diet_notes)
+                                        <div class="inline-block px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[10.5px]">
+                                            {{ __('shms.kit_special_diet') }}: {{ $logged->special_diet_notes }}
+                                        </div>
+                                    @endif
+                                    @if($slotMvs->isNotEmpty())
+                                        <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                            <span class="text-[10px] font-bold uppercase text-slate-400">{{ $sw ? 'Matumizi:' : 'Used:' }}</span>
+                                            @foreach($slotMvs as $sm)
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10.5px]">
+                                                    <strong class="font-sans font-semibold text-slate-800">{{ $sm->item?->item_name }}</strong>
+                                                    <span class="text-[#0D9488] font-bold">-{{ number_format((float) $sm->quantity, 1) }} {{ $sm->item?->unit }}</span>
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </td>
-                                <td class="py-3.5 px-3 text-right font-mono whitespace-nowrap">
+                                <td class="py-3.5 px-3 align-top text-right font-mono whitespace-nowrap">
                                     @if($logged)
                                         <span class="font-bold text-[#0D9488]">{{ $logged->portions_served }}</span>
                                         <span class="text-slate-400 text-[11px]">/ {{ $activeHeadcount }}</span>
@@ -211,14 +218,7 @@
                                         <span class="text-slate-400">—</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-3 text-slate-600">
-                                    @if($logged?->special_diet_notes)
-                                        <span class="inline-block px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">{{ $logged->special_diet_notes }}</span>
-                                    @else
-                                        <span class="text-slate-400">—</span>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
                                     <button type="button"
                                             data-slot="{{ $slotKey }}"
                                             data-label="{{ $slotLabel }}"
@@ -226,9 +226,9 @@
                                             data-portions="{{ $logged?->portions_served ?? $activeHeadcount }}"
                                             data-diet="{{ $logged?->special_diet_notes ?? '' }}"
                                             data-logged="{{ $logged ? '1' : '0' }}"
-                                            onclick="openMealLogDrawer(this)"
+                                            onclick="openMealModal(this)"
                                             class="px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition {{ $logged ? 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-800' : 'bg-[#0D9488] hover:bg-[#0F766E] text-white' }}">
-                                        {{ $logged ? __('shms.edit') : __('shms.kit_log_meal') }}
+                                        {{ $logged ? ($sw ? 'Hariri / Ongeza Matumizi' : 'Edit / Add Usage') : ($sw ? 'Rekodi Mlo & Matumizi' : 'Log Meal & Usage') }}
                                     </button>
                                 </td>
                             </tr>
@@ -237,96 +237,45 @@
                 </table>
             </div>
 
-        {{-- TAB 2: PANTRY STOCK & QUICK ISSUE-OUT (Full-Width — Zero Clipping!) --}}
-        @elseif($activeTab === 'pantry')
-            <div class="overflow-x-auto">
-                <table class="w-full text-xs text-left">
-                    <caption class="sr-only">{{ __('shms.kit_kitchen_pantry_stock') }}</caption>
-                    <thead class="text-[11px] uppercase text-slate-500 bg-slate-50 border-b border-slate-200">
-                        <tr>
-                            <th scope="col" class="py-3 px-4">{{ __('shms.kit_item') }}</th>
-                            <th scope="col" class="py-3 px-3 text-right">{{ __('shms.kit_current_stock') }}</th>
-                            <th scope="col" class="py-3 px-3 text-right">{{ __('shms.kit_reorder_level') }}</th>
-                            <th scope="col" class="py-3 px-4 text-right">{{ __('shms.kit_quick_issue_out') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse($groupedFoodItems as $fi)
-                            @php $low = $fi->current_stock <= $fi->reorder_level; @endphp
-                            <tr class="pantry-item-row hover:bg-slate-50/70 transition {{ $low ? 'bg-amber-50/50' : '' }}"
-                                data-search="{{ strtolower($fi->item_name.' '.$fi->sku) }}"
-                                data-low="{{ $low ? '1' : '0' }}">
-                                <td class="py-3 px-4">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <span class="font-bold text-[#0F172A]">{{ $fi->item_name }}</span>
-                                        @if($low)
-                                            <span class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[10px] font-bold uppercase">{{ __('shms.kit_low') }}</span>
-                                            @if($canManageInventory)
-                                                <a href="{{ route('inventory.index', ['category' => 'kitchen_food', 'low_stock' => 1, 'q' => $fi->item_name]) }}" class="text-[11px] font-bold text-[#0D9488] hover:underline">{{ __('shms.inv_restock') }}</a>
-                                            @endif
-                                        @endif
-                                    </div>
-                                    <div class="text-[10.5px] text-slate-400 font-mono mt-0.5">{{ $fi->sku }}</div>
-                                </td>
-                                <td class="py-3 px-3 text-right font-mono font-bold whitespace-nowrap {{ $low ? 'text-[#D97706]' : 'text-[#0D9488]' }}">
-                                    {{ number_format($fi->current_stock, 1) }} {{ $fi->unit }}
-                                </td>
-                                <td class="py-3 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
-                                    {{ number_format($fi->reorder_level, 1) }} {{ $fi->unit }}
-                                </td>
-                                <td class="py-3 px-4 text-right whitespace-nowrap">
-                                    @if($fi->current_stock > 0 && $canManageInventory)
-                                        <form method="POST" action="{{ route('inventory.movements.store', $fi) }}"
-                                              class="inline-flex items-center justify-end gap-2"
-                                              data-confirm="{{ __('shms.kit_issue_confirm_msg', ['item' => $fi->item_name]) }}"
-                                              data-confirm-title="{{ __('shms.kit_issue_confirm_title') }}"
-                                              data-confirm-label="{{ __('shms.kit_confirm_issue') }}"
-                                              data-confirm-variant="primary">
-                                            @csrf
-                                            <input type="hidden" name="movement_type" value="meal_issue_out">
-                                            <label class="sr-only" for="issueQty-{{ $fi->id }}">{{ __('shms.kit_issue') }} {{ $fi->item_name }}</label>
-                                            <input id="issueQty-{{ $fi->id }}" type="number" name="quantity" step="0.5" min="0.5" max="{{ $fi->current_stock }}" required placeholder="{{ $fi->unit }}"
-                                                   class="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono bg-white text-xs">
-                                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
-                                                {{ __('shms.kit_issue') }}
-                                            </button>
-                                        </form>
-                                    @elseif($fi->current_stock <= 0)
-                                        <span class="px-2 py-0.5 rounded bg-red-50 text-[#DC2626] text-[10.5px] font-bold uppercase">{{ app()->getLocale() === 'sw' ? 'Imeisha' : 'Out of Stock' }}</span>
-                                    @else
-                                        <span class="text-[11px] text-slate-400">Read-only</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="py-10 px-4 text-center text-slate-400">{{ __('shms.kit_no_kitchen_stock_items_recorded_for_') }}</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            {{-- Today's Kitchen Issue-Out Log --}}
-            @if($todayIssues->isNotEmpty())
-                <div class="border-t border-slate-200 bg-slate-50/60 px-4 py-3">
-                    <div class="text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-2">
-                        {{ app()->getLocale() === 'sw' ? 'Bidhaa Zilizotolewa Jikoni' : 'Issued Out for Cooking' }} ({{ $selectedDateLabel }})
+            {{-- Today's Kitchen Usage Summary --}}
+            <div class="border-t border-slate-200 bg-slate-50/70 px-4 py-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wide">
+                        {{ $sw ? 'Muhtasari wa Matumizi ya Jiko Leo' : "Today's Kitchen Usage Summary" }} ({{ $selectedDateLabel }})
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        @foreach($todayIssues as $iss)
-                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px]">
-                                <span class="font-bold text-slate-800">{{ $iss->item?->item_name }}</span>
-                                <span class="font-mono font-bold text-[#0D9488]">-{{ number_format((float) $iss->quantity, 1) }} {{ $iss->item?->unit }}</span>
-                                <span class="text-slate-400">· {{ $iss->moved_at?->format('H:i') }} ({{ $iss->recorder?->name ?? 'Staff' }})</span>
+                    @if($canManageInventory)
+                        <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}" class="text-[11px] font-bold text-[#0D9488] hover:underline">
+                            {{ $sw ? 'Angalia Salio Zote & Reconcile Stoo' : 'Open Store Balances & Reconcile' }} &rarr;
+                        </a>
+                    @endif
+                </div>
+
+                @if($todayUsageSummary->isNotEmpty())
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        @foreach($todayUsageSummary as $us)
+                            <div class="rounded-lg bg-white border {{ $us['is_low'] ? 'border-amber-300' : 'border-slate-200' }} p-3 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-bold text-xs text-[#0F172A] truncate">{{ $us['item_name'] }}</div>
+                                    <div class="text-[10.5px] {{ $us['is_low'] ? 'text-[#D97706] font-semibold' : 'text-slate-500' }}">
+                                        {{ $sw ? 'Salio stoo:' : 'In store:' }} <span class="font-mono">{{ number_format($us['remaining_stock'], 1) }} {{ $us['unit'] }}</span>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <div class="font-mono font-extrabold text-sm text-[#DC2626]">-{{ number_format($us['used_qty'], 1) }}</div>
+                                    <div class="text-[10px] text-slate-400 uppercase">{{ $us['unit'] }}</div>
+                                </div>
                             </div>
                         @endforeach
                     </div>
-                </div>
-            @endif
+                @else
+                    <div class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-4 text-center text-xs text-slate-400">
+                        {{ $sw ? 'Hakuna matumizi ya stoo yaliyorekodiwa bado leo. Bofya "Rekodi Mlo & Matumizi" hapo juu kuanza.' : 'No pantry usage logged yet for this date. Click "Log Meal & Usage" on any meal above to record ingredients used.' }}
+                    </div>
+                @endif
+            </div>
 
-        {{-- TAB 3: 7-DAY MEAL HISTORY --}}
         @else
+            {{-- TAB 2: 7-DAY HISTORY --}}
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
                     <caption class="sr-only">{{ __('shms.kit_week_history') }}</caption>
@@ -340,14 +289,12 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach($weekHistory as $day)
-                            @php
-                                $pct = $mealSlots->count() > 0 ? round(($day['logged'] / $mealSlots->count()) * 100) : 0;
-                            @endphp
+                            @php $pct = $mealSlots->count() > 0 ? round(($day['logged'] / $mealSlots->count()) * 100) : 0; @endphp
                             <tr class="hover:bg-slate-50/70 {{ $day['date'] === $date ? 'bg-teal-50/40' : '' }}">
                                 <td class="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">
                                     {{ $day['label'] }}
                                     @if($day['date'] === $date)
-                                        <span class="ml-1.5 px-1.5 py-0.5 rounded bg-teal-100 text-[#0D9488] text-[10px] font-sans font-bold uppercase">{{ app()->getLocale() === 'sw' ? 'Imechaguliwa' : 'Selected' }}</span>
+                                        <span class="ml-1.5 px-1.5 py-0.5 rounded bg-teal-100 text-[#0D9488] text-[10px] font-sans font-bold uppercase">{{ $sw ? 'Imechaguliwa' : 'Selected' }}</span>
                                     @endif
                                 </td>
                                 <td class="py-3 px-3">
@@ -374,80 +321,138 @@
     </div>
 </div>
 
-{{-- Slide-Over: Log / Edit Meal Drawer --}}
-<div id="logMealDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="mealDrawerTitle">
-    <div onclick="closeShmsDrawer('logMealDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
-    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+{{-- ===================================================================== --}}
+{{-- CENTERED POP-UP MODAL: LOG MEAL & KITCHEN USAGE (MATUMIZI)            --}}
+{{-- ===================================================================== --}}
+<div id="logMealModal" class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="mealModalTitle">
+    <div onclick="closeMealModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+
+    <div class="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        {{-- Modal Header --}}
         <div class="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between gap-3 shrink-0">
             <div>
-                <h2 class="text-sm font-extrabold" id="mealDrawerTitle">{{ __('shms.kit_log_meal_service') }}</h2>
+                <h2 class="text-sm font-extrabold" id="mealModalTitle">{{ __('shms.kit_log_meal_service') }}</h2>
                 <p class="text-[11px] text-slate-300 mt-0.5 font-mono">
-                    <span id="mealDrawerSlotLabel"></span> &middot; {{ $selectedDateLabel }}
+                    <span id="mealModalSlotLabel"></span> &middot; {{ $selectedDateLabel }} &middot; {{ $activeHeadcount }} {{ __('shms.kit_residents') }}
                 </p>
             </div>
-            <button type="button" onclick="closeShmsDrawer('logMealDrawer')" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer" aria-label="{{ __('shms.close') }}">{!! $closeIcon !!}</button>
+            <button type="button" onclick="closeMealModal()" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer" aria-label="{{ __('shms.close') }}">✕</button>
         </div>
 
-        <form id="mealLogForm" method="POST" action="{{ route('kitchen.meals.store') }}" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        {{-- Modal Body --}}
+        <form id="mealLogForm" method="POST" action="{{ route('kitchen.meals.store') }}" class="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
             @csrf
             <input type="hidden" name="centre_id" value="{{ $centreId }}">
             <input type="hidden" name="meal_date" value="{{ $date }}">
-            <input type="hidden" name="meal_slot" id="mealDrawerSlot" value="">
+            <input type="hidden" name="meal_slot" id="mealModalSlot" value="">
 
-            <div id="mealDraftNotice" class="hidden p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold flex items-center justify-between gap-2">
-                <span>{{ __('shms.kit_draft_restored') }}</span>
-                <button type="button" onclick="clearMealDraft()" class="underline font-bold cursor-pointer">{{ __('shms.clear') }}</button>
-            </div>
-
-            <div>
-                <label for="mealDrawerMenu" class="block font-bold text-slate-800 mb-1">{{ __('shms.kit_menu_description') }}</label>
-                <input type="text" id="mealDrawerMenu" name="menu_description" required
-                       placeholder="{{ app()->getLocale() === 'sw' ? 'Mfano: Wali, maharage, mboga za majani na matunda...' : 'e.g. Rice, beans, greens & fresh fruit...' }}"
-                       class="w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-[#0D9488] focus:outline-none">
-            </div>
-
-            <div>
-                <div class="flex items-center justify-between mb-1">
-                    <label for="mealDrawerPortions" class="block font-bold text-slate-800">{{ __('shms.kit_portions_served') }}</label>
-                    <button type="button" onclick="document.getElementById('mealDrawerPortions').value='{{ $activeHeadcount }}'"
-                            class="text-[11px] font-bold text-[#0D9488] hover:underline cursor-pointer">
-                        {{ app()->getLocale() === 'sw' ? 'Weka Idadi ya Wakazi' : 'Match Headcount' }} ({{ $activeHeadcount }})
-                    </button>
+            {{-- Section 1: Meal Info --}}
+            <div class="grid sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-8">
+                    <label for="mealModalMenu" class="block font-bold text-slate-800 mb-1">{{ __('shms.kit_menu_description') }}</label>
+                    <input type="text" id="mealModalMenu" name="menu_description" required
+                           placeholder="{{ $sw ? 'Mfano: Wali, maharage, mboga za majani na matunda...' : 'e.g. Rice, beans, greens & fresh fruit...' }}"
+                           class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#0D9488] focus:outline-none">
                 </div>
-                <input type="number" id="mealDrawerPortions" name="portions_served" min="0" required
-                       class="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono focus:border-[#0D9488] focus:outline-none">
-            </div>
-
-            <div>
-                <label for="mealDrawerDiet" class="block font-bold text-slate-800 mb-1">{{ __('shms.kit_special_diet_notes') }}</label>
-                <input type="text" id="mealDrawerDiet" name="special_diet_notes"
-                       placeholder="{{ __('shms.kit_low_sugar_soft_diet') }}"
-                       class="w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-[#0D9488] focus:outline-none">
-            </div>
-
-            @if($canManageInventory && $foodItems->where('current_stock', '>', 0)->isNotEmpty())
-                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <div>
-                            <div class="text-[11px] font-bold uppercase tracking-wide text-[#0F172A]">
-                                {{ app()->getLocale() === 'sw' ? 'Vyakula Vilivyotumika (Kukata Stoo)' : 'Ingredients Used (Auto-Deduct)' }}
-                            </div>
-                            <div class="text-[10.5px] text-slate-500">
-                                {{ app()->getLocale() === 'sw' ? 'Hiari: Chagua bidhaa zilizopikwa zikatwe moja kwa moja kwenye stoo.' : 'Optional: Deduct pantry ingredients automatically when saving this meal.' }}
-                            </div>
-                        </div>
-                        <button type="button" onclick="addMealIngredientRow()"
-                                class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap">
-                            + {{ app()->getLocale() === 'sw' ? 'Ongeza' : 'Add Item' }}
+                <div class="sm:col-span-4">
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="mealModalPortions" class="block font-bold text-slate-800">{{ __('shms.kit_portions_served') }}</label>
+                        <button type="button" onclick="document.getElementById('mealModalPortions').value='{{ $activeHeadcount }}'"
+                                class="text-[10.5px] font-bold text-[#0D9488] hover:underline cursor-pointer">
+                            ={{ $activeHeadcount }}
                         </button>
                     </div>
-                    <div id="mealIngredientsList" class="space-y-2"></div>
+                    <input type="number" id="mealModalPortions" name="portions_served" min="0" required
+                           class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] focus:outline-none">
+                </div>
+                <div class="sm:col-span-12">
+                    <label for="mealModalDiet" class="block font-semibold text-slate-700 mb-1">{{ __('shms.kit_special_diet_notes') }}</label>
+                    <input type="text" id="mealModalDiet" name="special_diet_notes"
+                           placeholder="{{ __('shms.kit_low_sugar_soft_diet') }}"
+                           class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#0D9488] focus:outline-none">
+                </div>
+            </div>
+
+            {{-- Section 2: Matumizi ya Mlo Huu (Interactive Add-to-List Pop-Up Section) --}}
+            @if($canManageInventory)
+                <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wide">
+                                {{ $sw ? 'Matumizi ya Vyakula (Kukata Stoo Moja kwa Moja)' : 'Ingredients Used (Auto-Issue from Store)' }}
+                            </h3>
+                            <p class="text-[11px] text-slate-500">
+                                {{ $sw ? 'Chagua bidhaa, weka kiasi, kisha bofya "+ Ongeza" kuingiza kwenye orodha ya matumizi ya mlo huu.' : 'Pick an item, enter quantity used, and click "+ Add" to build this meal\'s usage list.' }}
+                            </p>
+                        </div>
+                    </div>
+
+                    {{-- Already-issued items for this slot (when editing an existing meal) --}}
+                    <div id="alreadyIssuedBox" class="hidden rounded-lg bg-teal-50/70 border border-teal-200 p-2.5 space-y-1">
+                        <div class="text-[10.5px] font-bold text-[#0D9488] uppercase">{{ $sw ? 'Matumizi Tayari Yameshatolewa Kwa Mlo Huu:' : 'Already Issued for This Meal Today:' }}</div>
+                        <div id="alreadyIssuedList" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    @if(count($pantryOptionsJs) > 0)
+                        {{-- Fast Add Bar --}}
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                            <select id="usagePickerItem" onchange="syncUsagePickerUnit()"
+                                    class="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-[#0D9488] focus:outline-none">
+                                <option value="">-- {{ $sw ? 'Chagua bidhaa kutoka stoo...' : 'Select kitchen store item...' }} --</option>
+                                @foreach($pantryOptionsJs as $po)
+                                    <option value="{{ $po['id'] }}" data-name="{{ $po['name'] }}" data-unit="{{ $po['unit'] }}" data-stock="{{ $po['stock'] }}">
+                                        {{ $po['name'] }} ({{ number_format($po['stock'], 1) }} {{ $po['unit'] }} available)
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            <div class="relative w-28 shrink-0">
+                                <input type="number" id="usagePickerQty" step="0.5" min="0.1" placeholder="Qty"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault();addUsageItemToList();}"
+                                       class="w-full rounded-lg border border-slate-300 bg-white pl-2.5 pr-9 py-2 text-xs font-mono focus:border-[#0D9488] focus:outline-none">
+                                <span id="usagePickerUnit" class="absolute right-2.5 top-2 text-[10.5px] font-mono text-slate-400"></span>
+                            </div>
+
+                            <button type="button" onclick="addUsageItemToList()"
+                                    class="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0">
+                                + {{ $sw ? 'Ongeza' : 'Add' }}
+                            </button>
+                        </div>
+
+                        <div id="usagePickerError" class="hidden text-[11px] font-semibold text-[#DC2626]"></div>
+
+                        {{-- Live Added Usage List --}}
+                        <div id="usageTableWrap" class="hidden rounded-lg border border-slate-200 bg-white overflow-hidden">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-100 text-[10.5px] uppercase text-slate-500">
+                                    <tr>
+                                        <th class="py-2 px-3">{{ $sw ? 'Bidhaa' : 'Item' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kiasi' : 'Qty Used' }}</th>
+                                        <th class="py-2 px-3 text-right">{{ $sw ? 'Kitakachobaki' : 'Balance After' }}</th>
+                                        <th class="py-2 px-2 text-right"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="usageTableBody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <div id="usageHiddenInputs"></div>
+                    @else
+                        <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                            {{ $sw ? 'Hakuna bidhaa zenye salio kwenye Stoo ya Jiko kwa sasa.' : 'No kitchen store items currently have positive stock.' }}
+                        </div>
+                    @endif
                 </div>
             @endif
 
-            <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
-                <button type="button" onclick="closeShmsDrawer('logMealDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="submit" id="mealDrawerSubmit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
+            {{-- Modal Footer --}}
+            <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                <span id="usageCountHint" class="text-[11px] font-semibold text-slate-500"></span>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeMealModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer">{{ __('shms.close') }}</button>
+                    <button type="submit" id="mealModalSubmit" class="px-5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                        {{ $sw ? 'Hifadhi Mlo & Kata Stoo' : 'Save Meal & Issue Stock' }}
+                    </button>
+                </div>
             </div>
         </form>
     </div>
@@ -455,171 +460,161 @@
 @endsection
 
 @push('scripts')
-@php
-    $pantryOptionsJs = $foodItems->where('current_stock', '>', 0)->map(fn ($fi) => [
-        'id' => $fi->id,
-        'name' => $fi->item_name,
-        'unit' => $fi->unit,
-        'stock' => (float) $fi->current_stock,
-    ])->values()->all();
-@endphp
 <script>
 (function () {
-    const pantryOptions = @json($pantryOptionsJs);
-    let mealIngIdx = 0;
-
-    window.addMealIngredientRow = function () {
-        const list = document.getElementById('mealIngredientsList');
-        if (!list) return;
-        const idx = mealIngIdx++;
-        const row = document.createElement('div');
-        row.className = 'flex items-center gap-2 bg-white border border-slate-200 rounded-lg p-2';
-
-        const sel = document.createElement('select');
-        sel.name = 'ingredients[' + idx + '][inventory_item_id]';
-        sel.required = true;
-        sel.className = 'flex-1 min-w-0 rounded-md border border-slate-300 px-2 py-1.5 text-xs bg-white';
-        const opt0 = document.createElement('option');
-        opt0.value = '';
-        opt0.textContent = 'Select pantry item...';
-        sel.appendChild(opt0);
-        pantryOptions.forEach(item => {
-            const opt = document.createElement('option');
-            opt.value = String(item.id);
-            opt.textContent = item.name + ' (' + item.stock.toFixed(1) + ' ' + item.unit + ')';
-            opt.dataset.max = String(item.stock);
-            opt.dataset.unit = item.unit;
-            sel.appendChild(opt);
-        });
-
-        const qty = document.createElement('input');
-        qty.type = 'number';
-        qty.name = 'ingredients[' + idx + '][quantity]';
-        qty.step = '0.5';
-        qty.min = '0.1';
-        qty.required = true;
-        qty.placeholder = 'Qty';
-        qty.className = 'w-20 rounded-md border border-slate-300 px-2 py-1.5 text-xs font-mono';
-
-        sel.addEventListener('change', function () {
-            const chosen = sel.options[sel.selectedIndex];
-            if (chosen && chosen.dataset.max) {
-                qty.max = chosen.dataset.max;
-                qty.placeholder = chosen.dataset.unit || 'Qty';
-            }
-        });
-
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.textContent = '✕';
-        del.className = 'px-2 py-1 rounded text-slate-400 hover:text-red-600 font-bold cursor-pointer';
-        del.onclick = function () { row.remove(); };
-
-        row.appendChild(sel);
-        row.appendChild(qty);
-        row.appendChild(del);
-        list.appendChild(row);
-    };
-
-    const centreId = @json((string) $centreId);
-    const mealDate = @json($date);
+    const pantryItems = @json($pantryOptionsJs);
+    const slotIssuedMap = @json($slotIssuedJs);
     const titleEdit = @json(__('shms.kit_slot_update_title'));
     const titleLog = @json(__('shms.kit_log_meal_service'));
-    const confirmOverwrite = @json(__('shms.kit_confirm_overwrite'));
-    const saveLabel = @json(__('shms.save'));
-    const draftKeyBase = 'meal-draft-' + centreId + '-' + mealDate + '-';
 
-    const form = document.getElementById('mealLogForm');
-    const slotInput = document.getElementById('mealDrawerSlot');
-    const menuInput = document.getElementById('mealDrawerMenu');
-    const portionsInput = document.getElementById('mealDrawerPortions');
-    const dietInput = document.getElementById('mealDrawerDiet');
-    const submitBtn = document.getElementById('mealDrawerSubmit');
-    const draftNotice = document.getElementById('mealDraftNotice');
-    let currentSlot = '';
+    let pendingUsage = []; // [{id, name, unit, stock, qty}]
 
-    function currentDraftKey() {
-        return draftKeyBase + currentSlot;
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
-    function saveMealDraft() {
-        if (!currentSlot) return;
-        try {
-            localStorage.setItem(currentDraftKey(), JSON.stringify({
-                menu: menuInput.value,
-                portions: portionsInput.value,
-                diet: dietInput.value,
-                savedAt: Date.now()
-            }));
-        } catch (err) { /* storage unavailable */ }
+    function renderUsageList() {
+        const wrap = document.getElementById('usageTableWrap');
+        const tbody = document.getElementById('usageTableBody');
+        const hidden = document.getElementById('usageHiddenInputs');
+        const hint = document.getElementById('usageCountHint');
+        if (!wrap || !tbody || !hidden) return;
+
+        if (pendingUsage.length === 0) {
+            wrap.classList.add('hidden');
+            tbody.innerHTML = '';
+            hidden.innerHTML = '';
+            if (hint) hint.textContent = '';
+            return;
+        }
+
+        wrap.classList.remove('hidden');
+        tbody.innerHTML = pendingUsage.map((row, idx) => {
+            const after = Math.max(0, row.stock - row.qty);
+            return '<tr>'
+                + '<td class="py-2 px-3 font-bold text-[#0F172A]">' + escHtml(row.name) + '</td>'
+                + '<td class="py-2 px-3 text-right font-mono font-bold text-[#DC2626]">-' + row.qty.toFixed(1) + ' ' + escHtml(row.unit) + '</td>'
+                + '<td class="py-2 px-3 text-right font-mono text-slate-600">' + after.toFixed(1) + ' ' + escHtml(row.unit) + '</td>'
+                + '<td class="py-2 px-2 text-right"><button type="button" onclick="removeUsageRow(' + idx + ')" class="px-1.5 py-0.5 rounded text-slate-400 hover:text-red-600 font-bold cursor-pointer">✕</button></td>'
+                + '</tr>';
+        }).join('');
+
+        hidden.innerHTML = pendingUsage.map((row, idx) =>
+            '<input type="hidden" name="ingredients[' + idx + '][inventory_item_id]" value="' + row.id + '">'
+            + '<input type="hidden" name="ingredients[' + idx + '][quantity]" value="' + row.qty + '">'
+        ).join('');
+
+        if (hint) {
+            hint.textContent = pendingUsage.length + ' item(s) will be deducted from Kitchen Store on Save.';
+        }
     }
 
-    function clearMealDraft() {
-        if (!currentSlot) return;
-        try { localStorage.removeItem(currentDraftKey()); } catch (err) { /* ignore */ }
-        if (draftNotice) draftNotice.classList.add('hidden');
-    }
+    window.syncUsagePickerUnit = function () {
+        const sel = document.getElementById('usagePickerItem');
+        const unitEl = document.getElementById('usagePickerUnit');
+        const qtyEl = document.getElementById('usagePickerQty');
+        if (!sel || !unitEl) return;
+        const opt = sel.options[sel.selectedIndex];
+        unitEl.textContent = opt?.dataset?.unit || '';
+        if (qtyEl && opt?.dataset?.stock) {
+            qtyEl.max = opt.dataset.stock;
+            qtyEl.focus();
+        }
+    };
 
-    window.clearMealDraft = clearMealDraft;
+    window.addUsageItemToList = function () {
+        const sel = document.getElementById('usagePickerItem');
+        const qtyEl = document.getElementById('usagePickerQty');
+        const errEl = document.getElementById('usagePickerError');
+        if (!sel || !qtyEl) return;
+        if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
 
-    window.openMealLogDrawer = function (btn) {
-        currentSlot = btn.dataset.slot || '';
-        const loggedState = btn.dataset.logged === '1';
-        slotInput.value = currentSlot;
-        document.getElementById('mealDrawerSlotLabel').textContent = btn.dataset.label || '';
-        document.getElementById('mealDrawerTitle').textContent = loggedState ? titleEdit : titleLog;
-        menuInput.value = btn.dataset.menu || '';
-        portionsInput.value = btn.dataset.portions || '0';
-        dietInput.value = btn.dataset.diet || '';
+        const id = Number(sel.value);
+        const qty = parseFloat(qtyEl.value || '0');
+        const item = pantryItems.find(p => Number(p.id) === id);
 
-        if (loggedState) {
-            submitBtn.setAttribute('data-confirm-title', titleEdit);
-            submitBtn.setAttribute('data-confirm', confirmOverwrite);
-            submitBtn.setAttribute('data-confirm-label', saveLabel);
-            submitBtn.setAttribute('data-confirm-variant', 'primary');
+        if (!item) {
+            if (errEl) { errEl.textContent = 'Select a kitchen item first.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+        if (!(qty > 0)) {
+            if (errEl) { errEl.textContent = 'Enter a valid quantity greater than 0.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+
+        const existing = pendingUsage.find(u => u.id === id);
+        const combinedQty = (existing ? existing.qty : 0) + qty;
+        if (combinedQty > item.stock) {
+            if (errEl) {
+                errEl.textContent = 'Insufficient stock for ' + item.name + ' (Available: ' + item.stock.toFixed(1) + ' ' + item.unit + ').';
+                errEl.classList.remove('hidden');
+            }
+            return;
+        }
+
+        if (existing) {
+            existing.qty = Math.round(combinedQty * 100) / 100;
         } else {
-            submitBtn.removeAttribute('data-confirm-title');
-            submitBtn.removeAttribute('data-confirm');
-            submitBtn.removeAttribute('data-confirm-label');
-            submitBtn.removeAttribute('data-confirm-variant');
+            pendingUsage.push({ id: item.id, name: item.name, unit: item.unit, stock: item.stock, qty: qty });
         }
 
-        let draft = null;
-        try {
-            const raw = localStorage.getItem(currentDraftKey());
-            if (raw) draft = JSON.parse(raw);
-        } catch (err) { draft = null; }
+        sel.value = '';
+        qtyEl.value = '';
+        const unitEl = document.getElementById('usagePickerUnit');
+        if (unitEl) unitEl.textContent = '';
+        renderUsageList();
+    };
 
-        if (draft && (draft.menu || draft.diet || (draft.portions && draft.portions !== btn.dataset.portions))) {
-            menuInput.value = draft.menu || '';
-            portionsInput.value = draft.portions || '';
-            dietInput.value = draft.diet || '';
-            if (draftNotice) draftNotice.classList.remove('hidden');
-        } else if (draftNotice) {
-            draftNotice.classList.add('hidden');
+    window.removeUsageRow = function (idx) {
+        pendingUsage.splice(idx, 1);
+        renderUsageList();
+    };
+
+    window.openMealModal = function (btn) {
+        const slot = btn.dataset.slot || '';
+        const loggedState = btn.dataset.logged === '1';
+
+        document.getElementById('mealModalSlot').value = slot;
+        document.getElementById('mealModalSlotLabel').textContent = btn.dataset.label || '';
+        document.getElementById('mealModalTitle').textContent = loggedState ? titleEdit : titleLog;
+        document.getElementById('mealModalMenu').value = btn.dataset.menu || '';
+        document.getElementById('mealModalPortions').value = btn.dataset.portions || '0';
+        document.getElementById('mealModalDiet').value = btn.dataset.diet || '';
+
+        // Reset pending list & show already-issued items for this slot
+        pendingUsage = [];
+        renderUsageList();
+        const errEl = document.getElementById('usagePickerError');
+        if (errEl) errEl.classList.add('hidden');
+
+        const issued = slotIssuedMap[slot] || [];
+        const issuedBox = document.getElementById('alreadyIssuedBox');
+        const issuedList = document.getElementById('alreadyIssuedList');
+        if (issuedBox && issuedList) {
+            if (issued.length > 0) {
+                issuedBox.classList.remove('hidden');
+                issuedList.innerHTML = issued.map(i =>
+                    '<span class="px-2 py-0.5 rounded bg-white border border-teal-200 text-slate-700 font-mono text-[10.5px]">'
+                    + '<strong class="font-sans">' + escHtml(i.name) + '</strong> '
+                    + '<span class="text-[#0D9488] font-bold">-' + Number(i.qty).toFixed(1) + ' ' + escHtml(i.unit) + '</span>'
+                    + (i.time ? ' <span class="text-slate-400">(' + escHtml(i.time) + ')</span>' : '')
+                    + '</span>'
+                ).join('');
+            } else {
+                issuedBox.classList.add('hidden');
+                issuedList.innerHTML = '';
+            }
         }
 
-        openShmsDrawer('logMealDrawer');
-        const ingList = document.getElementById('mealIngredientsList');
-        if (ingList) ingList.innerHTML = '';
+        document.getElementById('logMealModal').classList.remove('hidden');
     };
 
-    window.filterPantryRows = function () {
-        const q = (document.getElementById('pantrySearchInput')?.value || '').toLowerCase().trim();
-        const lowOnly = Boolean(document.getElementById('pantryLowOnly')?.checked);
-        document.querySelectorAll('.pantry-item-row').forEach(row => {
-            const matchesText = q === '' || (row.dataset.search || '').includes(q);
-            const matchesLow = !lowOnly || row.dataset.low === '1';
-            row.classList.toggle('hidden', !(matchesText && matchesLow));
-        });
+    window.closeMealModal = function () {
+        document.getElementById('logMealModal').classList.add('hidden');
     };
 
-    [menuInput, portionsInput, dietInput].forEach(el => {
-        el?.addEventListener('input', saveMealDraft);
-    });
-
-    form?.addEventListener('submit', function () {
-        clearMealDraft();
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeMealModal();
     });
 })();
 </script>
