@@ -233,7 +233,7 @@ class HouseOperationsRedesignTest extends TestCase
             ->get(route('operations.roll-call', ['centre_id' => $kigMen->id, 'roll_date' => $today, 'shift' => 'evening']))
             ->assertOk()
             ->assertSee('Not Yet Submitted')
-            ->assertSee('Submit &amp; Lock', false);
+            ->assertSee('Save &amp; Lock Roll Call', false);
 
         // 2. Submit PM Roll Call
         $this->actingAs($asst)
