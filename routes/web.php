@@ -143,9 +143,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/cashier/payments', [CashierController::class, 'storePayment'])->name('cashier.payments.store');
     Route::post('/cashier/clients/{client}/charges', [CashierController::class, 'storeCharge'])->name('cashier.charges.store');
     Route::get('/cashier/invoices/{invoice}', [CashierController::class, 'showInvoice'])->name('cashier.invoices.show');
+    Route::get('/cashier/invoices/{invoice}/pdf', [CashierController::class, 'downloadInvoicePdf'])->name('cashier.invoices.pdf');
     Route::get('/cashier/payments', [CashierController::class, 'paymentsIndex'])->name('cashier.payments.index');
     Route::get('/cashier/receipts', [CashierController::class, 'receiptsIndex'])->name('cashier.receipts.index');
     Route::get('/cashier/receipts/{payment}', [CashierController::class, 'showReceipt'])->name('cashier.receipts.show');
+    Route::get('/cashier/receipts/{payment}/pdf', [CashierController::class, 'downloadReceiptPdf'])->name('cashier.receipts.pdf');
     Route::post('/cashier/receipts/{payment}/reprint', [CashierController::class, 'reprintReceipt'])->name('cashier.receipts.reprint');
     Route::get('/cashier/refunds', [CashierController::class, 'refundsIndex'])->name('cashier.refunds.index');
     Route::post('/cashier/refunds', [CashierController::class, 'storeRefund'])->name('cashier.refunds.store');
@@ -230,8 +232,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/hr/payroll/generate', [HrController::class, 'generatePayroll'])->name('hr.payroll.generate');
     Route::post('/hr/payroll/{payrollRun}/approve', [HrController::class, 'approvePayroll'])->name('hr.payroll.approve');
 
-    // Enterprise 12-Category Settings Center
+    // Enterprise Settings Center
+    Route::get('/branding/logo', [SettingsCenterController::class, 'serveLogo'])->name('branding.logo');
     Route::get('/settings/center', [SettingsCenterController::class, 'index'])->name('settings.center');
+    Route::post('/settings/center/company-profile/logo', [SettingsCenterController::class, 'updateCompanyLogo'])->name('settings.center.company-profile.logo');
     Route::post('/settings/center/departments', [SettingsCenterController::class, 'storeDepartment'])->name('settings.center.departments.store');
     Route::put('/settings/center/departments/{department}', [SettingsCenterController::class, 'updateDepartment'])->name('settings.center.departments.update');
     Route::post('/settings/center/departments/{department}/toggle', [SettingsCenterController::class, 'toggleDepartment'])->name('settings.center.departments.toggle');

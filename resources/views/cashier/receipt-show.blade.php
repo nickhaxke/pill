@@ -6,7 +6,7 @@
 @php
     $verifyCode = strtoupper(substr(hash('sha256', $payment->id . '|' . $payment->receipt_no . '|' . $payment->amount . '|' . $payment->paid_at?->timestamp), 0, 10));
     $isDuplicate = $payment->reprint_count > 0 || request()->boolean('reprint');
-    $initialFormat = in_array(request('format'), ['thermal80', 'thermal58', 'a5'], true) ? request('format') : 'thermal80';
+    $initialFormat = in_array(request('format'), ['thermal80', 'thermal58', 'a5', 'a4'], true) ? request('format') : 'thermal80';
 @endphp
 
 <style id="shmsReceiptPrintStyle">
@@ -52,7 +52,15 @@
                 <button type="button" data-rfmt="thermal80" onclick="setReceiptFormat('thermal80')" class="rfmt-btn px-2.5 py-1.5 rounded-lg font-bold cursor-pointer">Thermal 80mm</button>
                 <button type="button" data-rfmt="thermal58" onclick="setReceiptFormat('thermal58')" class="rfmt-btn px-2.5 py-1.5 rounded-lg font-bold cursor-pointer">Thermal 58mm</button>
                 <button type="button" data-rfmt="a5" onclick="setReceiptFormat('a5')" class="rfmt-btn px-2.5 py-1.5 rounded-lg font-bold cursor-pointer">Official A5</button>
+                <button type="button" data-rfmt="a4" onclick="setReceiptFormat('a4')" class="rfmt-btn px-2.5 py-1.5 rounded-lg font-bold cursor-pointer">Official A4</button>
             </div>
+
+            <a href="{{ route('cashier.receipts.pdf', ['payment' => $payment, 'format' => 'thermal80']) }}" class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold">
+                PDF 80mm
+            </a>
+            <a href="{{ route('cashier.receipts.pdf', ['payment' => $payment, 'format' => 'a4']) }}" class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold">
+                PDF A4
+            </a>
 
             <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
@@ -79,10 +87,16 @@
 
             {{-- Header --}}
             <div class="text-center space-y-0.5 pb-2 border-b border-dashed border-slate-400">
+                @if(!empty($companyProfile['logo_url']))
+                    <img src="{{ $companyProfile['logo_url'] }}" alt="Logo" class="h-10 mx-auto object-contain mb-1">
+                @endif
                 <div class="text-[13px] font-extrabold uppercase tracking-tight">{{ $institutionName }}</div>
                 <div class="text-[11px] font-bold">{{ $payment->centre?->name }}</div>
                 <div class="text-[10px] text-slate-600">{{ $institutionAddress ?? 'Dar es Salaam, Tanzania' }}</div>
                 <div class="text-[10px] text-slate-600">Tel: {{ $institutionPhone ?? '' }}</div>
+                @if(!empty($companyProfile['tin']))
+                    <div class="text-[9.5px] text-slate-600">TIN: {{ $companyProfile['tin'] }}</div>
+                @endif
                 <div class="pt-1 font-extrabold text-[11px] tracking-widest uppercase">OFFICIAL RECEIPT</div>
             </div>
 
@@ -245,10 +259,11 @@ function setReceiptFormat(fmt) {
             : 'rfmt-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 cursor-pointer';
     });
 
-    if (fmt === 'a5') {
+    if (fmt === 'a5' || fmt === 'a4') {
         tWrap.classList.add('hidden');
         aWrap.classList.remove('hidden');
-        styleEl.textContent = '@media print { @page { size: A5 portrait; margin: 10mm; } body { background: #fff !important; } .a5-sheet { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; max-width: none !important; } }';
+        const pageSize = fmt === 'a4' ? 'A4 portrait' : 'A5 portrait';
+        styleEl.textContent = `@media print { @page { size: ${pageSize}; margin: 12mm; } body { background: #fff !important; } .a5-sheet { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; max-width: none !important; } }`;
     } else {
         aWrap.classList.add('hidden');
         tWrap.classList.remove('hidden');

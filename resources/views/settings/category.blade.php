@@ -24,7 +24,84 @@
         @endif
     </div>
 
-    {{-- 1. Key-Value Configuration Form (General, Finance, Clinical, HR, Inventory, Notifications, Security, System) --}}
+    {{-- 0. Company Profile Official Logo & Live Letterhead Preview --}}
+    @if($category === 'company_profile' && !empty($companyProfile))
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0F172A]">Official Company Logo &amp; Live Invoice Letterhead</h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Uploaded logo and profile details below appear automatically on every A4 Invoice, Thermal Receipt, and PDF download.</p>
+                </div>
+            </div>
+            <div class="p-5 grid lg:grid-cols-12 gap-5 items-center">
+                <div class="lg:col-span-5 flex items-center gap-4">
+                    <div class="w-20 h-20 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                        @if(!empty($companyProfile['logo_url']))
+                            <img src="{{ $companyProfile['logo_url'] }}" alt="Company Logo" class="max-w-full max-h-full object-contain p-1.5">
+                        @else
+                            <div class="w-12 h-12 rounded-xl bg-[#0F172A] text-white font-extrabold text-xl flex items-center justify-center">
+                                {{ strtoupper(substr((string) ($companyProfile['name'] ?? 'P'), 0, 1)) }}
+                            </div>
+                        @endif
+                    </div>
+                    <div class="space-y-2 flex-1">
+                        <form method="POST" action="{{ route('settings.center.company-profile.logo') }}" enctype="multipart/form-data" class="space-y-2">
+                            @csrf
+                            <input type="file" name="company_logo" accept=".png,.jpg,.jpeg,.webp" required
+                                   class="block w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#0F172A] file:text-white file:font-semibold hover:file:bg-slate-800 cursor-pointer">
+                            <div class="flex items-center gap-2">
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Upload Logo</button>
+                                <span class="text-[10.5px] text-slate-400">PNG / JPG / WEBP (Max 2MB)</span>
+                            </div>
+                        </form>
+                        @if(!empty($companyProfile['logo_url']))
+                            <form method="POST" action="{{ route('settings.center.company-profile.logo') }}" class="inline">
+                                @csrf
+                                <input type="hidden" name="remove_logo" value="1">
+                                <button type="submit" class="text-[11px] font-semibold text-[#DC2626] hover:underline cursor-pointer">Remove Logo</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- Live Mini Invoice Header Preview --}}
+                <div class="lg:col-span-7 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <div class="h-1.5 rounded-full bg-gradient-to-r from-[#0F172A] via-[#0D9488] to-[#0F172A] mb-3"></div>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            @if(!empty($companyProfile['logo_url']))
+                                <img src="{{ $companyProfile['logo_url'] }}" alt="Logo preview" class="w-11 h-11 object-contain rounded-lg border border-slate-200 bg-white p-1">
+                            @else
+                                <span class="w-10 h-10 rounded-lg bg-[#0F172A] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                                    {{ strtoupper(substr((string) ($companyProfile['name'] ?? 'P'), 0, 1)) }}
+                                </span>
+                            @endif
+                            <div>
+                                <div class="font-extrabold text-sm text-[#0F172A]">{{ $companyProfile['name'] }}</div>
+                                <div class="text-[11px] font-semibold text-[#0D9488]">{{ $companyProfile['tagline'] }}</div>
+                                <div class="text-[10.5px] text-slate-500 mt-0.5">
+                                    {{ $companyProfile['address'] }} &middot; {{ $companyProfile['phone'] }}
+                                    @if(!empty($companyProfile['email'])) &middot; {{ $companyProfile['email'] }} @endif
+                                </div>
+                                @if(!empty($companyProfile['tin']) || !empty($companyProfile['reg_no']))
+                                    <div class="font-mono text-[10px] text-slate-500 mt-0.5">
+                                        @if(!empty($companyProfile['reg_no'])) Reg: {{ $companyProfile['reg_no'] }} @endif
+                                        @if(!empty($companyProfile['tin'])) &middot; TIN: {{ $companyProfile['tin'] }} @endif
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-[9.5px] font-bold uppercase tracking-widest text-slate-400">Official Invoice</div>
+                            <div class="font-mono text-xs font-extrabold text-[#0F172A]">INV-2026-0001</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- 1. Key-Value Configuration Form (General, Company Profile, Finance, Clinical, HR, Inventory, Notifications, Security, System) --}}
     @if(!empty($fields))
         <form method="POST" action="{{ route('settings.center.update', $category) }}" class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             @csrf

@@ -52,10 +52,17 @@ class SettingsCenterController extends Controller
         return [
             'general' => [
                 'title' => 'General Settings',
-                'desc' => 'Institution identity, contact details, timezone, date format, default language & currency.',
+                'desc' => 'Timezone, date format, default language & system currency.',
                 'permission' => 'settings.general',
                 'icon' => 'building',
                 'accent' => 'bg-teal-50 text-[#0F766E]',
+            ],
+            'company_profile' => [
+                'title' => 'Company Profile & Branding',
+                'desc' => 'Official logo, institution legal details, TIN/Reg #, bank & mobile money channels for Invoices & Receipts.',
+                'permission' => 'settings.general',
+                'icon' => 'badge',
+                'accent' => 'bg-slate-900 text-teal-400',
             ],
             'organization' => [
                 'title' => 'Organization Settings',
@@ -160,6 +167,24 @@ class SettingsCenterController extends Controller
                 ['key' => 'date_format', 'label' => 'Date Format', 'type' => 'select', 'default' => 'd M Y', 'options' => ['d M Y' => '23 Dec 2026', 'Y-m-d' => '2026-12-23', 'd/m/Y' => '23/12/2026']],
                 ['key' => 'default_language', 'label' => 'Default Language', 'type' => 'select', 'default' => 'en', 'options' => ['en' => 'English', 'sw' => 'Kiswahili']],
                 ['key' => 'default_currency', 'label' => 'Default Currency', 'type' => 'select', 'default' => 'TZS', 'options' => ['TZS' => 'TZS — Tanzanian Shilling', 'USD' => 'USD — US Dollar']],
+            ],
+            'company_profile' => [
+                ['key' => 'institution_name', 'label' => 'Official Institution / Company Name', 'type' => 'text', 'default' => 'Pillimissanah Foundation (PIMIFO) Sober House'],
+                ['key' => 'institution_tagline', 'label' => 'Tagline / Subtitle (shown on Invoice Header)', 'type' => 'text', 'default' => 'Residential Addiction Recovery & Rehabilitation Centre'],
+                ['key' => 'institution_reg_no', 'label' => 'NGO / BRELA Registration Number', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_tin', 'label' => 'TIN (Tax Identification Number)', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_address', 'label' => 'Physical & Postal Address', 'type' => 'text', 'default' => 'P.O. Box 36259, Kigamboni, Dar es Salaam, Tanzania'],
+                ['key' => 'institution_phone', 'label' => 'Primary Official Phone', 'type' => 'text', 'default' => '+255 715 744 464'],
+                ['key' => 'institution_phone_alt', 'label' => 'Secondary Phone / WhatsApp', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_email', 'label' => 'Official Email', 'type' => 'email', 'default' => 'info@pimifo.or.tz'],
+                ['key' => 'institution_website', 'label' => 'Official Website', 'type' => 'text', 'default' => 'https://pimifo.or.tz'],
+                ['key' => 'institution_bank_name', 'label' => 'Bank Name (for Invoice Payment Box)', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_bank_account_name', 'label' => 'Bank Account Name', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_bank_account_no', 'label' => 'Bank Account Number', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_bank_branch', 'label' => 'Bank Branch / SWIFT', 'type' => 'text', 'default' => ''],
+                ['key' => 'institution_mobile_money', 'label' => 'Mobile Money Lipa / Merchant Numbers', 'type' => 'text', 'default' => ''],
+                ['key' => 'invoice_payment_instructions', 'label' => 'Invoice Payment Instructions', 'type' => 'text', 'default' => 'Pay via Cash at Centre Cashier Counter, M-Pesa, Mixx by Yas, Airtel Money, or Official PIMIFO Bank Account. Always request an official SHMS receipt.'],
+                ['key' => 'invoice_footer_note', 'label' => 'Invoice & Receipt Footer Note', 'type' => 'text', 'default' => 'Thank you for entrusting Pillimissanah Foundation (PIMIFO) with residential recovery care.'],
             ],
             'finance' => [
                 ['key' => 'invoice_prefix', 'label' => 'Invoice Number Prefix', 'type' => 'text', 'default' => 'INV'],
@@ -297,6 +322,10 @@ class SettingsCenterController extends Controller
             'app_timezone' => config('app.timezone'),
         ] : [];
 
+        $companyProfile = $category === 'company_profile'
+            ? app(\App\Services\CompanyProfileService::class)->get()
+            : null;
+
         return view('settings.category', compact(
             'category',
             'meta',
@@ -313,6 +342,7 @@ class SettingsCenterController extends Controller
             'tariffs',
             'activeSessions',
             'systemHealth',
+            'companyProfile',
         ));
     }
 
@@ -690,5 +720,57 @@ class SettingsCenterController extends Controller
         AuditLogger::record('settings.cache_cleared', AppSetting::class, null, null, ['by' => $user->id]);
 
         return redirect()->route('settings.center.show', 'system')->with('success', 'Compiled views & caches refreshed.');
+    }
+
+    public function updateCompanyLogo(Request $request, AuthorizationService $authz): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'settings.general'), 403, 'Unauthorized to update Company Profile branding.');
+
+        if ($request->boolean('remove_logo')) {
+            $oldPath = (string) AppSetting::getVal('institution_logo_path', '');
+            if ($oldPath !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+            }
+            AppSetting::updateOrCreate(
+                ['key' => 'institution_logo_path'],
+                ['value' => '', 'value_type' => 'text', 'label' => 'Official Company Logo Path', 'updated_by' => $user->id]
+            );
+            AuditLogger::record('settings.company_logo_removed', AppSetting::class);
+
+            return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Company logo removed.');
+        }
+
+        $request->validate([
+            'company_logo' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+        ]);
+
+        $oldPath = (string) AppSetting::getVal('institution_logo_path', '');
+        if ($oldPath !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+        }
+
+        $file = $request->file('company_logo');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+        $storedPath = $file->storeAs('branding', 'company-logo.'.$ext, 'public');
+
+        AppSetting::updateOrCreate(
+            ['key' => 'institution_logo_path'],
+            ['value' => $storedPath, 'value_type' => 'text', 'label' => 'Official Company Logo Path', 'updated_by' => $user->id]
+        );
+
+        AuditLogger::record('settings.company_logo_updated', AppSetting::class, null, null, ['path' => $storedPath]);
+
+        return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Official Company Logo updated for all Invoices & Receipts.');
+    }
+
+    public function serveLogo(): \Symfony\Component\HttpFoundation\Response
+    {
+        $path = (string) AppSetting::getVal('institution_logo_path', '');
+        abort_if($path === '' || ! \Illuminate\Support\Facades\Storage::disk('public')->exists($path), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->response($path, null, [
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
     }
 }

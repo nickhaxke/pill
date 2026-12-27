@@ -341,8 +341,86 @@ class CashierInvoicesReceiptsAndDebtorsTest extends TestCase
             ->assertSee($payment->receipt_no)
             ->assertSee('PAID IN FULL')
             ->assertSee('Print Receipt')
-            ->assertSee('shmsDirectPrintReceipt')
-            ->assertSee('shmsDirectPrintInvoice')
-            ->assertSee('Print / Save PDF Invoice (A4)');
+            ->assertSee('Print Thermal Printer (80mm)')
+            ->assertSee('Print A4 Receipt')
+            ->assertSee('Download PDF')
+            ->assertSee('Download Invoice PDF (A4)')
+            ->assertSee('Download Receipt PDF (A4)')
+            ->assertSee('Download Thermal PDF (80mm)');
+    }
+
+    public function test_company_profile_settings_logo_upload_and_real_pdf_downloads_in_a4_and_thermal_formats(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $director = User::where('email', 'director@shms.local')->firstOrFail();
+        $accountant = User::where('email', 'accountant@shms.local')->firstOrFail();
+        $doctor = User::where('email', 'doctor@shms.local')->firstOrFail();
+
+        // 1. Settings Center exposes dedicated Company Profile & Branding card
+        $this->actingAs($director)
+            ->get(route('settings.center'))
+            ->assertOk()
+            ->assertSee('Company Profile &amp; Branding', false)
+            ->assertSee(route('settings.center.show', 'company_profile'), false);
+
+        // 2. Save Company Profile details (TIN, Reg #, Bank & Mobile Money) + Logo upload
+        $this->actingAs($director)
+            ->post(route('settings.center.update', 'company_profile'), [
+                'settings' => [
+                    'institution_name' => 'PIMIFO Sober House Tanzania',
+                    'institution_tagline' => 'Compassionate Residential Recovery',
+                    'institution_reg_no' => 'NGO/R/99881',
+                    'institution_tin' => '123-456-789',
+                    'institution_address' => 'Kigamboni, Dar es Salaam',
+                    'institution_phone' => '+255 715 744 464',
+                    'institution_bank_name' => 'CRDB Bank PLC',
+                    'institution_bank_account_name' => 'Pillimissanah Foundation',
+                    'institution_bank_account_no' => '0150123456789',
+                    'institution_mobile_money' => 'M-Pesa Lipa # 554433',
+                ],
+            ])
+            ->assertRedirect(route('settings.center.show', 'company_profile'));
+
+        // Tiny valid 1x1 PNG upload
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+        $logoFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('pimifo-logo.png', $pngBytes);
+        $this->actingAs($director)
+            ->post(route('settings.center.company-profile.logo'), [
+                'company_logo' => $logoFile,
+            ])
+            ->assertRedirect(route('settings.center.show', 'company_profile'));
+
+        // Logo serves cleanly via branding.logo route
+        $this->actingAs($accountant)->get(route('branding.logo'))->assertOk();
+
+        // 3. Official A4 Invoice displays Company Profile details (TIN, Bank, Mobile Money, Logo)
+        $invoice = ClientInvoice::with('items')->firstOrFail();
+        $this->actingAs($accountant)
+            ->get(route('cashier.invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('PIMIFO Sober House Tanzania')
+            ->assertSee('123-456-789')
+            ->assertSee('CRDB Bank PLC')
+            ->assertSee('0150123456789')
+            ->assertSee('M-Pesa Lipa # 554433')
+            ->assertSee('Download PDF (A4)');
+
+        // 4. Real server-side PDF downloads: A4 Invoice, A4 Receipt, Thermal 80mm, Thermal 58mm
+        $invPdf = $this->actingAs($accountant)->get(route('cashier.invoices.pdf', $invoice));
+        $invPdf->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $invPdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', $invPdf->getContent());
+
+        // Unauthorized clinical role blocked from downloading Invoice PDF
+        $this->actingAs($doctor)->get(route('cashier.invoices.pdf', $invoice))->assertForbidden();
+
+        $payment = ClientPayment::firstOrFail();
+        foreach (['a4', 'thermal80', 'thermal58'] as $fmt) {
+            $rcpPdf = $this->actingAs($accountant)->get(route('cashier.receipts.pdf', ['payment' => $payment, 'format' => $fmt]));
+            $rcpPdf->assertOk();
+            $this->assertStringContainsString('application/pdf', (string) $rcpPdf->headers->get('content-type'));
+            $this->assertStringStartsWith('%PDF-', $rcpPdf->getContent());
+        }
     }
 }

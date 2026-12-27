@@ -13,13 +13,17 @@
     };
     $cpReceiptBaseUrl = route('cashier.receipts.show', $confirmedPayment);
     $cpInvoiceUrl = $cpInv ? route('cashier.invoices.show', $cpInv) : null;
+    $cpInvoicePdfUrl = $cpInv ? route('cashier.invoices.pdf', $cpInv) : null;
+    $cpReceiptPdfA4Url = route('cashier.receipts.pdf', ['payment' => $confirmedPayment, 'format' => 'a4']);
+    $cpReceiptPdf80Url = route('cashier.receipts.pdf', ['payment' => $confirmedPayment, 'format' => 'thermal80']);
+    $cpReceiptPdf58Url = route('cashier.receipts.pdf', ['payment' => $confirmedPayment, 'format' => 'thermal58']);
 @endphp
 <div id="paymentConfirmedModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="paymentConfirmedModal-title">
     <div onclick="closePaymentConfirmedModal()" aria-hidden="true" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[2px]"></div>
 
-    <div class="relative z-10 w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-xs">
+    <div class="relative z-10 w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-visible text-xs">
         {{-- Top Green Confirmation Banner --}}
-        <div class="px-6 py-4 bg-emerald-600 text-white flex items-center justify-between gap-3">
+        <div class="px-6 py-4 bg-emerald-600 text-white rounded-t-2xl flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0">
                     <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
@@ -90,30 +94,81 @@
                 </div>
             </div>
 
-            {{-- Receipt Paper Format Picker (Instant Direct Print — No Page Redirect!) --}}
-            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span class="text-[11px] font-semibold text-slate-600">Receipt Paper Size:</span>
-                <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
-                    <button type="button" data-cp-fmt="thermal80" onclick="selectConfirmedReceiptFmt('thermal80')" class="cp-fmt-btn px-2.5 py-1 rounded-md font-bold bg-[#0F172A] text-white cursor-pointer">80mm</button>
-                    <button type="button" data-cp-fmt="thermal58" onclick="selectConfirmedReceiptFmt('thermal58')" class="cp-fmt-btn px-2.5 py-1 rounded-md font-bold text-slate-600 hover:text-slate-900 cursor-pointer">58mm</button>
-                    <button type="button" data-cp-fmt="a5" onclick="selectConfirmedReceiptFmt('a5')" class="cp-fmt-btn px-2.5 py-1 rounded-md font-bold text-slate-600 hover:text-slate-900 cursor-pointer">A5</button>
-                </div>
-            </div>
-
-            {{-- 3 Simple Direct-Print Action Buttons (Zero New Pages / Zero Redirects!) --}}
-            <div class="pt-1 flex flex-wrap items-center justify-end gap-2">
-                @if($cpInvoiceUrl)
-                    <button type="button" onclick="shmsDirectPrintInvoice(this)"
-                            class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold inline-flex items-center gap-1.5 cursor-pointer">
-                        <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>Print / Save PDF Invoice (A4)</span>
+            {{-- Clean Action Bar: [Download ▾]  [Print Receipt ▾]  [Done] --}}
+            <div class="pt-2 flex flex-wrap items-center justify-end gap-2.5">
+                {{-- 1. Download PDF Popover Menu --}}
+                <div class="relative" data-cp-popover-wrap>
+                    <button type="button" onclick="toggleCpPopover('cpDownloadMenu')"
+                            class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4 text-[#0D9488]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Download PDF</span>
+                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
-                @endif
-                <button type="button" onclick="shmsDirectPrintReceipt(this)"
-                        class="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
-                    <span>Print Receipt</span>
-                </button>
+
+                    <div id="cpDownloadMenu" class="hidden absolute bottom-full right-0 mb-2 w-64 rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 space-y-1 z-30">
+                        <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Download Official PDF</div>
+                        @if($cpInvoicePdfUrl)
+                            <a href="{{ $cpInvoicePdfUrl }}" onclick="closeAllCpPopovers()"
+                               class="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold">
+                                <span>Download Invoice PDF (A4)</span>
+                                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">A4</span>
+                            </a>
+                        @endif
+                        <a href="{{ $cpReceiptPdfA4Url }}" onclick="closeAllCpPopovers()"
+                           class="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold">
+                            <span>Download Receipt PDF (A4)</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">A4</span>
+                        </a>
+                        <a href="{{ $cpReceiptPdf80Url }}" onclick="closeAllCpPopovers()"
+                           class="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold">
+                            <span>Download Thermal PDF (80mm)</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E]">80mm</span>
+                        </a>
+                        <a href="{{ $cpReceiptPdf58Url }}" onclick="closeAllCpPopovers()"
+                           class="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold">
+                            <span>Download Thermal PDF (58mm)</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E]">58mm</span>
+                        </a>
+                    </div>
+                </div>
+
+                {{-- 2. Print Popover Menu (Direct 1-Click Hidden-Iframe Print — Thermal or A4) --}}
+                <div class="relative" data-cp-popover-wrap>
+                    <button type="button" onclick="toggleCpPopover('cpPrintMenu')"
+                            class="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+                        <span>Print Receipt</span>
+                        <svg class="w-3.5 h-3.5 text-teal-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+
+                    <div id="cpPrintMenu" class="hidden absolute bottom-full right-0 mb-2 w-64 rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 space-y-1 z-30">
+                        <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Choose Printer Format</div>
+                        <button type="button" onclick="closeAllCpPopovers(); shmsDirectPrintReceipt('thermal80', this)"
+                                class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold cursor-pointer text-left">
+                            <span>Print Thermal Printer (80mm)</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E]">POS</span>
+                        </button>
+                        <button type="button" onclick="closeAllCpPopovers(); shmsDirectPrintReceipt('thermal58', this)"
+                                class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-teal-50 text-slate-800 font-semibold cursor-pointer text-left">
+                            <span>Print Thermal Printer (58mm)</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E]">MINI</span>
+                        </button>
+                        <button type="button" onclick="closeAllCpPopovers(); shmsDirectPrintReceipt('a4', this)"
+                                class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer text-left">
+                            <span>Print A4 Receipt</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">A4</span>
+                        </button>
+                        @if($cpInvoiceUrl)
+                            <button type="button" onclick="closeAllCpPopovers(); shmsDirectPrintInvoice(this)"
+                                    class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer text-left border-t border-slate-100 mt-1 pt-2">
+                                <span>Print A4 Invoice</span>
+                                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">A4</span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- 3. Done --}}
                 <button type="button" onclick="closePaymentConfirmedModal()"
                         class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">
                     Done
@@ -124,23 +179,27 @@
 </div>
 
 <script>
-let shmsConfirmedReceiptFmt = 'thermal80';
 const shmsConfirmedReceiptBaseUrl = @json($cpReceiptBaseUrl);
 const shmsConfirmedInvoiceUrl = @json($cpInvoiceUrl);
 
-function selectConfirmedReceiptFmt(fmt) {
-    shmsConfirmedReceiptFmt = fmt;
-    document.querySelectorAll('.cp-fmt-btn').forEach(btn => {
-        const active = btn.dataset.cpFmt === fmt;
-        btn.className = active
-            ? 'cp-fmt-btn px-2.5 py-1 rounded-md font-bold bg-[#0F172A] text-white cursor-pointer'
-            : 'cp-fmt-btn px-2.5 py-1 rounded-md font-bold text-slate-600 hover:text-slate-900 cursor-pointer';
+function closeAllCpPopovers() {
+    ['cpDownloadMenu', 'cpPrintMenu'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
     });
 }
 
-function shmsDirectPrintReceipt(btn) {
+function toggleCpPopover(menuId) {
+    const target = document.getElementById(menuId);
+    if (!target) return;
+    const isHidden = target.classList.contains('hidden');
+    closeAllCpPopovers();
+    if (isHidden) target.classList.remove('hidden');
+}
+
+function shmsDirectPrintReceipt(fmt, btn) {
     const sep = shmsConfirmedReceiptBaseUrl.includes('?') ? '&' : '?';
-    shmsDirectPrint(shmsConfirmedReceiptBaseUrl + sep + 'format=' + encodeURIComponent(shmsConfirmedReceiptFmt), btn);
+    shmsDirectPrint(shmsConfirmedReceiptBaseUrl + sep + 'format=' + encodeURIComponent(fmt || 'thermal80'), btn);
 }
 
 function shmsDirectPrintInvoice(btn) {
@@ -148,15 +207,7 @@ function shmsDirectPrintInvoice(btn) {
     shmsDirectPrint(shmsConfirmedInvoiceUrl, btn);
 }
 
-function shmsDirectPrint(url, btn) {
-    const labelSpan = btn ? btn.querySelector('span') : null;
-    const origText = labelSpan ? labelSpan.textContent : '';
-    if (btn) {
-        btn.disabled = true;
-        btn.classList.add('opacity-70');
-        if (labelSpan) labelSpan.textContent = 'Preparing print...';
-    }
-
+function shmsDirectPrint(url) {
     let frame = document.getElementById('shmsHiddenPrintFrame');
     if (frame) frame.remove();
 
@@ -179,12 +230,6 @@ function shmsDirectPrint(url, btn) {
                 frame.contentWindow.print();
             } catch (e) {
                 window.open(url, '_blank');
-            } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.classList.remove('opacity-70');
-                    if (labelSpan) labelSpan.textContent = origText;
-                }
             }
         }, 250);
     };
@@ -197,6 +242,12 @@ function closePaymentConfirmedModal() {
     const m = document.getElementById('paymentConfirmedModal');
     if (m) m.remove();
 }
+
+document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-cp-popover-wrap]')) {
+        closeAllCpPopovers();
+    }
+});
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closePaymentConfirmedModal();
 });

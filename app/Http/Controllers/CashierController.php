@@ -17,7 +17,9 @@ use App\Services\AuditLogger;
 use App\Services\BillingService;
 use App\Services\CashierService;
 use App\Services\CentreScopeService;
+use App\Services\CompanyProfileService;
 use App\Services\ResidentialIntakeService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -507,7 +509,7 @@ class CashierController extends Controller
     /**
      * Official Printable A4 Institutional Invoice (/cashier/invoices/{invoice})
      */
-    public function showInvoice(Request $request, ClientInvoice $invoice, CentreScopeService $scope): View
+    public function showInvoice(Request $request, ClientInvoice $invoice, CentreScopeService $scope, CompanyProfileService $profileSvc): View
     {
         $user = $request->user();
         abort_unless($user->hasPermission('finance.billing'), 403);
@@ -525,20 +527,54 @@ class CashierController extends Controller
             'issuer',
         ]);
 
-        $institutionName = AppSetting::getVal('institution_name', 'Pillimissanah Foundation (PIMIFO) Sober House');
-        $institutionPhone = AppSetting::getVal('institution_phone', '+255 700 000 000');
-        $institutionAddress = AppSetting::getVal('institution_address', 'Kigamboni, Dar es Salaam, Tanzania');
-        $paymentInstructions = AppSetting::getVal('invoice_payment_instructions', 'Pay via Cash at Centre Cashier Counter, M-Pesa, Mixx by Yas, Airtel Money, or Official PIMIFO Bank Account. Always request an official SHMS receipt.');
-        $currency = $this->currency();
+        $companyProfile = $profileSvc->get();
+        $institutionName = $companyProfile['name'];
+        $institutionPhone = $companyProfile['phone'];
+        $institutionAddress = $companyProfile['address'];
+        $paymentInstructions = $companyProfile['payment_instructions'];
+        $currency = $companyProfile['currency'];
 
         return view('cashier.invoice-show', compact(
             'invoice',
+            'companyProfile',
             'institutionName',
             'institutionPhone',
             'institutionAddress',
             'paymentInstructions',
             'currency',
         ));
+    }
+
+    /**
+     * Download Official A4 Institutional Invoice PDF (/cashier/invoices/{invoice}/pdf)
+     */
+    public function downloadInvoicePdf(Request $request, ClientInvoice $invoice, CentreScopeService $scope, CompanyProfileService $profileSvc): \Illuminate\Http\Response
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('finance.billing'), 403);
+        $scope->assertCanAccessCentre($user, (int) $invoice->centre_id);
+
+        $invoice->load([
+            'client.primaryGuardian',
+            'client.activeAdmission.bed',
+            'centre',
+            'items',
+            'payments.receiver',
+            'adjustments.requester',
+            'adjustments.approver',
+            'agreement.intake',
+            'issuer',
+        ]);
+
+        $companyProfile = $profileSvc->get();
+        $currency = $companyProfile['currency'];
+
+        $pdf = Pdf::loadView('cashier.pdf.invoice-a4', compact('invoice', 'companyProfile', 'currency'))
+            ->setPaper('a4', 'portrait');
+
+        $safeNo = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $invoice->invoice_no) ?: 'INVOICE';
+
+        return $pdf->download("Invoice-{$safeNo}.pdf");
     }
 
     /**
@@ -744,19 +780,57 @@ class CashierController extends Controller
         return view('cashier.receipts', compact('currency', 'receipts', 'search'));
     }
 
-    public function showReceipt(Request $request, ClientPayment $payment, CentreScopeService $scope): View
+    public function showReceipt(Request $request, ClientPayment $payment, CentreScopeService $scope, CompanyProfileService $profileSvc): View
     {
         $user = $request->user();
         abort_unless($user->hasPermission('finance.billing'), 403);
         $scope->assertCanAccessCentre($user, (int) $payment->centre_id);
 
         $payment->load(['client.activeAdmission.bed', 'centre', 'invoice.items', 'receiver', 'shift']);
-        $institutionName = AppSetting::getVal('institution_name', 'Pillimissanah Foundation (PIMIFO) Sober House');
-        $institutionPhone = AppSetting::getVal('institution_phone', '+255 700 000 000');
-        $institutionAddress = AppSetting::getVal('institution_address', 'Kigamboni, Dar es Salaam, Tanzania');
-        $currency = $this->currency();
+        $companyProfile = $profileSvc->get();
+        $institutionName = $companyProfile['name'];
+        $institutionPhone = $companyProfile['phone'];
+        $institutionAddress = $companyProfile['address'];
+        $currency = $companyProfile['currency'];
 
-        return view('cashier.receipt-show', compact('payment', 'institutionName', 'institutionPhone', 'institutionAddress', 'currency'));
+        return view('cashier.receipt-show', compact('payment', 'companyProfile', 'institutionName', 'institutionPhone', 'institutionAddress', 'currency'));
+    }
+
+    /**
+     * Download Official Payment Receipt PDF in Thermal 80mm, Thermal 58mm, or Official A4 (/cashier/receipts/{payment}/pdf)
+     */
+    public function downloadReceiptPdf(Request $request, ClientPayment $payment, CentreScopeService $scope, CompanyProfileService $profileSvc): \Illuminate\Http\Response
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('finance.billing'), 403);
+        $scope->assertCanAccessCentre($user, (int) $payment->centre_id);
+
+        $payment->load(['client.activeAdmission.bed', 'centre', 'invoice.items', 'receiver', 'shift']);
+        $companyProfile = $profileSvc->get();
+        $currency = $companyProfile['currency'];
+
+        $format = in_array((string) $request->input('format'), ['thermal80', 'thermal58', 'a4'], true)
+            ? (string) $request->input('format')
+            : 'thermal80';
+
+        $safeNo = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $payment->receipt_no) ?: 'RECEIPT';
+
+        if ($format === 'a4') {
+            $pdf = Pdf::loadView('cashier.pdf.receipt-a4', compact('payment', 'companyProfile', 'currency'))
+                ->setPaper('a4', 'portrait');
+
+            return $pdf->download("Receipt-{$safeNo}-A4.pdf");
+        }
+
+        $itemCount = $payment->invoice?->items?->count() ?? 0;
+        $heightPt = max(460, 420 + ($itemCount * 22));
+        $widthPt = $format === 'thermal58' ? 164.41 : 226.77;
+        $tag = $format === 'thermal58' ? '58mm' : '80mm';
+
+        $pdf = Pdf::loadView('cashier.pdf.receipt-thermal', compact('payment', 'companyProfile', 'currency', 'format'))
+            ->setPaper([0, 0, $widthPt, $heightPt], 'portrait');
+
+        return $pdf->download("Receipt-{$safeNo}-{$tag}.pdf");
     }
 
     public function reprintReceipt(Request $request, ClientPayment $payment, CashierService $cashierSvc): RedirectResponse

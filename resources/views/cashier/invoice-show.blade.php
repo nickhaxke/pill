@@ -44,6 +44,11 @@
                     Collect Payment ({{ $currency }} {{ number_format($balance, 0) }})
                 </a>
             @endif
+            <a href="{{ route('cashier.invoices.pdf', $invoice) }}"
+               class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-bold inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-[#0D9488]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                Download PDF (A4)
+            </a>
             <button type="button" onclick="window.print()"
                     class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
@@ -60,16 +65,33 @@
         <div class="p-6 sm:p-8 space-y-6">
             {{-- Institutional Letterhead & Invoice Metadata --}}
             <div class="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-slate-200">
-                <div class="space-y-1">
-                    <div class="inline-flex items-center gap-2">
-                        <span class="w-8 h-8 rounded-lg bg-[#0F172A] text-white font-extrabold text-sm flex items-center justify-center">P</span>
-                        <div>
-                            <h1 class="text-lg font-extrabold text-[#0F172A] tracking-tight leading-tight">{{ $institutionName }}</h1>
-                            <div class="text-xs font-semibold text-[#0D9488]">{{ $invoice->centre?->name }}</div>
+                <div class="flex items-start gap-3.5">
+                    @if(!empty($companyProfile['logo_url']))
+                        <div class="w-14 h-14 rounded-xl border border-slate-200 bg-white p-1.5 flex items-center justify-center shrink-0">
+                            <img src="{{ $companyProfile['logo_url'] }}" alt="{{ $institutionName }} Logo" class="max-w-full max-h-full object-contain">
                         </div>
-                    </div>
-                    <div class="text-[11px] text-slate-500 pt-1">
-                        {{ $institutionAddress }} &middot; Tel: {{ $institutionPhone }}
+                    @else
+                        <span class="w-12 h-12 rounded-xl bg-[#0F172A] text-white font-extrabold text-lg flex items-center justify-center shrink-0">
+                            {{ strtoupper(substr((string) $institutionName, 0, 1)) }}
+                        </span>
+                    @endif
+                    <div class="space-y-0.5">
+                        <h1 class="text-lg font-extrabold text-[#0F172A] tracking-tight leading-tight">{{ $institutionName }}</h1>
+                        @if(!empty($companyProfile['tagline']))
+                            <div class="text-xs font-semibold text-[#0D9488]">{{ $companyProfile['tagline'] }}</div>
+                        @endif
+                        <div class="text-[11px] font-semibold text-slate-700">Centre: {{ $invoice->centre?->name }} ({{ $invoice->centre?->code }})</div>
+                        <div class="text-[11px] text-slate-500 pt-0.5">
+                            {{ $institutionAddress }} &middot; Tel: {{ $institutionPhone }}@if(!empty($companyProfile['phone_alt'])) / {{ $companyProfile['phone_alt'] }}@endif
+                            @if(!empty($companyProfile['email'])) &middot; {{ $companyProfile['email'] }}@endif
+                            @if(!empty($companyProfile['website'])) &middot; {{ $companyProfile['website'] }}@endif
+                        </div>
+                        @if(!empty($companyProfile['reg_no']) || !empty($companyProfile['tin']))
+                            <div class="font-mono text-[10.5px] text-slate-500">
+                                @if(!empty($companyProfile['reg_no'])) Reg No: {{ $companyProfile['reg_no'] }} @endif
+                                @if(!empty($companyProfile['tin'])) &middot; TIN: {{ $companyProfile['tin'] }} @endif
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -241,6 +263,26 @@
                 </div>
             @endif
 
+            {{-- Official Bank & Mobile Money Payment Channels (from Company Profile Settings) --}}
+            @if(!empty($companyProfile['bank_name']) || !empty($companyProfile['bank_account_no']) || !empty($companyProfile['mobile_money']))
+                <div class="p-4 rounded-xl bg-teal-50/50 border border-teal-200 grid sm:grid-cols-2 gap-3 text-xs">
+                    @if(!empty($companyProfile['bank_name']) || !empty($companyProfile['bank_account_no']))
+                        <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] mb-1">Official Bank Account</div>
+                            <div class="font-bold text-[#0F172A]">{{ $companyProfile['bank_name'] }}@if(!empty($companyProfile['bank_branch'])) ({{ $companyProfile['bank_branch'] }})@endif</div>
+                            @if(!empty($companyProfile['bank_account_name']))<div class="text-slate-600">Account Name: <strong>{{ $companyProfile['bank_account_name'] }}</strong></div>@endif
+                            @if(!empty($companyProfile['bank_account_no']))<div class="font-mono font-bold text-[#0F172A]">Account No: {{ $companyProfile['bank_account_no'] }}</div>@endif
+                        </div>
+                    @endif
+                    @if(!empty($companyProfile['mobile_money']))
+                        <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] mb-1">Mobile Money Channels</div>
+                            <div class="font-mono text-slate-800">{{ $companyProfile['mobile_money'] }}</div>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
             {{-- Signatures & Institutional Stamp Footer --}}
             <div class="pt-6 border-t border-slate-200 grid grid-cols-2 gap-8 text-[11px] text-slate-500">
                 <div>
@@ -256,6 +298,9 @@
                     </div>
                 </div>
             </div>
+            @if(!empty($companyProfile['footer_note']))
+                <div class="pt-3 border-t border-slate-100 text-center text-[11px] text-slate-500">{{ $companyProfile['footer_note'] }}</div>
+            @endif
         </div>
     </article>
 </div>
