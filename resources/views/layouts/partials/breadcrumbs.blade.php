@@ -271,8 +271,19 @@
                 }, 'url' => '#', 'active' => true],
             ];
         }
-        // Inventory & Kitchen
-        elseif (str_starts_with($routeName, 'inventory.') || str_starts_with($routeName, 'kitchen.')) {
+        // Kitchen & Meals
+        elseif (str_starts_with($routeName, 'kitchen.')) {
+            $breadcrumbs = [
+                ['label' => __('shms.nav_domain_kitchen'), 'url' => route('kitchen.meals'), 'active' => false],
+                ['label' => match($routeName) {
+                    'kitchen.meals' => __('shms.nav_sub_kitchen_service'),
+                    'kitchen.meals.store' => __('shms.nav_new_meal'),
+                    default => ucfirst(str_replace('kitchen.', '', $routeName)),
+                }, 'url' => '#', 'active' => true],
+            ];
+        }
+        // Inventory
+        elseif (str_starts_with($routeName, 'inventory.')) {
             $breadcrumbs = [
                 ['label' => __('shms.nav_supply'), 'url' => route('inventory.index'), 'active' => false],
                 ['label' => match($routeName) {
@@ -283,9 +294,7 @@
                     'inventory.stock-take.approve' => __('shms.nav_approve_stock_take'),
                     'inventory.transfers.dispatch' => __('shms.nav_dispatch_transfer'),
                     'inventory.transfers.receive' => __('shms.nav_receive_transfer'),
-                    'kitchen.meals' => __('shms.nav_meals'),
-                    'kitchen.meals.store' => __('shms.nav_new_meal'),
-                    default => ucfirst(str_replace(['inventory.', 'kitchen.'], '', $routeName)),
+                    default => ucfirst(str_replace('inventory.', '', $routeName)),
                 }, 'url' => '#', 'active' => true],
             ];
         }

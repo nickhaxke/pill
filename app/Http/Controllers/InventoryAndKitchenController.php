@@ -31,13 +31,27 @@ class InventoryAndKitchenController extends Controller
 
         $accessibleCentres = $scope->accessibleCentres($user);
         $centreId = $scope->activeFormCentreId($user, $request->filled('centre_id') ? (int) $request->input('centre_id') : null);
+        $activeCentre = $accessibleCentres->firstWhere('id', $centreId);
         $date = $request->input('date', today()->toDateString());
+        $activeTab = in_array((string) $request->input('tab', 'meals'), ['meals', 'pantry', 'history'], true)
+            ? (string) $request->input('tab', 'meals')
+            : 'meals';
+        $canManageInventory = $user->hasPermission('inventory.manage');
 
         $activeHeadcount = Admission::where('centre_id', $centreId)->where('admission_status', 'active')->count();
         $todayMeals = DailyMealLog::where('centre_id', $centreId)->whereDate('meal_date', $date)->get()->keyBy('meal_slot');
 
         $foodItems = InventoryItem::where('centre_id', $centreId)->where('store_category', 'kitchen_food')->orderBy('item_name')->get();
         $mealSlots = SystemLookup::forGroup('meal_slot');
+
+        $todayIssues = InventoryMovement::query()
+            ->with(['item:id,item_name,unit,sku', 'recorder:id,name'])
+            ->where('centre_id', $centreId)
+            ->where('movement_type', 'meal_issue_out')
+            ->whereDate('moved_at', $date)
+            ->orderByDesc('moved_at')
+            ->limit(25)
+            ->get();
 
         $selectedDate = Carbon::parse($date);
         $historyStart = $selectedDate->copy()->subDays(6)->toDateString();
@@ -64,10 +78,14 @@ class InventoryAndKitchenController extends Controller
         return view('kitchen.meals', compact(
             'accessibleCentres',
             'centreId',
+            'activeCentre',
             'date',
+            'activeTab',
+            'canManageInventory',
             'activeHeadcount',
             'todayMeals',
             'foodItems',
+            'todayIssues',
             'mealSlots',
             'weekHistory',
         ));
