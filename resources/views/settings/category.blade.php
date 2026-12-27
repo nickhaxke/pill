@@ -380,6 +380,244 @@
                 @endif
             @endforeach
         </div>
+    @elseif($category === 'tariffs')
+        @php
+            $canApproveTariffs = auth()->user()->hasPermission('finance.approve');
+            $tariffCategories = [
+                'consultation' => 'Consultation & Assessment',
+                'intake_kit' => 'Admission & Intake Kit',
+                'monthly_stay' => 'Monthly Residential Stay',
+                'lab_screening' => 'Lab & Screening',
+                'medication' => 'Medication & Pharmacy',
+                'therapy' => 'Therapy & Counselling',
+                'damage_fee' => 'Property / Damage Fee',
+                'deposit' => 'Refundable Caution Deposit',
+            ];
+            $tierScopes = ['all' => 'All Centres', 'standard' => 'Standard Tier', 'vip' => 'VIP Tier'];
+        @endphp
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0F172A]">Master Service Tariffs &amp; Centre Price Overrides ({{ $tariffs->count() }})</h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">All Cashier quick-charges, admission bills, and monthly stay invoices read prices directly from this catalog.</p>
+                </div>
+                @if($canApproveTariffs)
+                    <button type="button" onclick="openShmsDrawer('settingsAddTariffDrawer')"
+                            class="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                        + Add Service Tariff
+                    </button>
+                @endif
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <caption class="sr-only">Master Service Tariffs</caption>
+                    <thead class="bg-slate-50/80 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th scope="col" class="px-4 py-3">Code</th>
+                            <th scope="col" class="px-3 py-3">Service Name</th>
+                            <th scope="col" class="px-3 py-3">Category</th>
+                            <th scope="col" class="px-3 py-3">Tier</th>
+                            <th scope="col" class="px-3 py-3 text-right">Base Price (TZS)</th>
+                            <th scope="col" class="px-3 py-3">Centre Overrides</th>
+                            <th scope="col" class="px-3 py-3">Status</th>
+                            @if($canApproveTariffs)<th scope="col" class="px-4 py-3 text-right">Action</th>@endif
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($tariffs as $t)
+                            @php
+                                $overridePayload = $t->centreOverrides->mapWithKeys(fn ($o) => [(int) $o->centre_id => (float) $o->price])->all();
+                                $editTariffCfg = [
+                                    'action' => route('billing.tariffs.update', $t),
+                                    'code' => $t->code,
+                                    'name' => $t->name,
+                                    'category' => $t->category,
+                                    'tier_scope' => $t->tier_scope,
+                                    'default_price' => (float) $t->default_price,
+                                    'is_active' => (bool) $t->is_active,
+                                    'overrides' => $overridePayload,
+                                ];
+                            @endphp
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="px-4 py-3 font-mono font-bold text-[#0F172A]">{{ $t->code }}</td>
+                                <td class="px-3 py-3 font-semibold text-slate-800">{{ $t->name }}</td>
+                                <td class="px-3 py-3 text-slate-600">{{ $tariffCategories[$t->category] ?? ucfirst(str_replace('_', ' ', (string) $t->category)) }}</td>
+                                <td class="px-3 py-3 uppercase text-[10.5px] font-bold text-slate-500">{{ $t->tier_scope }}</td>
+                                <td class="px-3 py-3 text-right font-mono font-bold text-[#0F172A]">{{ number_format((float) $t->default_price, 0) }}</td>
+                                <td class="px-3 py-3">
+                                    @if($t->centreOverrides->isNotEmpty())
+                                        <div class="flex flex-wrap gap-1">
+                                            @foreach($t->centreOverrides as $ov)
+                                                <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0F766E] font-mono text-[10.5px] font-semibold">
+                                                    {{ $ov->centre?->code }}: {{ number_format((float) $ov->price, 0) }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <span class="text-slate-400">Standard default</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3">
+                                    <span class="px-2 py-0.5 rounded text-[10.5px] font-bold {{ $t->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
+                                        {{ $t->is_active ? 'ACTIVE' : 'INACTIVE' }}
+                                    </span>
+                                </td>
+                                @if($canApproveTariffs)
+                                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                                        <button type="button"
+                                                onclick='openSettingsEditTariff(@json($editTariffCfg))'
+                                                class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:border-[#0F172A] text-[#0F172A] font-bold cursor-pointer">
+                                            Edit Price
+                                        </button>
+                                    </td>
+                                @endif
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if($canApproveTariffs)
+            {{-- Add Service Tariff Drawer --}}
+            <div id="settingsAddTariffDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="settingsAddTariffDrawer-title">
+                <div onclick="closeShmsDrawer('settingsAddTariffDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+                <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+                    <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                        <h2 id="settingsAddTariffDrawer-title" class="text-sm font-bold text-[#0F172A]">Add Master Service Tariff</h2>
+                        <button type="button" onclick="closeShmsDrawer('settingsAddTariffDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+                    </div>
+                    <form method="POST" action="{{ route('billing.tariffs.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+                        @csrf
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Tariff Code *</label>
+                                <input type="text" name="code" required placeholder="e.g. TRF-CON02" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono uppercase">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Base Price (TZS) *</label>
+                                <input type="number" name="default_price" required min="0" step="500" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Service Name *</label>
+                            <input type="text" name="name" required placeholder="e.g. Specialist Psychiatric Review" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Category *</label>
+                                <select name="category" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                    @foreach($tariffCategories as $ck => $cl)
+                                        <option value="{{ $ck }}">{{ $cl }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Tier Scope *</label>
+                                <select name="tier_scope" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                    @foreach($tierScopes as $tk => $tl)
+                                        <option value="{{ $tk }}">{{ $tl }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                            <button type="button" onclick="closeShmsDrawer('settingsAddTariffDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Save Tariff</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            {{-- Edit Price & Per-Centre Overrides Drawer --}}
+            <div id="settingsEditTariffDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="settingsEditTariffDrawer-title">
+                <div onclick="closeShmsDrawer('settingsEditTariffDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+                <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+                    <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                        <div>
+                            <h2 id="settingsEditTariffDrawer-title" class="text-sm font-bold text-[#0F172A]">Edit Price &amp; Centre Overrides</h2>
+                            <div id="setEditTariffCode" class="font-mono text-[11px] text-[#0D9488] font-bold"></div>
+                        </div>
+                        <button type="button" onclick="closeShmsDrawer('settingsEditTariffDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+                    </div>
+                    <form id="settingsEditTariffForm" method="POST" action="#" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+                        @csrf
+                        @method('PUT')
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Service Name *</label>
+                            <input id="setEditTariffName" type="text" name="name" required class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Category *</label>
+                                <select id="setEditTariffCategory" name="category" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                    @foreach($tariffCategories as $ck => $cl)
+                                        <option value="{{ $ck }}">{{ $cl }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Tier Scope *</label>
+                                <select id="setEditTariffTier" name="tier_scope" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                    @foreach($tierScopes as $tk => $tl)
+                                        <option value="{{ $tk }}">{{ $tl }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 items-end">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Base Price (TZS) *</label>
+                                <input id="setEditTariffPrice" type="number" name="default_price" required min="0" step="500" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold">
+                            </div>
+                            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                                <input type="hidden" name="is_active" value="0">
+                                <input id="setEditTariffActive" type="checkbox" name="is_active" value="1" class="rounded text-[#0D9488]">
+                                <span class="font-semibold text-slate-700">Active</span>
+                            </label>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-200 space-y-2">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Per-Centre Price Overrides (Optional)</div>
+                            <p class="text-[11px] text-slate-500">Leave blank to inherit the base price above.</p>
+                            <div class="space-y-2">
+                                @foreach($centres as $c)
+                                    <div class="flex items-center justify-between gap-3">
+                                        <label class="text-slate-700 font-medium">{{ $c->name }} <span class="font-mono text-[10.5px] text-slate-400">({{ $c->code }})</span></label>
+                                        <input type="number" min="0" step="500" name="centre_overrides[{{ $c->id }}]" data-centre-override="{{ $c->id }}" placeholder="Base price"
+                                               class="w-36 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-right">
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                            <button type="button" onclick="closeShmsDrawer('settingsEditTariffDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">Update Price</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <script>
+            function openSettingsEditTariff(cfg) {
+                const form = document.getElementById('settingsEditTariffForm');
+                form.action = cfg.action;
+                document.getElementById('setEditTariffCode').textContent = cfg.code;
+                document.getElementById('setEditTariffName').value = cfg.name || '';
+                document.getElementById('setEditTariffCategory').value = cfg.category || 'consultation';
+                document.getElementById('setEditTariffTier').value = cfg.tier_scope || 'all';
+                document.getElementById('setEditTariffPrice').value = cfg.default_price ?? 0;
+                document.getElementById('setEditTariffActive').checked = !!cfg.is_active;
+                form.querySelectorAll('[data-centre-override]').forEach(inp => {
+                    const cId = inp.dataset.centreOverride;
+                    inp.value = (cfg.overrides && cfg.overrides[cId] !== undefined) ? cfg.overrides[cId] : '';
+                });
+                openShmsDrawer('settingsEditTariffDrawer');
+            }
+            </script>
+        @endif
     @elseif($category === 'security')
         <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
             <h2 class="text-sm font-bold text-slate-900">Active Authenticated Sessions ({{ $activeSessions->count() }})</h2>

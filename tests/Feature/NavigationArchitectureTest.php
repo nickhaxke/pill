@@ -77,7 +77,7 @@ class NavigationArchitectureTest extends TestCase
         $kigMen = Centre::where('code', 'KIG-ME')->firstOrFail();
         $extendedChecks = [
             'centre_manager' => ['expect_domain' => 'human_resources', 'expect_route' => 'hr.index'],
-            'cashier' => ['expect_domain' => 'finance_cashier', 'expect_route' => 'billing.index'],
+            'cashier' => ['expect_domain' => 'finance_cashier', 'expect_route' => 'cashier.dashboard'],
             'receptionist' => ['expect_domain' => 'client_management', 'expect_route' => 'reception.index'],
             'hr_manager' => ['expect_domain' => 'human_resources', 'expect_gov' => true],
             'storekeeper' => ['expect_domain' => 'inventory_facilities', 'expect_route' => 'inventory.index'],
@@ -141,7 +141,7 @@ class NavigationArchitectureTest extends TestCase
         $afterRes->assertSee('Finance &amp; Cashier', false);
         $afterRes->assertSee('Human Resources');
         $afterRes->assertSee('Settings &amp; Governance', false);
-        $afterRes->assertSee(route('billing.index'), false);
+        $afterRes->assertSee(route('cashier.dashboard'), false);
         $afterRes->assertSee(route('hr.index', ['tab' => 'employees']), false);
         $afterRes->assertSee(route('settings.center'), false);
         $afterRes->assertDontSee(route('admin.audit'), false);

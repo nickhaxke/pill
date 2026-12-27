@@ -225,6 +225,10 @@ class CashierController extends Controller
             'pending_shift_verifications' => CashierShift::whereIn('centre_id', $scopedCentreIds)->where('status', 'closed_pending_verify')->count(),
         ];
 
+        $monthlyPreviewCount = \App\Models\Admission::whereIn('centre_id', $scopedCentreIds)
+            ->where('status', 'active')
+            ->count();
+
         return view('cashier.dashboard', compact(
             'currency',
             'accessibleCentres',
@@ -233,6 +237,7 @@ class CashierController extends Controller
             'agingStats',
             'search',
             'debtFilter',
+            'monthlyPreviewCount',
             'approvedIntakesAwaitingFinance',
             'openDebtorInvoices',
             'pendingApprovedRefunds',
@@ -461,6 +466,11 @@ class CashierController extends Controller
             ?? $selectedClient?->activeAdmission?->billingAgreement
             ?? $selectedClient?->latestAdmission?->billingAgreement;
 
+        $pocketBalance = $selectedClient ? $selectedClient->pocketMoneyBalance() : 0.0;
+        $recentPocketTxs = $selectedClient
+            ? $selectedClient->pocketTransactions()->latest('id')->limit(6)->get()
+            : collect();
+
         return view('cashier.collect', compact(
             'currency',
             'activeShift',
@@ -472,6 +482,8 @@ class CashierController extends Controller
             'clientPaidInvoices',
             'clientPayments',
             'clientAgreement',
+            'pocketBalance',
+            'recentPocketTxs',
             'pendingIntakes',
             'activeTariffs',
             'tariffPrices',

@@ -30,6 +30,10 @@
                     Open Shift &rarr;
                 </a>
             @endif
+            <button type="button" onclick="openShmsDrawer('cashierGenerateMonthlyDrawer')"
+                    class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] font-semibold cursor-pointer">
+                {{ __('shms.bill_generate_monthly') }}
+            </button>
             <a href="{{ route('cashier.payments.create') }}" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">
                 + {{ __('shms.cash_collect_payment') }}
             </a>
@@ -44,7 +48,9 @@
         <a href="{{ route('cashier.deposits.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_deposits') }}</a>
         <a href="{{ route('cashier.refunds.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_refunds') }}</a>
         <a href="{{ route('cashier.shifts.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">{{ __('shms.cash_shifts') }}</a>
-        <a href="{{ route('billing.tariffs') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Prices &amp; Tariffs</a>
+        @if(auth()->user()->hasPermission('settings.finance'))
+            <a href="{{ route('settings.center.show', 'tariffs') }}" class="ml-auto px-3 py-1.5 rounded-lg text-[#0D9488] hover:bg-teal-50 font-semibold">Service Tariffs (Settings) &rarr;</a>
+        @endif
     </div>
 
     {{-- 4 Clean Executive Financial KPI Cards --}}
@@ -266,5 +272,30 @@
             <a href="{{ route('cashier.refunds.index') }}" class="font-bold underline">Go to Refunds &rarr;</a>
         </div>
     @endif
+    {{-- Generate Monthly Bills Slide-Over Drawer --}}
+    <div id="cashierGenerateMonthlyDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cashierGenerateMonthlyDrawer-title">
+        <div onclick="closeShmsDrawer('cashierGenerateMonthlyDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+        <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                <h2 id="cashierGenerateMonthlyDrawer-title" class="text-sm font-bold text-[#0F172A]">{{ __('shms.bill_generate_monthly') }}</h2>
+                <button type="button" onclick="closeShmsDrawer('cashierGenerateMonthlyDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+            </div>
+            <form method="POST" action="{{ route('billing.generate-monthly') }}" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+                @csrf
+                <div class="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900">
+                    Generates monthly residential invoices for up to <strong class="font-mono">{{ $monthlyPreviewCount ?? 0 }}</strong> active resident(s) in your scoped centre(s). Already-billed residents for the selected month are automatically skipped (idempotent).
+                </div>
+                <div>
+                    <label for="cashierBillingMonth" class="block font-semibold text-slate-700 mb-1">Billing Month *</label>
+                    <input id="cashierBillingMonth" type="month" name="billing_period" value="{{ now()->format('Y-m') }}" required
+                           class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-[#0D9488] outline-none">
+                </div>
+                <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                    <button type="button" onclick="closeShmsDrawer('cashierGenerateMonthlyDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Generate Invoices</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 @endsection

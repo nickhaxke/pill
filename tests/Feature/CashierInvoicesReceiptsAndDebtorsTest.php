@@ -256,4 +256,36 @@ class CashierInvoicesReceiptsAndDebtorsTest extends TestCase
                 ->exists()
         );
     }
+
+    public function test_service_tariffs_live_in_settings_center_grid_and_duplicate_billing_desk_removed_from_sidebar(): void
+    {
+        $director = User::where('email', 'director@shms.local')->firstOrFail();
+        $accountant = User::where('email', 'accountant@shms.local')->firstOrFail();
+
+        // Settings Center grid includes dedicated Service Tariffs & Pricing card
+        $this->actingAs($director)
+            ->get(route('settings.center'))
+            ->assertOk()
+            ->assertSee('Service Tariffs &amp; Pricing', false)
+            ->assertSee(route('settings.center.show', 'tariffs'), false);
+
+        // Settings Center Tariffs page renders master price list & Edit Price for approvers
+        $this->actingAs($director)
+            ->get(route('settings.center.show', 'tariffs'))
+            ->assertOk()
+            ->assertSee('Master Service Tariffs')
+            ->assertSee('TRF-CON01')
+            ->assertSee('Doctor Consultation &amp; Medical Assessment', false)
+            ->assertSee('Edit Price');
+
+        // Accountant sidebar under Finance & Cashier shows Cashier Desk, Receipts & Shifts — NO duplicate Billing Desk or Tariffs
+        $this->actingAs($accountant)
+            ->get(route('cashier.dashboard'))
+            ->assertOk()
+            ->assertSee(route('cashier.dashboard'), false)
+            ->assertSee(route('cashier.receipts.index'), false)
+            ->assertSee(route('cashier.shifts.index'), false)
+            ->assertDontSee('href="'.route('billing.index').'"', false)
+            ->assertDontSee('href="'.route('billing.tariffs').'"', false);
+    }
 }

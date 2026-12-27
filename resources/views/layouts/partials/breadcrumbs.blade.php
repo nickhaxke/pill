@@ -224,12 +224,23 @@
                     ['label' => __('shms.cash_receipts'), 'url' => route('cashier.receipts.index'), 'active' => false],
                     ['label' => $rcpNo, 'url' => '#', 'active' => true],
                 ];
+            } elseif ($routeName === 'cashier.shifts.show') {
+                $shfNo = optional($routeParams['shift'] ?? null)?->shift_no ?? 'Shift';
+                $breadcrumbs = [
+                    ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'active' => false],
+                    ['label' => __('shms.cash_shifts'), 'url' => route('cashier.shifts.index'), 'active' => false],
+                    ['label' => $shfNo, 'url' => '#', 'active' => true],
+                ];
             } else {
                 $breadcrumbs = [
                     ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'active' => false],
                     ['label' => match($routeName) {
                         'cashier.payments.create' => __('shms.cash_collect_payment'),
+                        'cashier.payments.index' => __('shms.cash_history'),
                         'cashier.receipts.index' => __('shms.cash_receipts'),
+                        'cashier.deposits.index' => __('shms.cash_deposits'),
+                        'cashier.refunds.index' => __('shms.cash_refunds'),
+                        'cashier.shifts.index' => __('shms.cash_shifts'),
                         default => ucfirst(str_replace('cashier.', '', $routeName)),
                     }, 'url' => '#', 'active' => true],
                 ];

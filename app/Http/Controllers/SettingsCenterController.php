@@ -92,6 +92,13 @@ class SettingsCenterController extends Controller
                 'icon' => 'cash',
                 'accent' => 'bg-amber-50 text-amber-700',
             ],
+            'tariffs' => [
+                'title' => 'Service Tariffs & Pricing',
+                'desc' => 'Master fee catalog (Consultation, Intake Kit, Monthly Stay, Labs) and per-centre VIP/Standard price overrides.',
+                'permission' => 'settings.finance',
+                'icon' => 'tag',
+                'accent' => 'bg-teal-50 text-[#0F766E]',
+            ],
             'clinical' => [
                 'title' => 'Clinical Settings',
                 'desc' => 'PIMIFO assessment defaults, treatment durations, medication controls & discharge rules.',
@@ -267,7 +274,9 @@ class SettingsCenterController extends Controller
         $staff = in_array($category, ['users', 'organization'], true)
             ? User::with(['department', 'position', 'manager', 'roles', 'centres'])->orderBy('name')->get()
             : collect();
-        $tariffs = $category === 'finance' ? ServiceTariff::orderBy('category')->orderBy('code')->get() : collect();
+        $tariffs = in_array($category, ['finance', 'tariffs'], true)
+            ? ServiceTariff::with('centreOverrides.centre')->orderBy('category')->orderBy('code')->get()
+            : collect();
         $activeSessions = $category === 'security'
             ? DB::table('sessions')
                 ->leftJoin('users', 'users.id', '=', 'sessions.user_id')

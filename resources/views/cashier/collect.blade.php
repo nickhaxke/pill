@@ -96,8 +96,8 @@
                 </div>
             </div>
 
-            {{-- Visible Billing Scheme & Caution Deposit Card --}}
-            <div class="grid sm:grid-cols-3 gap-3">
+            {{-- Visible Billing Scheme, Balance, Caution Deposit & Pocket Money Cards --}}
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                     <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Active Billing Scheme</div>
                     <div>
@@ -135,6 +135,20 @@
                     @else
                         <div class="text-sm font-bold text-slate-400">{{ $currency }} 0</div>
                         <div class="text-[10.5px] text-slate-500">Separate refundable liability</div>
+                    @endif
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-teal-50/40 border border-teal-200/80 space-y-1 flex flex-col justify-between">
+                    <div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700">{{ __('shms.bill_pocket_money') }}</div>
+                        <div class="font-mono text-base font-extrabold text-[#0F766E]">
+                            {{ $currency }} {{ number_format((float) ($pocketBalance ?? 0), 0) }}
+                        </div>
+                    </div>
+                    @if($focusClient)
+                        <button type="button" onclick="openShmsDrawer('cashierPocketMoneyDrawer')" class="self-start text-[11px] font-bold text-[#0D9488] hover:underline cursor-pointer">
+                            + Deposit / Withdraw &rarr;
+                        </button>
                     @endif
                 </div>
             </div>
@@ -202,9 +216,17 @@
                                 </span>
                                 <span class="text-[11px] text-slate-500">Payer: <strong class="uppercase">{{ $inv->payer_type ?: 'family' }}</strong> &middot; Due {{ $inv->due_date?->format('d M Y') ?? 'On Receipt' }}</span>
                             </div>
-                            <a href="{{ route('cashier.invoices.show', $inv) }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[#0F172A] font-bold">
-                                Official Invoice (A4) &rarr;
-                            </a>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                @if($invBal > 0 && !in_array($inv->status, ['voided', 'waived'], true))
+                                    <button type="button" onclick="openCashierAdjustmentDrawer('{{ route('billing.adjustments.store', $inv) }}', '{{ $inv->invoice_no }}')"
+                                            class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold cursor-pointer">
+                                        Request Adjustment
+                                    </button>
+                                @endif
+                                <a href="{{ route('cashier.invoices.show', $inv) }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[#0F172A] font-bold">
+                                    Official Invoice (A4) &rarr;
+                                </a>
+                            </div>
                         </div>
 
                         <div class="divide-y divide-slate-100">
@@ -382,12 +404,119 @@
         </div>
     </div>
 
+    {{-- Pocket Money Slide-Over Drawer --}}
+    <div id="cashierPocketMoneyDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cashierPocketMoneyDrawer-title">
+        <div onclick="closeShmsDrawer('cashierPocketMoneyDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+        <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 id="cashierPocketMoneyDrawer-title" class="text-sm font-bold text-[#0F172A]">{{ __('shms.bill_pocket_money') }}</h2>
+                    <div class="text-[11px] text-slate-500">Current Balance: <strong class="font-mono text-[#0F766E]">{{ $currency }} {{ number_format((float) ($pocketBalance ?? 0), 0) }}</strong></div>
+                </div>
+                <button type="button" onclick="closeShmsDrawer('cashierPocketMoneyDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+                <form method="POST" action="{{ route('billing.pocket.store', $focusClient) }}" class="space-y-3.5">
+                    @csrf
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Type *</label>
+                            <select name="txn_type" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                                <option value="deposit">Deposit (Family / In)</option>
+                                <option value="spend">Spend / Withdraw (Out)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Amount ({{ $currency }}) *</label>
+                            <input type="number" name="amount" min="100" step="500" required class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Description *</label>
+                        <input type="text" name="description" required placeholder="e.g. Toiletries / family pocket money deposit" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="closeShmsDrawer('cashierPocketMoneyDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Record Transaction</button>
+                    </div>
+                </form>
+
+                @if(($recentPocketTxs ?? collect())->isNotEmpty())
+                    <div class="pt-4 border-t border-slate-200 space-y-2">
+                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Recent Pocket Money Ledger</div>
+                        <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                            @foreach($recentPocketTxs as $ptx)
+                                <div class="px-3 py-2 flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="font-bold uppercase text-[10px] {{ $ptx->txn_type === 'deposit' ? 'text-emerald-700' : 'text-[#D97706]' }}">{{ $ptx->txn_type }}</span>
+                                        <span class="text-slate-600 ml-1">{{ $ptx->description }}</span>
+                                    </div>
+                                    <span class="font-mono font-bold {{ $ptx->txn_type === 'deposit' ? 'text-emerald-700' : 'text-[#D97706]' }}">
+                                        {{ $ptx->txn_type === 'deposit' ? '+' : '-' }}{{ number_format((float) $ptx->amount, 0) }}
+                                    </span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- Request Invoice Adjustment (Discount / Waiver / Void) Slide-Over Drawer --}}
+    <div id="cashierAdjustmentDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cashierAdjustmentDrawer-title">
+        <div onclick="closeShmsDrawer('cashierAdjustmentDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+        <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+            <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 id="cashierAdjustmentDrawer-title" class="text-sm font-bold text-[#0F172A]">Request Invoice Adjustment</h2>
+                    <div id="cashierAdjInvoiceNo" class="font-mono text-[11px] text-[#D97706] font-bold"></div>
+                </div>
+                <button type="button" onclick="closeShmsDrawer('cashierAdjustmentDrawer')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">&times;</button>
+            </div>
+            <form id="cashierAdjustmentForm" method="POST" action="#" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+                @csrf
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                    Segregation of Duties: Adjustments are queued for independent Finance Approver sign-off in Approvals Inbox.
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Adjustment Type *</label>
+                        <select name="adjustment_type" required class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                            <option value="discount">Discount</option>
+                            <option value="waiver">Waiver</option>
+                            <option value="credit_note">Credit Note</option>
+                            <option value="void_reversal">Void / Reversal</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Amount ({{ $currency }}) *</label>
+                        <input type="number" name="amount" min="1" step="500" required class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Reason *</label>
+                    <textarea name="reason" rows="3" required placeholder="Document clinical/financial reason for Management review..." class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+                </div>
+                <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                    <button type="button" onclick="closeShmsDrawer('cashierAdjustmentDrawer')" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white font-bold cursor-pointer">Submit for Approval</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
     function fillCashierTariff(sel) {
         const opt = sel.options[sel.selectedIndex];
         if (!opt || !opt.value) return;
         document.getElementById('cashierChargeDesc').value = opt.dataset.name || '';
         document.getElementById('cashierChargePrice').value = opt.dataset.price || 0;
+    }
+    function openCashierAdjustmentDrawer(actionUrl, invoiceNo) {
+        document.getElementById('cashierAdjustmentForm').action = actionUrl;
+        document.getElementById('cashierAdjInvoiceNo').textContent = invoiceNo;
+        openShmsDrawer('cashierAdjustmentDrawer');
     }
     </script>
 @endif
