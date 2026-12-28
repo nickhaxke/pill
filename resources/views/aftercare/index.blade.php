@@ -11,23 +11,23 @@
 
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
 
-    {{-- Header --}}
+    {{-- Compact ERP Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div class="flex items-center gap-2.5">
             <h1 class="text-xl font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.nav_sub_aftercare_register') }}</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Post-discharge alumni check-ins, sobriety tracking, family contact &amp; relapse re-admission referrals.</p>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">{{ $stats['alumni_count'] }} {{ __('shms.dash_alumni') }}</span>
         </div>
         <div class="flex items-center gap-2">
             <a href="{{ route('aftercare.pdf') }}"
                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                Download PDF
+                PDF
             </a>
             @if($canManage)
                 <button type="button" onclick="openCheckinDrawer(null)"
                         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold shadow-xs cursor-pointer transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-                    Log Check-In
+                    + Check-In
                 </button>
             @endif
         </div>
@@ -71,6 +71,36 @@
             </div>
         </a>
     </div>
+
+    {{-- Chart #6: Alumni Sobriety Outcome Donut (Pure SVG — Zero PHI) --}}
+    @php
+        $soberCnt = (int) ($stats['sober_count'] ?? 0);
+        $atRiskCnt = (int) ($stats['at_risk_or_relapsed'] ?? 0);
+        $neverCnt = (int) ($stats['never_contacted'] ?? 0);
+        $otherTracked = max(0, (int) ($stats['alumni_count'] ?? 0) - $soberCnt - $atRiskCnt - $neverCnt);
+        $sobrietySegments = [
+            ['label' => app()->getLocale() === 'sw' ? 'Imara / Sober' : 'Sober / Stable', 'value' => $soberCnt, 'color' => '#0D9488'],
+            ['label' => app()->getLocale() === 'sw' ? 'Hatarini / Relapsed' : 'At-Risk / Relapsed', 'value' => $atRiskCnt, 'color' => '#DC2626'],
+            ['label' => app()->getLocale() === 'sw' ? 'Hawajapigiwa' : 'Never Contacted', 'value' => $neverCnt, 'color' => '#D97706'],
+        ];
+        if ($otherTracked > 0) {
+            $sobrietySegments[] = ['label' => app()->getLocale() === 'sw' ? 'Wengine' : 'Other Tracked', 'value' => $otherTracked, 'color' => '#64748B'];
+        }
+    @endphp
+    @if(($stats['alumni_count'] ?? 0) > 0)
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">{{ app()->getLocale() === 'sw' ? 'Hali ya Uthabiti wa Wahitimu' : 'Alumni Sobriety Breakdown' }}</h2>
+                <span class="font-mono text-[11px] text-slate-400">{{ $stats['tracked_count'] }}/{{ $stats['alumni_count'] }}</span>
+            </div>
+            <x-charts.donut
+                :segments="$sobrietySegments"
+                :centerValue="$stats['sober_rate'] !== null ? $stats['sober_rate'].'%' : '0%'"
+                :centerLabel="app()->getLocale() === 'sw' ? 'Sober' : 'Sober'"
+                :size="96"
+            />
+        </div>
+    @endif
 
     {{-- Main Workspace Card with 2 Clean Tabs --}}
     <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">

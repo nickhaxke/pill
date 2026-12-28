@@ -242,7 +242,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/hr/leave/{leaveRequest}/decide', [HrController::class, 'decideLeave'])->name('hr.leave.decide');
     Route::post('/hr/payroll/generate', [HrController::class, 'generatePayroll'])->name('hr.payroll.generate');
     Route::post('/hr/payroll/{payrollRun}/approve', [HrController::class, 'approvePayroll'])->name('hr.payroll.approve');
-
+    Route::get('/hr/payroll/pdf', [HrController::class, 'exportPayrollPdf'])->name('hr.payroll.pdf');
     // Enterprise Settings Center
     Route::get('/branding/logo', [SettingsCenterController::class, 'serveLogo'])->name('branding.logo');
     Route::get('/settings/center', [SettingsCenterController::class, 'index'])->name('settings.center');

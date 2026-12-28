@@ -40,7 +40,7 @@
 
 <div class="max-w-6xl mx-auto space-y-4 pb-16 lg:pb-6">
     <div class="no-print flex flex-wrap items-center justify-between gap-2">
-        <a href="{{ route('reports.hub') }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:underline min-h-[36px]">
+        <a href="{{ route('reports.hub') }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A] hover:underline min-h-[36px]">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
             {{ __('shms.nav_reports') }}
         </a>
@@ -53,7 +53,7 @@
                     <span data-csv-label>{{ __('shms.report_export_csv') }}</span>
                 </a>
             @endif
-            <button type="button" onclick="window.print()" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">
+            <button type="button" onclick="window.print()" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
                 {{ __('shms.report_print_a4') }}
             </button>
@@ -83,9 +83,9 @@
         <a href="{{ route('reports.show', $code) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold">{{ __('shms.report_reset_filters') }}</a>
     </form>
 
-    <div class="report-page bg-white border-2 border-[#0B1F3A] rounded-2xl overflow-hidden shadow-sm">
+    <div class="report-page bg-white border-2 border-[#0F172A] rounded-2xl overflow-hidden shadow-sm">
         {{-- Screen Header --}}
-        <div class="no-print bg-[#0B1F3A] text-white p-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="no-print bg-[#0F172A] text-white p-5 flex flex-wrap items-center justify-between gap-3">
             <div>
                 <div class="text-[11px] font-mono text-teal-300 uppercase tracking-widest">{{ __('shms.report_official_label') }} &bull; {{ $code }}</div>
                 <h1 class="text-lg font-extrabold mt-0.5">{{ $reportTitle }}</h1>
@@ -134,7 +134,7 @@
                                 <td class="py-2 px-3 font-mono font-bold">{{ $adm->admission_code }}</td>
                                 <td class="py-2 px-3">
                                     @if($adm->client)
-                                        <a href="{{ route('clients.show', $adm->client) }}" class="font-semibold text-[#0B1F3A] hover:underline">{{ $adm->client->full_name }}</a>
+                                        <a href="{{ route('clients.show', $adm->client) }}" class="font-semibold text-[#0F172A] hover:underline">{{ $adm->client->full_name }}</a>
                                         <span class="font-mono text-[11px] text-slate-500">({{ $adm->client->client_code }})</span>
                                     @endif
                                 </td>
@@ -167,7 +167,7 @@
                         @forelse($payload as $c)
                             <tr>
                                 <td class="py-2 px-3 font-mono font-bold">{{ $c->code }}</td>
-                                <td class="py-2 px-3 font-semibold text-[#0B1F3A]">{{ $c->name }}</td>
+                                <td class="py-2 px-3 font-semibold text-[#0F172A]">{{ $c->name }}</td>
                                 <td class="py-2 px-3">{{ $c->region }} &bull; {{ strtoupper($c->tier) }}</td>
                                 <td class="py-2 px-3 text-right font-mono font-bold">{{ $c->active_admissions_count }} / {{ $c->bed_capacity }}</td>
                             </tr>
@@ -226,7 +226,7 @@
                                 <td class="py-2 px-3">{{ $bi->client?->full_name }} ({{ $bi->centre?->name }})</td>
                                 <td class="py-2 px-3 font-bold">{{ $statusLabel($bi->category) }} / {{ __('shms.severity_' . $bi->severity) }}</td>
                                 <td class="py-2 px-3">
-                                    <span class="font-bold text-[#0B1F3A]">{{ $bi->title }}</span>
+                                    <span class="font-bold text-[#0F172A]">{{ $bi->title }}</span>
                                     @if($bi->description)<div class="text-[11px] text-slate-600">{{ $bi->description }}</div>@endif
                                 </td>
                             </tr>
@@ -336,6 +336,39 @@
                 </div>
                 @endif
             @elseif(in_array($code, ['RPT-11', 'RPT-12'], true))
+                @php
+                    $rptPaidSum = (float) $payload->sum('amount_paid');
+                    $rptBalSum = (float) $payload->sum(fn ($i) => $i->balanceDue());
+                    $methodSums = ['cash' => 0.0, 'mobile_money' => 0.0, 'bank_transfer' => 0.0];
+                    foreach ($payload as $invRow) {
+                        foreach ($invRow->payments ?? [] as $payRow) {
+                            $mKey = (string) ($payRow->payment_method ?? 'cash');
+                            $bucket = str_contains($mKey, 'mobile') || str_contains($mKey, 'mpesa') ? 'mobile_money' : (str_contains($mKey, 'bank') ? 'bank_transfer' : 'cash');
+                            $methodSums[$bucket] += (float) $payRow->amount;
+                        }
+                    }
+                    $rptMethodSegments = [
+                        ['label' => 'Cash', 'value' => $methodSums['cash'], 'display' => 'TZS '.number_format($methodSums['cash'], 0), 'color' => '#0D9488'],
+                        ['label' => 'Mobile Money', 'value' => $methodSums['mobile_money'], 'display' => 'TZS '.number_format($methodSums['mobile_money'], 0), 'color' => '#0F172A'],
+                        ['label' => 'Bank Transfer', 'value' => $methodSums['bank_transfer'], 'display' => 'TZS '.number_format($methodSums['bank_transfer'], 0), 'color' => '#D97706'],
+                    ];
+                    $rptRecoverySegments = [
+                        ['label' => __('shms.col_paid'), 'value' => $rptPaidSum, 'display' => 'TZS '.number_format($rptPaidSum, 0), 'color' => '#0D9488'],
+                        ['label' => __('shms.col_balance'), 'value' => $rptBalSum, 'display' => 'TZS '.number_format($rptBalSum, 0), 'color' => '#DC2626'],
+                    ];
+                @endphp
+                @if($payload->isNotEmpty())
+                    <div class="grid md:grid-cols-2 gap-4 mb-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] mb-2">Collection Recovery</div>
+                            <x-charts.donut :segments="$rptRecoverySegments" :centerValue="($rptPaidSum + $rptBalSum) > 0 ? round(($rptPaidSum / ($rptPaidSum + $rptBalSum)) * 100).'%' : '0%'" centerLabel="Paid" :size="92" />
+                        </div>
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] mb-2">Payment Method Mix</div>
+                            <x-charts.donut :segments="$rptMethodSegments" :centerValue="(string) $payload->count()" centerLabel="Invoices" :size="92" />
+                        </div>
+                    </div>
+                @endif
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
                     <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
@@ -355,12 +388,12 @@
                             @endphp
                             <tr>
                                 <td class="py-2 px-3">
-                                    <div class="font-bold text-[#0B1F3A]">{{ $inv->invoice_no }}</div>
+                                    <div class="font-bold text-[#0F172A]">{{ $inv->invoice_no }}</div>
                                     <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ $statusLabel($inv->status) }}</span>
                                 </td>
                                 <td class="py-2 px-3 font-sans">
                                     @if($inv->client)
-                                        <a href="{{ route('reports.client.statement', $inv->client) }}" class="font-semibold text-[#0B1F3A] hover:underline">{{ $inv->client->full_name }}</a>
+                                        <a href="{{ route('reports.client.statement', $inv->client) }}" class="font-semibold text-[#0F172A] hover:underline">{{ $inv->client->full_name }}</a>
                                     @else
                                         —
                                     @endif
@@ -414,6 +447,22 @@
                 </div>
                 @endif
             @elseif($code === 'RPT-14')
+                @php
+                    $adjApproved = $payload->where('status', 'approved')->count();
+                    $adjPending = $payload->where('status', 'pending')->count();
+                    $adjRejected = $payload->where('status', 'rejected')->count();
+                    $adjBars = [
+                        ['label' => 'Approved', 'value' => $adjApproved, 'max' => max(1, $payload->count()), 'meta' => (string) $adjApproved, 'tone' => 'teal'],
+                        ['label' => 'Pending', 'value' => $adjPending, 'max' => max(1, $payload->count()), 'meta' => (string) $adjPending, 'tone' => 'amber'],
+                        ['label' => 'Rejected', 'value' => $adjRejected, 'max' => max(1, $payload->count()), 'meta' => (string) $adjRejected, 'tone' => 'red'],
+                    ];
+                @endphp
+                @if($payload->isNotEmpty())
+                    <div class="mb-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] mb-2">Adjustments Status Breakdown</div>
+                        <x-charts.bar-group :items="$adjBars" mode="horizontal" />
+                    </div>
+                @endif
                 <table class="report-table w-full text-left">
                     <caption class="sr-only">{{ $reportTitle }}</caption>
                     <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
@@ -596,7 +645,7 @@
                     <div class="grid sm:grid-cols-3 gap-3">
                         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                             <div class="text-[11px] text-slate-500 font-semibold uppercase">{{ __('shms.report_dcea_admissions') }}</div>
-                            <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['admissions']->total() }}</div>
+                            <div class="text-2xl font-extrabold font-mono text-[#0F172A]">{{ $payload['admissions']->total() }}</div>
                         </div>
                         <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
                             <div class="text-[11px] text-emerald-800 font-semibold uppercase">{{ __('shms.report_dcea_revenue') }}</div>
@@ -605,6 +654,30 @@
                         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
                             <div class="text-[11px] text-amber-800 font-semibold uppercase">{{ __('shms.report_dcea_expenses') }}</div>
                             <div class="text-2xl font-extrabold font-mono text-amber-900">TZS {{ number_format($payload['expenses']) }}</div>
+                        </div>
+                    </div>
+
+                    @php
+                        $dceaGenderSegs = [
+                            ['label' => __('shms.male'), 'value' => (int) ($payload['male_count'] ?? 0), 'color' => '#0F172A'],
+                            ['label' => __('shms.female'), 'value' => (int) ($payload['female_count'] ?? 0), 'color' => '#0D9488'],
+                        ];
+                        $dceaCentreBars = collect(method_exists($payload['centres'], 'items') ? $payload['centres']->items() : ($payload['centres'] ?? []))->map(fn ($c) => [
+                            'label' => $c->name,
+                            'value' => (int) $c->active_admissions_count,
+                            'max' => max(1, (int) ($c->bed_capacity ?: $c->active_admissions_count ?: 1)),
+                            'meta' => $c->active_admissions_count . '/' . ($c->bed_capacity ?: '—'),
+                            'tone' => 'teal',
+                        ])->values()->all();
+                    @endphp
+                    <div class="grid md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] mb-2">Resident Gender Split</div>
+                            <x-charts.donut :segments="$dceaGenderSegs" :centerValue="(string) ((int) ($payload['male_count'] ?? 0) + (int) ($payload['female_count'] ?? 0))" centerLabel="Clients" :size="92" />
+                        </div>
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] mb-2">Active Census by Centre</div>
+                            <x-charts.bar-group :items="$dceaCentreBars" mode="horizontal" />
                         </div>
                     </div>
                     <div>
@@ -678,11 +751,11 @@
                             <div class="grid grid-cols-2 gap-3 text-center">
                                 <div class="p-3 rounded-lg bg-slate-50">
                                     <div class="text-[11px] text-slate-500">{{ __('shms.male') }}</div>
-                                    <div class="text-xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['male_count'] ?? 0 }}</div>
+                                    <div class="text-xl font-extrabold font-mono text-[#0F172A]">{{ $payload['male_count'] ?? 0 }}</div>
                                 </div>
                                 <div class="p-3 rounded-lg bg-slate-50">
                                     <div class="text-[11px] text-slate-500">{{ __('shms.female') }}</div>
-                                    <div class="text-xl font-extrabold font-mono text-[#0B1F3A]">{{ $payload['female_count'] ?? 0 }}</div>
+                                    <div class="text-xl font-extrabold font-mono text-[#0F172A]">{{ $payload['female_count'] ?? 0 }}</div>
                                 </div>
                             </div>
                         </div>
@@ -691,7 +764,7 @@
                             <div class="space-y-1.5 text-xs">
                                 @forelse(($payload['substances'] ?? []) as $sub => $cnt)
                                     <div class="flex items-center justify-between border-b border-slate-100 pb-1">
-                                        <span class="font-semibold text-[#0B1F3A]">{{ $sub ?: __('shms.report_unspecified') }}</span>
+                                        <span class="font-semibold text-[#0F172A]">{{ $sub ?: __('shms.report_unspecified') }}</span>
                                         <span class="font-mono font-bold text-[#0F766E]">{{ $cnt }}</span>
                                     </div>
                                 @empty

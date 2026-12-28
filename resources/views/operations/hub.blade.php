@@ -15,16 +15,13 @@
 @endphp
 
 <div class="max-w-7xl mx-auto space-y-5 pb-12">
-    {{-- Executive Header & Quick Actions --}}
+    {{-- Compact ERP Header & Quick Actions --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold text-[#0F172A] tracking-tight">
-                {{ $sw ? 'Kituo cha Usimamizi wa Nyumba (House Hub)' : 'House Operations Hub' }}
+                {{ $sw ? 'Kituo cha Nyumba (House Hub)' : 'House Operations Hub' }}
             </h1>
-            <p class="text-xs text-slate-500 mt-0.5">
-                {{ today()->format('l, d M Y') }} &middot;
-                {{ $sw ? 'Ufuatiliaji wa kila siku wa wakazi, usalama, ukaguzi wa vyumba, zamu na fedha za uendeshaji.' : 'Daily residential headcount, gate passes, dorm safety sweeps, shift handovers & house funds.' }}
-            </p>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-600">{{ today()->format('d M Y') }}</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">

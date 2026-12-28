@@ -37,20 +37,15 @@
 
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
 
-    {{-- Clean Header --}}
+    {{-- Compact ERP Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="text-xl font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.nav_sub_kitchen_service') }}</h1>
-                @if($activeCentre)
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[11px] font-bold">
-                        {{ $activeCentre->code }}
-                    </span>
-                @endif
-            </div>
-            <p class="text-xs text-slate-500 mt-0.5">
-                {{ $sw ? 'Rekodi milo ya kila siku na matumizi yote ya jiko (yanakatwa moja kwa moja kwenye stoo).' : 'Record daily meals and all ingredients used (auto-deducted directly from Kitchen Store).' }}
-            </p>
+        <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xl font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.nav_sub_kitchen_service') }}</h1>
+            @if($activeCentre)
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[11px] font-bold">
+                    {{ $activeCentre->code }}
+                </span>
+            @endif
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -78,11 +73,11 @@
             @if($canManageInventory)
                 <button type="button" onclick="openKitchenUsageModal('lunch')"
                         class="px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold shadow-xs cursor-pointer transition">
-                    + {{ $sw ? 'Weka Matumizi ya Leo' : 'Record Kitchen Usage' }}
+                    + {{ $sw ? 'Matumizi' : 'Add Usage' }}
                 </button>
                 <a href="{{ route('inventory.index', ['category' => 'kitchen_food']) }}"
                    class="px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold transition">
-                    {{ $sw ? 'Stoo ya Jiko & Reconcile' : 'Kitchen Store & Reconcile' }} &rarr;
+                    {{ $sw ? 'Stoo ya Jiko' : 'Kitchen Store' }} &rarr;
                 </a>
             @endif
         </div>
@@ -295,7 +290,23 @@
             </div>
 
         @else
-            {{-- TAB 2: 7-DAY HISTORY --}}
+            {{-- TAB 2: 7-DAY HISTORY + Chart #7a (7-Day Portions Bar) --}}
+            @php
+                $portionBars = collect($weekHistory)->reverse()->map(fn ($d) => [
+                    'label' => \Carbon\Carbon::parse($d['date'])->format('D'),
+                    'value' => (int) ($d['portions'] ?? 0),
+                    'tone' => ($d['logged'] ?? 0) >= max(1, $mealSlots->count()) ? 'teal' : 'amber',
+                ])->values()->all();
+            @endphp
+            @if(!empty($portionBars))
+                <div class="p-4 border-b border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">{{ __('shms.dash_chart_portions') }}</h2>
+                        <span class="font-mono text-[11px] text-slate-400">7d</span>
+                    </div>
+                    <x-charts.bar-group :items="$portionBars" mode="vertical" :height="104" />
+                </div>
+            @endif
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
                     <caption class="sr-only">{{ __('shms.kit_week_history') }}</caption>
@@ -397,14 +408,9 @@
             @if($canManageInventory)
                 <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
                     <div class="flex items-center justify-between gap-2">
-                        <div>
-                            <h3 class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wide">
-                                {{ $sw ? 'Matumizi ya Vyakula (Kukata Stoo Moja kwa Moja)' : 'Ingredients Used (Auto-Issue from Store)' }}
-                            </h3>
-                            <p class="text-[11px] text-slate-500">
-                                {{ $sw ? 'Chagua bidhaa, weka kiasi, kisha bofya "+ Ongeza" kuingiza kwenye orodha ya matumizi ya mlo huu.' : 'Pick an item, enter quantity used, and click "+ Add" to build this meal\'s usage list.' }}
-                            </p>
-                        </div>
+                        <h3 class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wide">
+                            {{ $sw ? 'Matumizi ya Vyakula (Auto-Deduct)' : 'Ingredients Used (Auto-Deduct)' }}
+                        </h3>
                     </div>
 
                     {{-- Already-issued items for this slot (when editing an existing meal) --}}

@@ -21,7 +21,7 @@
                             mono: ['JetBrains Mono', 'monospace'],
                         },
                         colors: {
-                            navy: { 950: '#071426', 900: '#0B1F3A', 800: '#132D52' },
+                            navy: { 950: '#071426', 900: '#0F172A', 800: '#132D52' },
                             teal: { 700: '#0F766E', 600: '#0D9488', 500: '#14B8A6' },
                         }
                     }
@@ -47,7 +47,7 @@
 <div id="shmsTopProgress" aria-hidden="true"></div>
 @php
     $authUser = auth()->user();
-    $role = $authUser->roleEnum();
+    $role = $authUser ? $authUser->roleLabel() : '';
     $scopeSvc = app(\App\Services\CentreScopeService::class);
     $accessibleCentres = $authUser ? $scopeSvc->accessibleCentres($authUser) : collect();
     $activeCentreSession = session('active_centre_id', 'all');

@@ -15,6 +15,8 @@ use App\Models\Client;
 use App\Models\ClientAssessment;
 use App\Models\ClientInvoice;
 use App\Models\ClientPayment;
+use App\Models\ClinicalLabRecord;
+use App\Models\ClinicalReferral;
 use App\Models\DailyCentreHandover;
 use App\Models\DailyMealLog;
 use App\Models\DailyRollCall;
@@ -25,13 +27,15 @@ use App\Models\HrPayrollRun;
 use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\MaintenanceTicket;
+use App\Models\MedicalConsultation;
 use App\Models\MedicationAdministration;
-use App\Models\OpdConsultation;
+use App\Models\NursingVital;
 use App\Models\Prescription;
 use App\Models\ProgramSession;
 use App\Models\ResidentVisitPass;
 use App\Models\StockTake;
 use App\Models\StockTransfer;
+use App\Models\TherapySession;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -100,6 +104,9 @@ class DashboardService
         $isPureDoctor = $canDoctor && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canNurse && ! $canPsych;
         $isPureNurse = $canNurse && ! $canReception && ! $canAdmissions && ! $canOpsWrite && ! $canDoctor && ! $canPsych;
         $isPurePsych = $canPsych && ! $canReception && ! $canAdmissions && ! $canOpsOverride && ! $canDoctor && ! $canNurse && ! $canBilling && ! $canInventory;
+        $isPureCook = $canKitchen && ! $canOpsWrite && ! $canAdmissions && ! $canBilling && ! $canDoctor && ! $canNurse && ! $canPsych;
+        $isPureAccountant = $canBilling && ! $canOpsWrite && ! $canAdmissions && ! $canFinanceApprove && ! $canReqApprove && ! $canKitchen && ! $canHrManage;
+        $isPureSpecialist = $isPureDoctor || $isPureNurse || $isPurePsych || $isPureCook || $isPureAccountant;
 
         // Architecture-dependency helpers (explicitly tracked in Phase 1.8 §1.3)
         $canMaintenance = $this->authz->canAccessMaintenance($user, $perms);
@@ -123,7 +130,8 @@ class DashboardService
         $matrixShowOps = $canOpsWrite && ! $isPurePsych;
         $matrixShowMeals = $canKitchen;
         $matrixShowMar = $canNurse || $canDoctor;
-        $showCentreMatrix = $matrixShowOps || $matrixShowMeals || $matrixShowMar || ($matrixShowOccupancy && count($scopedCentreIds) > 1);
+        $showCentreMatrix = ($matrixShowOps || $matrixShowMeals || $matrixShowMar || ($matrixShowOccupancy && count($scopedCentreIds) > 1))
+            && ! $isPureSpecialist;
 
         $accessibleCentres = empty($accessibleIds)
             ? collect()
@@ -157,16 +165,49 @@ class DashboardService
             $occupancyPercent = $totalBedsCount > 0 ? (int) round(($activeResidentsCount / $totalBedsCount) * 100) : 0;
         }
 
+        $sixMonthStart = today()->subMonths(5)->startOfMonth();
+        $sixMonthStartStr = $sixMonthStart->toDateString();
+        $admissionsTrendBuckets = null;
+
         if ($canClientsView && ! empty($scopedCentreIds)) {
-            $mtdRow = Admission::query()
+            $admBuckets = [];
+            for ($m = 5; $m >= 0; $m--) {
+                $dt = today()->subMonths($m)->startOfMonth();
+                $admBuckets[$dt->format('Y-m')] = [
+                    'label' => $dt->format('M'),
+                    'a' => 0,
+                    'b' => 0,
+                ];
+            }
+
+            $admRows = Admission::query()
                 ->whereIn('centre_id', $scopedCentreIds)
-                ->selectRaw(
-                    'SUM(CASE WHEN admitted_at >= ? THEN 1 ELSE 0 END) as adm_mtd, SUM(CASE WHEN actual_discharge_at >= ? THEN 1 ELSE 0 END) as dis_mtd',
-                    [$monthStart, $monthStart]
-                )
-                ->first();
-            $admissionsMtdCount = (int) ($mtdRow->adm_mtd ?? 0);
-            $dischargesMtdCount = (int) ($mtdRow->dis_mtd ?? 0);
+                ->where(fn ($q) => $q->where('admitted_at', '>=', $sixMonthStart)->orWhere('actual_discharge_at', '>=', $sixMonthStart))
+                ->get(['admitted_at', 'actual_discharge_at']);
+
+            foreach ($admRows as $ar) {
+                if ($ar->admitted_at !== null) {
+                    $admDate = $ar->admitted_at->toDateString();
+                    if ($admDate >= $monthStart) {
+                        $admissionsMtdCount++;
+                    }
+                    $admYm = $ar->admitted_at->format('Y-m');
+                    if (isset($admBuckets[$admYm])) {
+                        $admBuckets[$admYm]['a']++;
+                    }
+                }
+                if ($ar->actual_discharge_at !== null) {
+                    $disDate = $ar->actual_discharge_at->toDateString();
+                    if ($disDate >= $monthStart) {
+                        $dischargesMtdCount++;
+                    }
+                    $disYm = $ar->actual_discharge_at->format('Y-m');
+                    if (isset($admBuckets[$disYm])) {
+                        $admBuckets[$disYm]['b']++;
+                    }
+                }
+            }
+            $admissionsTrendBuckets = array_values($admBuckets);
         }
 
         // 2. Reception Arrivals Today (reception.manage — counts active residential AdmissionIntakes)
@@ -192,56 +233,103 @@ class DashboardService
             'pending_adjustments_count' => 0,
         ];
 
-        if ($canBilling && ! empty($scopedCentreIds)) {
-            // Single grouped query covers today_total, mtd_total, and 7-day sparkline (<= 31 rows)
-            $sparkStart = today()->subDays(6)->toDateString();
-            $payWindowStart = $sparkStart < $monthStart ? $sparkStart : $monthStart;
+        $revenueTrendData = null;
+
+        if (($canBilling || $canFinanceApprove) && ! empty($scopedCentreIds)) {
+            $monthBuckets = [];
+            for ($m = 5; $m >= 0; $m--) {
+                $dt = today()->subMonths($m)->startOfMonth();
+                $monthBuckets[$dt->format('Y-m')] = [
+                    'label' => $dt->format('M'),
+                    'collections' => 0.0,
+                    'unpaid' => 0.0,
+                ];
+            }
+
+            // Single grouped query covers today_total, mtd_total, 7-day sparkline, and 6-month trend
             $dailyPay = ClientPayment::query()
                 ->whereIn('centre_id', $scopedCentreIds)
-                ->whereDate('paid_at', '>=', $payWindowStart)
+                ->whereDate('paid_at', '>=', $sixMonthStartStr)
                 ->selectRaw('DATE(paid_at) as pay_day, SUM(amount) as total')
                 ->groupBy(DB::raw('DATE(paid_at)'))
                 ->pluck('total', 'pay_day');
 
-            $finance['today_collections'] = (float) ($dailyPay[$today] ?? 0);
-            $finance['mtd_collections'] = (float) $dailyPay
-                ->filter(fn ($val, $day) => (string) $day >= $monthStart)
-                ->sum();
-
-            $sparkPoints = [];
-            for ($i = 6; $i >= 0; $i--) {
-                $d = today()->subDays($i)->toDateString();
-                $sparkPoints[] = [
-                    'date' => $d,
-                    'amount' => (float) ($dailyPay[$d] ?? 0),
-                ];
+            foreach ($dailyPay as $dayStr => $tot) {
+                $ym = substr((string) $dayStr, 0, 7);
+                if (isset($monthBuckets[$ym])) {
+                    $monthBuckets[$ym]['collections'] += (float) $tot;
+                }
             }
-            $finance['sparkline'] = $sparkPoints;
 
-            // ANSI-SQL Arrears + 3-Bucket Aging (MySQL + SQLite compatible, zero PHP model hydration)
+            if ($canBilling) {
+                $finance['today_collections'] = (float) ($dailyPay[$today] ?? 0);
+                $finance['mtd_collections'] = (float) $dailyPay
+                    ->filter(fn ($val, $day) => (string) $day >= $monthStart)
+                    ->sum();
+
+                $sparkPoints = [];
+                for ($i = 6; $i >= 0; $i--) {
+                    $d = today()->subDays($i)->toDateString();
+                    $sparkPoints[] = [
+                        'date' => $d,
+                        'amount' => (float) ($dailyPay[$d] ?? 0),
+                    ];
+                }
+                $finance['sparkline'] = $sparkPoints;
+            }
+
+            // Single query computes Arrears + 3-Bucket Aging + 6-Month Unpaid Billed trend
             $d30 = today()->subDays(30)->toDateString();
             $d60 = today()->subDays(60)->toDateString();
-            $invAgg = ClientInvoice::query()
+            $invRows = ClientInvoice::query()
                 ->whereIn('centre_id', $scopedCentreIds)
                 ->whereNotIn('status', ['voided', 'waived'])
-                ->selectRaw(
-                    'SUM(CASE WHEN net_total > amount_paid THEN net_total - amount_paid ELSE 0 END) as total_arrears,
-                     SUM(CASE WHEN net_total > amount_paid AND due_date < ? THEN 1 ELSE 0 END) as overdue_cnt,
-                     SUM(CASE WHEN net_total > amount_paid AND (due_date IS NULL OR due_date >= ?) THEN net_total - amount_paid ELSE 0 END) as bucket_0_30,
-                     SUM(CASE WHEN net_total > amount_paid AND due_date < ? AND due_date >= ? THEN net_total - amount_paid ELSE 0 END) as bucket_31_60,
-                     SUM(CASE WHEN net_total > amount_paid AND due_date < ? THEN net_total - amount_paid ELSE 0 END) as bucket_60_plus',
-                    [$today, $d30, $d30, $d60, $d60]
-                )
-                ->first();
+                ->get(['net_total', 'amount_paid', 'due_date', 'created_at']);
 
-            $finance['arrears_balance'] = (float) ($invAgg->total_arrears ?? 0);
-            $finance['overdue_invoices_count'] = (int) ($invAgg->overdue_cnt ?? 0);
-            $finance['aging'] = [
-                'd0_30' => (float) ($invAgg->bucket_0_30 ?? 0),
-                'd31_60' => (float) ($invAgg->bucket_31_60 ?? 0),
-                'd60_plus' => (float) ($invAgg->bucket_60_plus ?? 0),
+            $totalArrears = 0.0;
+            $overdueCnt = 0;
+            $b0_30 = 0.0;
+            $b31_60 = 0.0;
+            $b60_plus = 0.0;
+
+            foreach ($invRows as $ir) {
+                $bal = max(0.0, (float) $ir->net_total - (float) $ir->amount_paid);
+                if ($bal <= 0) {
+                    continue;
+                }
+                $totalArrears += $bal;
+                $dueStr = $ir->due_date?->toDateString();
+                if ($dueStr !== null && $dueStr < $today) {
+                    $overdueCnt++;
+                }
+                if ($dueStr === null || $dueStr >= $d30) {
+                    $b0_30 += $bal;
+                } elseif ($dueStr >= $d60) {
+                    $b31_60 += $bal;
+                } else {
+                    $b60_plus += $bal;
+                }
+                $ym = $ir->created_at?->format('Y-m');
+                if ($ym && isset($monthBuckets[$ym])) {
+                    $monthBuckets[$ym]['unpaid'] += $bal;
+                }
+            }
+
+            if ($canBilling) {
+                $finance['arrears_balance'] = $totalArrears;
+                $finance['overdue_invoices_count'] = $overdueCnt;
+                $finance['aging'] = [
+                    'd0_30' => $b0_30,
+                    'd31_60' => $b31_60,
+                    'd60_plus' => $b60_plus,
+                ];
+            }
+
+            $revenueTrendData = [
+                'labels' => array_column($monthBuckets, 'label'),
+                'collections' => array_column($monthBuckets, 'collections'),
+                'unpaid' => array_column($monthBuckets, 'unpaid'),
             ];
-
         }
 
         // Combined CashierShift status count (open + closed_pending_verify in 1 query)
@@ -344,24 +432,24 @@ class DashboardService
                 ->orderByDesc('arrival_at')
                 ->limit(6)
                 ->get();
-            $clinical['pending_lab_reviews_count'] = \App\Models\ClinicalLabRecord::query()
+            $clinical['pending_lab_reviews_count'] = ClinicalLabRecord::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->whereNull('reviewed_at')
                 ->count();
-            $clinical['flagged_vitals_count'] = \App\Models\NursingVital::query()
+            $clinical['flagged_vitals_count'] = NursingVital::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->where('is_abnormal_flagged', true)
                 ->whereNull('doctor_reviewed_at')
                 ->count();
-            $clinical['reviews_due_count'] = \App\Models\MedicalConsultation::query()
+            $clinical['reviews_due_count'] = MedicalConsultation::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
                 ->whereNotNull('follow_up_date')
                 ->whereDate('follow_up_date', '<=', today()->addDays(3))
                 ->whereHas('admission', fn ($q) => $q->where('admission_status', 'active'))
                 ->count();
-            $clinical['open_referrals_count'] = \App\Models\ClinicalReferral::query()
+            $clinical['open_referrals_count'] = ClinicalReferral::query()
                 ->whereIn('centre_id', $scopedClinicalCentreIds)
-                ->whereIn('status', \App\Models\ClinicalReferral::OPEN_STATUSES)
+                ->whereIn('status', ClinicalReferral::OPEN_STATUSES)
                 ->count();
         }
 
@@ -760,22 +848,24 @@ class DashboardService
             }
         }
         if ($canBilling) {
-            $quickActions[] = ['label' => __('shms.nav_sub_fin_billing'), 'url' => route('billing.index'), 'badge' => null, 'mode' => 'action'];
+            $quickActions[] = ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'badge' => null, 'mode' => 'action'];
         }
         if ($canFinanceApprove) {
-            $quickActions[] = ['label' => __('shms.dash_qa_approve_finance'), 'url' => route('billing.tariffs'), 'badge' => null, 'mode' => 'approval'];
+            $quickActions[] = ['label' => __('shms.dash_qa_approve_finance'), 'url' => route('cashier.shifts.index'), 'badge' => null, 'mode' => 'approval'];
         }
         if ($canKitchen) {
-            $quickActions[] = ['label' => __('shms.nav_sub_kitchen_service'), 'url' => route('kitchen.meals', $singleCentreParam), 'badge' => $kitchen['meals_served_today'].'/3', 'mode' => 'action'];
+            $quickActions[] = ['label' => __('shms.nav_sub_kitchen_service'), 'url' => route('kitchen.meals', $singleCentreParam), 'badge' => $kitchen['meals_served_today'].'/4', 'mode' => 'action'];
         }
         if ($canInventory) {
-            $quickActions[] = ['label' => $isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'), 'url' => route('inventory.index', $inventoryCategoryLock ? ['category' => $inventoryCategoryLock] : []), 'badge' => $inventory['low_stock_count'] > 0 ? (string) $inventory['low_stock_count'] : null, 'mode' => 'action'];
+            $invLabel = $isPureCook ? __('shms.kitchen_food_store') : ($isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'));
+            $quickActions[] = ['label' => $invLabel, 'url' => route('inventory.index', $inventoryCategoryLock ? ['category' => $inventoryCategoryLock] : []), 'badge' => $inventory['low_stock_count'] > 0 ? (string) $inventory['low_stock_count'] : null, 'mode' => 'action'];
         }
         if ($canMaintenance) {
             $quickActions[] = ['label' => __('shms.nav_sub_inv_maintenance'), 'url' => route('maintenance.index'), 'badge' => $openTicketsCount > 0 ? (string) $openTicketsCount : null, 'mode' => 'action'];
         }
         if ($canRequisitions && ! $isPureNurse && ! $isPurePsych) {
-            $quickActions[] = ['label' => __('shms.nav_sub_inv_requisitions'), 'url' => route('requisitions.index'), 'badge' => null, 'mode' => 'action'];
+            $reqLabel = $isPureCook ? __('shms.kitchen_requests') : __('shms.nav_sub_inv_requisitions');
+            $quickActions[] = ['label' => $reqLabel, 'url' => route('requisitions.index'), 'badge' => null, 'mode' => 'action'];
         }
         if ($canAftercareManage) {
             $quickActions[] = ['label' => __('shms.dash_qa_log_aftercare'), 'url' => route('aftercare.index'), 'badge' => null, 'mode' => 'action'];
@@ -790,7 +880,7 @@ class DashboardService
         if ($canClientsView && ! $isPureDoctor && ! $isPureNurse && ! $isPurePsych && count($quickActions) < 8) {
             $quickActions[] = ['label' => __('shms.nav_sub_clients_dir'), 'url' => route('clients.index'), 'badge' => null, 'mode' => 'view'];
         }
-        $quickActions = array_slice($quickActions, 0, 8);
+        $quickActions = array_slice($quickActions, 0, 4);
 
         // 9. Primary KPI Cards (Exactly 4 for Executive/Multi-Domain; zero fake padding for narrow roles)
         $kpiCards = [];
@@ -819,7 +909,7 @@ class DashboardService
                 'sub' => __('shms.dash_mtd').': '.$currency.' '.number_format($finance['mtd_collections']),
                 'sparkline' => $finance['sparkline'],
                 'tone' => 'teal',
-                'url' => route('billing.index'),
+                'url' => route('cashier.dashboard'),
             ];
             $kpiCards[] = [
                 'key' => 'arrears',
@@ -827,7 +917,7 @@ class DashboardService
                 'value' => $currency.' '.number_format($finance['arrears_balance']),
                 'sub' => $finance['overdue_invoices_count'].' '.__('shms.dash_overdue_invoices'),
                 'tone' => $finance['arrears_balance'] > 0 ? 'amber' : 'emerald',
-                'url' => route('billing.index'),
+                'url' => route('cashier.dashboard'),
             ];
         }
         if ($canReqApprove || $canFinanceApprove || $canHrManage) {
@@ -838,6 +928,16 @@ class DashboardService
                 'sub' => $totalPendingApprovals > 0 ? __('shms.dash_review_below') : __('shms.dash_all_clear'),
                 'tone' => $totalPendingApprovals > 0 ? 'amber' : 'emerald',
                 'url' => '#management-attention',
+            ];
+        } elseif ($canBilling && count($kpiCards) < 4) {
+            $finQueueCount = $finance['open_shifts_count'] + $pendingReqEndorseCount;
+            $kpiCards[] = [
+                'key' => 'pending_finance_queue',
+                'label' => __('shms.dash_kpi_finance_queue'),
+                'value' => (string) $finQueueCount,
+                'sub' => $finance['open_shifts_count'].' '.__('shms.dash_open_shifts'),
+                'tone' => $finQueueCount > 0 ? 'amber' : 'emerald',
+                'url' => route('cashier.shifts.index'),
             ];
         }
         if ($canDoctor && count($kpiCards) < 4) {
@@ -893,6 +993,26 @@ class DashboardService
                 'url' => '#clinical-panels',
             ];
         }
+        if ($canPsych && count($kpiCards) < 4 && ! empty($scopedCentreIds)) {
+            $weekStart = today()->subDays(6)->toDateString();
+            $therapyWeek = TherapySession::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereDate('session_date', '>=', $weekStart)
+                ->count();
+            $groupToday = ProgramSession::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->when($isCounsellorOnly, fn ($q) => $q->whereDate('session_date', $today), fn ($q) => $q->whereDate('session_date', '>=', $weekStart))
+                ->count();
+            $sessVal = $isCounsellorOnly ? $groupToday : ($therapyWeek + $groupToday);
+            $kpiCards[] = [
+                'key' => 'sessions_week',
+                'label' => $isCounsellorOnly ? __('shms.dash_kpi_sessions_today') : __('shms.dash_kpi_sessions_week'),
+                'value' => (string) $sessVal,
+                'sub' => __('shms.nav_sub_ops_sessions'),
+                'tone' => 'teal',
+                'url' => route('operations.sessions'),
+            ];
+        }
         if ($canReception && count($kpiCards) < 4) {
             $kpiCards[] = [
                 'key' => 'opd_queue',
@@ -907,10 +1027,25 @@ class DashboardService
             $kpiCards[] = [
                 'key' => 'meals_today',
                 'label' => __('shms.meals_logged'),
-                'value' => $kitchen['meals_served_today'].' / 3',
+                'value' => $kitchen['meals_served_today'].' / 4',
                 'sub' => __('shms.nav_sub_kitchen_service'),
-                'tone' => $kitchen['meals_served_today'] >= 3 ? 'emerald' : 'amber',
+                'tone' => $kitchen['meals_served_today'] >= 4 ? 'emerald' : 'amber',
                 'url' => route('kitchen.meals'),
+            ];
+        }
+        if ($isPureCook && count($kpiCards) < 4 && ! empty($scopedCentreIds)) {
+            $pendingKitchenReqs = ExpenseRequisition::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->where('category', 'kitchen')
+                ->whereIn('status', ['submitted', 'endorsed_centre', 'approved', 'disbursed'])
+                ->count();
+            $kpiCards[] = [
+                'key' => 'pending_requests',
+                'label' => __('shms.dash_kpi_pending_requests'),
+                'value' => (string) $pendingKitchenReqs,
+                'sub' => __('shms.kitchen_requests'),
+                'tone' => $pendingKitchenReqs > 0 ? 'amber' : 'emerald',
+                'url' => route('requisitions.index'),
             ];
         }
         if ($canInventory && count($kpiCards) < 4) {
@@ -965,13 +1100,13 @@ class DashboardService
         }
         $kpiCards = array_slice($kpiCards, 0, 4);
 
-        // Header Primary CTAs (max 2-3 high-priority actions)
+        // Header Primary CTAs (max 2 high-priority actions)
         $headerCtas = [];
         if ($canAdmissions) {
             $headerCtas[] = ['label' => __('shms.direct_admission'), 'url' => route('admissions.create'), 'primary' => true];
         }
-        if ($canBilling) {
-            $headerCtas[] = ['label' => __('shms.nav_sub_fin_billing'), 'url' => route('billing.index'), 'primary' => empty($headerCtas)];
+        if ($canBilling && count($headerCtas) < 2) {
+            $headerCtas[] = ['label' => __('shms.cash_dashboard_title'), 'url' => route('cashier.dashboard'), 'primary' => empty($headerCtas)];
         }
         if ($canDoctor && count($headerCtas) < 2) {
             $headerCtas[] = ['label' => $isPureDoctor ? 'Open Patients' : __('shms.nav_sub_clinical_doctor'), 'url' => route('clinical.doctor'), 'primary' => empty($headerCtas)];
@@ -983,6 +1118,119 @@ class DashboardService
             $headerCtas[] = ['label' => __('shms.nav_sub_kitchen_service'), 'url' => route('kitchen.meals'), 'primary' => empty($headerCtas)];
         } elseif ($canHrManage && count($headerCtas) < 2) {
             $headerCtas[] = ['label' => __('shms.nav_hr'), 'url' => route('hr.index'), 'primary' => empty($headerCtas)];
+        } elseif ($canAftercareManage && count($headerCtas) < 2) {
+            $headerCtas[] = ['label' => __('shms.nav_aftercare'), 'url' => route('aftercare.index'), 'primary' => empty($headerCtas)];
+        }
+        $headerCtas = array_slice($headerCtas, 0, 2);
+
+        // 10. Pure-SVG Visual Analytics Charts (Strictly Permission-Gated & Centre-Scoped; Zero PHI)
+        $charts = [
+            'occupancy' => [],
+            'revenue_trend' => null,
+            'admissions_trend' => null,
+            'ops_compliance' => [],
+            'specialist' => null,
+        ];
+
+        // Chart #1: Centre Bed Occupancy Bars (5-perm Active Residents rule)
+        if ($canActiveResidents && $centres->isNotEmpty() && ! $isPureSpecialist) {
+            $charts['occupancy'] = $centres->map(static function (Centre $c): array {
+                $active = (int) ($c->active_admissions_count ?? 0);
+                $beds = (int) ($c->total_beds_count ?? 0);
+                $pct = $beds > 0 ? (int) round(($active / $beds) * 100) : 0;
+
+                return [
+                    'label' => $c->name,
+                    'value' => $active,
+                    'max' => max(1, $beds),
+                    'meta' => "{$active}/{$beds} ({$pct}%)",
+                    'tone' => $pct >= 90 ? 'amber' : 'teal',
+                ];
+            })->all();
+        }
+
+        // Chart #2: 6-Month Collections vs Unpaid Billed Trend (reuses single finance query above)
+        if ($revenueTrendData !== null) {
+            $charts['revenue_trend'] = $revenueTrendData;
+        }
+
+        // Chart #4: 6-Month Admissions vs Graduations/Discharges (reuses single admissions query above)
+        $canCensusTrend = $canClientsView && ($canAdmissions || $canReqApprove || $canFinanceApprove || $canOpsOverride || $canAftercareManage);
+        if ($canCensusTrend && ! $isPureSpecialist && $admissionsTrendBuckets !== null) {
+            $charts['admissions_trend'] = $admissionsTrendBuckets;
+        }
+
+        // Chart #5: 7-Day Daily Ops Compliance Spark-Bars (single consolidated 7d roll-call + meal check)
+        if ($canOpsWrite && ! $isPurePsych && ! empty($scopedCentreIds)) {
+            $sevenStart = today()->subDays(6)->toDateString();
+            $rollDays = DailyRollCall::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereDate('roll_date', '>=', $sevenStart)
+                ->selectRaw('DATE(roll_date) as d, COUNT(DISTINCT centre_id) as cnt')
+                ->groupBy(DB::raw('DATE(roll_date)'))
+                ->pluck('cnt', 'd');
+            $mealDays = DailyMealLog::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereDate('meal_date', '>=', $sevenStart)
+                ->selectRaw('DATE(meal_date) as d, COUNT(DISTINCT centre_id) as cnt')
+                ->groupBy(DB::raw('DATE(meal_date)'))
+                ->pluck('cnt', 'd');
+
+            $centreDenom = max(1, count($scopedCentreIds));
+            $opsSeries = [];
+            for ($i = 6; $i >= 0; $i--) {
+                $dt = today()->subDays($i);
+                $ds = $dt->toDateString();
+                $score = (min($centreDenom, (int) ($rollDays[$ds] ?? 0))
+                    + min($centreDenom, (int) ($mealDays[$ds] ?? 0))) / ($centreDenom * 2);
+                $pct = (int) round($score * 100);
+                $opsSeries[] = [
+                    'label' => $dt->format('D'),
+                    'value' => $pct,
+                    'max' => 100,
+                    'tone' => $pct >= 80 ? 'teal' : ($pct >= 50 ? 'amber' : 'red'),
+                ];
+            }
+            $charts['ops_compliance'] = $opsSeries;
+        }
+
+        // Specialist role compact widget chart (replaces executive Centre Matrix)
+        if ($isPureCook && ! empty($scopedCentreIds)) {
+            $sevenStart = today()->subDays(6)->toDateString();
+            $portionsByDay = DailyMealLog::query()
+                ->whereIn('centre_id', $scopedCentreIds)
+                ->whereDate('meal_date', '>=', $sevenStart)
+                ->selectRaw('DATE(meal_date) as d, SUM(portions_served) as total')
+                ->groupBy(DB::raw('DATE(meal_date)'))
+                ->pluck('total', 'd');
+            $cookBars = [];
+            for ($i = 6; $i >= 0; $i--) {
+                $dt = today()->subDays($i);
+                $cookBars[] = [
+                    'label' => $dt->format('D'),
+                    'value' => (int) ($portionsByDay[$dt->toDateString()] ?? 0),
+                    'tone' => 'teal',
+                ];
+            }
+            $charts['specialist'] = [
+                'type' => 'cook_portions',
+                'title' => __('shms.dash_chart_portions'),
+                'items' => $cookBars,
+            ];
+        } elseif ($isPureNurse) {
+            $charts['specialist'] = [
+                'type' => 'mar_donut',
+                'title' => __('shms.dash_chart_mar_progress'),
+                'done' => $clinical['mar_done_today'],
+                'total' => max(1, $clinical['mar_active_rx']),
+            ];
+        } elseif ($isPurePsych) {
+            $charts['specialist'] = [
+                'type' => 'itp_donut',
+                'title' => __('shms.dash_chart_itp_progress'),
+                'done' => $clinical['itp_completed_count'],
+                'total' => max(1, $clinical['itp_total_active']),
+            ];
         }
 
         return [
@@ -1007,6 +1255,7 @@ class DashboardService
             'kitchen' => $kitchen,
             'inventory' => $inventory,
             'aftercare' => $aftercare,
+            'charts' => $charts,
         ];
     }
 }

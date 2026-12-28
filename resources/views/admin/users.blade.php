@@ -6,10 +6,25 @@
 @php
     $sw = app()->getLocale() === 'sw';
     $canEdit = auth()->user()->hasPermission('settings.users');
+    $tierByRoleKey = [
+        'top_director' => 'hq',
+        'manager' => 'hq',
+        'program_manager' => 'hq',
+        'assistant_manager' => 'hq',
+        'accountant' => 'hq',
+        'head_supervisor' => 'centre',
+        'assistant_supervisor' => 'centre',
+        'cook' => 'centre',
+        'doctor' => 'clinical',
+        'nurse' => 'clinical',
+        'psychologist' => 'clinical',
+        'counsellor' => 'clinical',
+    ];
+    $roleStr = static fn ($u): string => $u->role_key instanceof \BackedEnum ? (string) $u->role_key->value : (string) $u->role_key;
     $tierFilter = request('tier', 'all');
     $filteredStaff = $tierFilter === 'all'
         ? $staff
-        : $staff->filter(fn ($u) => $u->roleEnum()->tierGroup() === $tierFilter);
+        : $staff->filter(fn ($u) => ($tierByRoleKey[$roleStr($u)] ?? 'centre') === $tierFilter);
     $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
     $roleDescriptions = [
         'top_director' => __('shms.role_desc_top_director'),
@@ -106,7 +121,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100" id="staffTableBody">
                     @forelse($filteredStaff as $s)
-                        @php $meta = $roleMeta[$s->roleEnum()->value] ?? ['scope' => $s->scope_mode, 'desc' => '']; @endphp
+                        @php $sRoleKey = $roleStr($s); $meta = $roleMeta[$sRoleKey] ?? ['scope' => $s->scope_mode, 'desc' => '']; @endphp
                         <tr class="hover:bg-slate-50/70 {{ $s->is_active ? '' : 'bg-red-50/30 opacity-75' }}"
                             data-staff-search="{{ strtolower($s->name . ' ' . $s->email . ' ' . $s->roleLabel(app()->getLocale())) }}">
                             <td class="px-4 py-2.5">
@@ -158,7 +173,18 @@
                                         <button type="submit" form="staffCentresForm-{{ $s->id }}" class="px-2.5 py-1.5 min-h-[32px] rounded-md bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer whitespace-nowrap">
                                             {{ __('shms.save') }}
                                         </button>
-                                        <button type="button" onclick="openShmsDrawer('editStaffDrawer-{{ $s->id }}')"
+                                        @php
+                                            $staffPayload = [
+                                                'id' => $s->id,
+                                                'name' => $s->name,
+                                                'email' => $s->email,
+                                                'phone' => $s->phone ?? '',
+                                                'role_key' => $roleStr($s),
+                                                'preferred_lang' => $s->preferred_lang ?? 'en',
+                                                'update_url' => route('admin.users.update', $s),
+                                            ];
+                                        @endphp
+                                        <button type="button" onclick='openEditStaffModal(@json($staffPayload))'
                                                 class="px-2.5 py-1.5 min-h-[32px] rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer whitespace-nowrap">
                                             {{ __('shms.edit') }}
                                         </button>
@@ -262,64 +288,68 @@
         </div>
     </div>
 
-    {{-- Slide-Over Drawers: Edit Individual Staff --}}
-    @foreach($filteredStaff as $s)
-        <div id="editStaffDrawer-{{ $s->id }}" data-shms-drawer class="fixed inset-0 z-[60] hidden no-print" role="dialog" aria-modal="true" aria-labelledby="editStaffDrawer-{{ $s->id }}-title" aria-hidden="true">
-            <div onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
-            <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-                <div class="shrink-0 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-                    <h2 id="editStaffDrawer-{{ $s->id }}-title" class="text-sm font-bold text-slate-900">{{ $s->name }}</h2>
-                    <button type="button" onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="w-9 h-9 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer flex items-center justify-center" aria-label="{{ __('shms.close') }}">{!! $closeIcon !!}</button>
-                </div>
-                <form method="POST" action="{{ route('admin.users.update', $s) }}" class="flex-1 flex flex-col min-h-0 text-xs">
-                    @csrf
-                    @method('PUT')
-                    <div class="flex-1 overflow-y-auto p-5 space-y-3.5">
-                        <div>
-                            <label for="editStaffName-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.full_name') }}</label>
-                            <input id="editStaffName-{{ $s->id }}" type="text" name="name" value="{{ $s->name }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-sm">
-                        </div>
-                        <div>
-                            <label for="editStaffEmail-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.email_or_phone') }}</label>
-                            <input id="editStaffEmail-{{ $s->id }}" type="email" value="{{ $s->email }}" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 min-h-[36px] text-sm font-mono text-slate-500">
-                        </div>
-                        <div>
-                            <label for="editStaffPhone-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.phone') }}</label>
-                            <input id="editStaffPhone-{{ $s->id }}" type="text" name="phone" value="{{ $s->phone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-sm font-mono">
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label for="editStaffRole-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.role') }}</label>
-                                <select id="editStaffRole-{{ $s->id }}" name="role_key" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] text-xs font-semibold bg-white">
-                                    @foreach($roles as $r)
-                                        <option value="{{ $r->value }}" @selected($s->roleEnum() === $r)>{{ $r->label(app()->getLocale()) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label for="editStaffLang-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.language') }}</label>
-                                <select id="editStaffLang-{{ $s->id }}" name="preferred_lang" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] text-xs font-semibold bg-white">
-                                    <option value="en" @selected($s->preferred_lang === 'en')>{{ __('shms.lang_english_option') }}</option>
-                                    <option value="sw" @selected($s->preferred_lang === 'sw')>{{ __('shms.lang_kiswahili_option') }}</option>
-                                </select>
-                            </div>
-                        </div>
-                        <p id="editStaffRoleDesc-{{ $s->id }}" class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600"></p>
-                        <div>
-                            <label for="editStaffPassword-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1">{{ __('shms.reset_password_optional') }}</label>
-                            <input id="editStaffPassword-{{ $s->id }}" type="password" name="password" minlength="6" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-sm">
-                            <label for="editStaffPasswordConfirm-{{ $s->id }}" class="block font-semibold text-slate-700 mb-1 mt-2">{{ __('shms.confirm_password') }}</label>
-                            <input id="editStaffPasswordConfirm-{{ $s->id }}" type="password" name="password_confirmation" minlength="6" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-sm">
-                        </div>
-                    </div>
-                    <div class="shrink-0 px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
-                        <button type="button" onclick="closeShmsDrawer('editStaffDrawer-{{ $s->id }}')" class="px-4 py-2 min-h-[38px] rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                        <button type="submit" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.save_changes') }}</button>
-                    </div>
-                </form>
+    {{-- Single Reusable Centered Pop-Up Modal: Edit Staff (eliminates per-row drawer bloat!) --}}
+    <div id="editStaffModal" class="fixed inset-0 z-[60] hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="editStaffModalTitle">
+        <div onclick="closeEditStaffModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+        <div class="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="shrink-0 px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
+                <h2 id="editStaffModalTitle" class="text-sm font-bold">Edit Staff</h2>
+                <button type="button" onclick="closeEditStaffModal()" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 cursor-pointer flex items-center justify-center" aria-label="{{ __('shms.close') }}">&times;</button>
             </div>
+            <form id="editStaffForm" method="POST" action="" class="flex-1 flex flex-col min-h-0 text-xs">
+                @csrf
+                @method('PUT')
+                <div class="flex-1 overflow-y-auto p-5 space-y-3.5">
+                    <div>
+                        <label for="editStaffName" class="block font-semibold text-slate-700 mb-1">{{ __('shms.full_name') }}</label>
+                        <input id="editStaffName" type="text" name="name" required class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="editStaffEmail" class="block font-semibold text-slate-700 mb-1">{{ __('shms.email_or_phone') }}</label>
+                            <input id="editStaffEmail" type="email" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 min-h-[36px] text-xs font-mono text-slate-500">
+                        </div>
+                        <div>
+                            <label for="editStaffPhone" class="block font-semibold text-slate-700 mb-1">{{ __('shms.phone') }}</label>
+                            <input id="editStaffPhone" type="text" name="phone" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-xs font-mono">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="editStaffRole" class="block font-semibold text-slate-700 mb-1">{{ __('shms.role') }}</label>
+                            <select id="editStaffRole" name="role_key" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] text-xs font-semibold bg-white">
+                                @foreach($roles as $r)
+                                    <option value="{{ $r->value }}">{{ $r->label(app()->getLocale()) }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label for="editStaffLang" class="block font-semibold text-slate-700 mb-1">{{ __('shms.language') }}</label>
+                            <select id="editStaffLang" name="preferred_lang" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[36px] text-xs font-semibold bg-white">
+                                <option value="en">{{ __('shms.lang_english_option') }}</option>
+                                <option value="sw">{{ __('shms.lang_kiswahili_option') }}</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p id="editStaffRoleDesc" class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600"></p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="editStaffPassword" class="block font-semibold text-slate-700 mb-1">{{ __('shms.reset_password_optional') }}</label>
+                            <input id="editStaffPassword" type="password" name="password" minlength="6" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-xs">
+                        </div>
+                        <div>
+                            <label for="editStaffPasswordConfirm" class="block font-semibold text-slate-700 mb-1">{{ __('shms.confirm_password') }}</label>
+                            <input id="editStaffPasswordConfirm" type="password" name="password_confirmation" minlength="6" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[36px] text-xs">
+                        </div>
+                    </div>
+                </div>
+                <div class="shrink-0 px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                    <button type="button" onclick="closeEditStaffModal()" class="px-4 py-2 min-h-[38px] rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                    <button type="submit" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">{{ __('shms.save_changes') }}</button>
+                </div>
+            </form>
         </div>
-    @endforeach
+    </div>
 @endif
 @endsection
 
@@ -370,7 +400,37 @@ function generateStaffPassword(passId, confirmId) {
     if (p) p.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+function openEditStaffModal(s) {
+    const form = document.getElementById('editStaffForm');
+    if (form) form.action = s.update_url || '';
+    document.getElementById('editStaffModalTitle').textContent = s.name || 'Edit Staff';
+    document.getElementById('editStaffName').value = s.name || '';
+    document.getElementById('editStaffEmail').value = s.email || '';
+    document.getElementById('editStaffPhone').value = s.phone || '';
+    const roleSel = document.getElementById('editStaffRole');
+    if (roleSel) {
+        roleSel.value = s.role_key || '';
+        applyStaffRoleUi(roleSel, document.getElementById('editStaffRoleDesc'), null, null);
+    }
+    const langSel = document.getElementById('editStaffLang');
+    if (langSel) langSel.value = s.preferred_lang || 'en';
+    document.getElementById('editStaffPassword').value = '';
+    document.getElementById('editStaffPasswordConfirm').value = '';
+    document.getElementById('editStaffModal')?.classList.remove('hidden');
+}
+function closeEditStaffModal() {
+    document.getElementById('editStaffModal')?.classList.add('hidden');
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeEditStaffModal();
+});
+
 document.addEventListener('DOMContentLoaded', () => {
+    const editRole = document.getElementById('editStaffRole');
+    if (editRole) {
+        editRole.addEventListener('change', () => applyStaffRoleUi(editRole, document.getElementById('editStaffRoleDesc'), null, null));
+    }
     const search = document.getElementById('staffSearch');
     const tbody = document.getElementById('staffTableBody');
     const empty = document.getElementById('staffSearchEmpty');
@@ -393,15 +453,6 @@ document.addEventListener('DOMContentLoaded', () => {
         addRole.addEventListener('change', sync);
         sync();
     }
-    @foreach($filteredStaff as $s)
-        (function () {
-            const sel = document.getElementById('editStaffRole-{{ $s->id }}');
-            if (!sel) return;
-            sel.addEventListener('change', () => applyStaffRoleUi(sel, document.getElementById('editStaffRoleDesc-{{ $s->id }}'), null, null));
-            applyStaffRoleUi(sel, document.getElementById('editStaffRoleDesc-{{ $s->id }}'), null, null);
-        })();
-    @endforeach
-
     const form = document.querySelector('#addStaffDrawer form');
     if (form) {
         form.addEventListener('submit', e => {

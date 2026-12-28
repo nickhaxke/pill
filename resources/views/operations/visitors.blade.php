@@ -5,7 +5,6 @@
 @section('content')
 @php
     $sw = app()->getLocale() === 'sw';
-    $role = auth()->user()->roleEnum();
     $canOverrideProbation = auth()->user()->hasPermission('operations.override');
     $closeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>';
     $filterType = $filterType ?? 'all';
@@ -17,7 +16,6 @@
         <div class="flex flex-wrap items-center gap-2">
             <div>
                 <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_visitors') }}</h1>
-                <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.visitors_subtitle') }}</p>
             </div>
             <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-xs font-semibold">
                 @foreach([
@@ -280,7 +278,7 @@
             </div>
             <div id="visitorPassPrintBody" class="p-5 text-xs space-y-2">
                 <div class="text-center border-b border-dashed border-slate-300 pb-2">
-                    <div class="font-extrabold text-sm text-[#0B1F3A]">SHMS — {{ __('shms.visitor_pass') }}</div>
+                    <div class="font-extrabold text-sm text-[#0F172A]">SHMS — {{ __('shms.visitor_pass') }}</div>
                     <div class="text-[10px] uppercase tracking-wide text-slate-500" id="vpCentre"></div>
                 </div>
                 <dl class="space-y-1.5">
@@ -299,7 +297,7 @@
             </div>
             <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
                 <button type="button" onclick="closeShmsDrawer('visitorPassPrintModal')" class="px-3 py-2 min-h-[38px] rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                <button type="button" onclick="window.print()" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">{{ __('shms.print_pass') }}</button>
+                <button type="button" onclick="window.print()" class="px-4 py-2 min-h-[38px] rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">{{ __('shms.print_pass') }}</button>
             </div>
         </div>
     </div>

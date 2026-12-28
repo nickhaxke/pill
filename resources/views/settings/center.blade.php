@@ -5,15 +5,12 @@
 @section('content')
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
     {{-- Compact Enterprise Administration Header --}}
-    <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200">
-        <div>
-            <h1 class="text-lg sm:text-xl font-extrabold text-[#0B1F3A] tracking-tight">{{ __('shms.nav_settings_center') }}</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Institutional configuration, organization hierarchy, access control, and system administration.</p>
-        </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <h1 class="text-lg sm:text-xl font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.nav_settings_center') }}</h1>
         <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-2.5 py-1 rounded-md bg-white border border-slate-200 font-mono text-[11px] text-slate-700">{{ $summary['centres'] }} Centres &middot; {{ $summary['departments'] }} Depts &middot; {{ $summary['roles'] }} Roles &middot; {{ $summary['active_users'] }} Staff</span>
             <a href="{{ route('settings.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700">Master Lookups</a>
-            <a href="{{ route('admin.audit') }}" class="px-3 py-1.5 rounded-lg bg-[#0B1F3A] hover:bg-slate-800 text-white font-semibold">Audit Log</a>
+            <a href="{{ route('admin.audit') }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold">Audit Log</a>
         </div>
     </div>
 

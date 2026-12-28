@@ -39,21 +39,21 @@
 <div class="max-w-5xl mx-auto space-y-4 pb-16 lg:pb-8">
     <div class="no-print flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3 text-xs">
-            <a href="{{ route('clients.show', $client) }}" class="inline-flex items-center gap-1.5 font-semibold text-[#0B1F3A] hover:underline min-h-[36px]">
+            <a href="{{ route('clients.show', $client) }}" class="inline-flex items-center gap-1.5 font-semibold text-[#0F172A] hover:underline min-h-[36px]">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                 {{ __('shms.doc_back_client') }}
             </a>
             <a href="{{ route('reports.hub') }}" class="text-slate-500 hover:underline">{{ __('shms.doc_back_reports') }}</a>
         </div>
-        <button type="button" onclick="window.print()" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">
+        <button type="button" onclick="window.print()" class="px-3.5 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
             {{ __('shms.doc_print_a4') }}
         </button>
     </div>
 
-    <div class="document-page bg-white border-2 border-[#0B1F3A] rounded-2xl overflow-hidden shadow-sm">
+    <div class="document-page bg-white border-2 border-[#0F172A] rounded-2xl overflow-hidden shadow-sm">
         {{-- Screen Header --}}
-        <div class="no-print bg-[#0B1F3A] text-white p-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="no-print bg-[#0F172A] text-white p-6 flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-4">
                 @if($client->photoUrl())
                     <img src="{{ $client->photoUrl() }}" alt="{{ $client->full_name }}" class="w-16 h-16 rounded-xl object-cover border-2 border-teal-400">
@@ -104,7 +104,7 @@
                 <div class="grid sm:grid-cols-3 gap-3">
                     <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                         <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ __('shms.doc_total_billed') }}</div>
-                        <div class="text-xl font-extrabold font-mono text-[#0B1F3A] mt-1">TZS {{ number_format($totalInvoiced) }}</div>
+                        <div class="text-xl font-extrabold font-mono text-[#0F172A] mt-1">TZS {{ number_format($totalInvoiced) }}</div>
                     </div>
                     <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
                         <div class="text-[11px] uppercase text-emerald-800 font-semibold">{{ __('shms.doc_total_paid') }}</div>
@@ -126,7 +126,7 @@
                 @endif
 
                 <div>
-                    <h2 class="text-sm font-bold text-[#0B1F3A] uppercase mb-2">{{ __('shms.doc_invoices_ledger') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A] uppercase mb-2">{{ __('shms.doc_invoices_ledger') }}</h2>
                     <div class="overflow-x-auto border border-slate-200 rounded-xl">
                         <table class="report-table w-full text-left text-xs">
                             <caption class="sr-only">{{ __('shms.doc_invoices_ledger') }}</caption>
@@ -144,7 +144,7 @@
                             <tbody class="divide-y divide-slate-100 font-mono">
                                 @forelse($client->invoices as $inv)
                                     <tr>
-                                        <td class="px-3 py-2 font-bold text-[#0B1F3A]">{{ $inv->invoice_no }}</td>
+                                        <td class="px-3 py-2 font-bold text-[#0F172A]">{{ $inv->invoice_no }}</td>
                                         <td class="px-3 py-2 font-sans">{{ $inv->period_start?->format('d M Y') }} &rarr; {{ $inv->period_end?->format('d M Y') }}</td>
                                         <td class="px-3 py-2 font-sans">{{ $statusLabel($inv->payer_type ?? 'family') }} ({{ $inv->payer_name }})</td>
                                         <td class="px-3 py-2 text-right">{{ number_format($inv->net_total) }}</td>
@@ -161,7 +161,7 @@
                 </div>
 
                 <div>
-                    <h2 class="text-sm font-bold text-[#0B1F3A] uppercase mb-2">{{ __('shms.doc_receipts_history') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A] uppercase mb-2">{{ __('shms.doc_receipts_history') }}</h2>
                     <div class="overflow-x-auto border border-slate-200 rounded-xl">
                         <table class="report-table w-full text-left text-xs">
                             <caption class="sr-only">{{ __('shms.doc_receipts_history') }}</caption>
@@ -196,7 +196,7 @@
                 @php $showClinicalIntakeFields = (bool) ($canViewClinical ?? false); @endphp
                 <div class="grid sm:grid-cols-2 gap-4 text-xs">
                     <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-                        <div class="font-bold text-[#0B1F3A] uppercase border-b border-slate-100 pb-1 mb-2">{{ __('shms.doc_client_profile') }}</div>
+                        <div class="font-bold text-[#0F172A] uppercase border-b border-slate-100 pb-1 mb-2">{{ __('shms.doc_client_profile') }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_full_name') }}:</span> <strong>{{ $client->full_name }}</strong></div>
                         <div><span class="text-slate-500">{{ __('shms.doc_gender_age') }}:</span> {{ $client->gender }} &bull; {{ $client->ageYears() !== null ? $client->ageYears() . ' ' . __('shms.years') : '—' }} ({{ __('shms.dob') }}: {{ $client->dob?->format('d M Y') ?? '—' }})</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_phone_nida') }}:</span> {{ $client->phone ?: '—' }} &bull; {{ $client->national_id ?: '—' }}</div>
@@ -209,7 +209,7 @@
                         @endif
                     </div>
                     <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-                        <div class="font-bold text-[#0B1F3A] uppercase border-b border-slate-100 pb-1 mb-2">{{ __('shms.doc_admission_bed') }}</div>
+                        <div class="font-bold text-[#0F172A] uppercase border-b border-slate-100 pb-1 mb-2">{{ __('shms.doc_admission_bed') }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_admission_code') }}:</span> <strong class="font-mono">{{ $admission->admission_code }}</strong></div>
                         <div><span class="text-slate-500">{{ __('shms.doc_centre_bed') }}:</span> {{ $admission->centre?->name }} / {{ $admission->bed?->displayLabel() ?? '—' }}</div>
                         <div><span class="text-slate-500">{{ __('shms.doc_admitted_at') }}:</span> {{ $admission->admitted_at?->format('d M Y') }}</div>
@@ -223,7 +223,7 @@
                 </div>
 
                 <div>
-                    <h2 class="text-sm font-bold text-[#0B1F3A] uppercase mb-2">{{ __('shms.doc_guardians_heading') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A] uppercase mb-2">{{ __('shms.doc_guardians_heading') }}</h2>
                     <div class="overflow-x-auto border border-slate-200 rounded-xl">
                         <table class="report-table w-full text-left text-xs">
                             <caption class="sr-only">{{ __('shms.doc_guardians_heading') }}</caption>
@@ -252,7 +252,7 @@
                 </div>
 
                 <div>
-                    <h2 class="text-sm font-bold text-[#0B1F3A] uppercase mb-2">{{ __('shms.doc_belongings_heading') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A] uppercase mb-2">{{ __('shms.doc_belongings_heading') }}</h2>
                     <div class="overflow-x-auto border border-slate-200 rounded-xl">
                         <table class="report-table w-full text-left text-xs">
                             <caption class="sr-only">{{ __('shms.doc_belongings_heading') }}</caption>
@@ -282,15 +282,15 @@
 
                 <div class="grid sm:grid-cols-3 gap-6 pt-8 text-xs">
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_signature_client') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_signature_client') }}</div>
                         <div class="text-slate-500">{{ $client->full_name }} &bull; {{ __('shms.doc_signature_date') }}: _____________</div>
                     </div>
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_signature_guardian') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_signature_guardian') }}</div>
                         <div class="text-slate-500">{{ __('shms.doc_signature_stamp') }}: _____________</div>
                     </div>
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_signature_officer') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_signature_officer') }}</div>
                         <div class="text-slate-500">{{ $admission->admittedByUser?->name ?? '—' }} &bull; {{ __('shms.doc_signature_date') }}: _____________</div>
                     </div>
                 </div>
@@ -300,7 +300,7 @@
                     $heldBelongings = $admission->belongings->where('custody_status', 'held_in_safe')->count();
                     $stayDays = $admission->stayDayCount();
                 @endphp
-                <div class="p-4 rounded-xl bg-teal-50 border border-teal-200 text-xs sm:text-sm leading-relaxed text-[#0B1F3A]">
+                <div class="p-4 rounded-xl bg-teal-50 border border-teal-200 text-xs sm:text-sm leading-relaxed text-[#0F172A]">
                     {{ __('shms.doc_clearance_certify', [
                         'name' => $client->full_name,
                         'code' => $client->client_code,
@@ -313,7 +313,7 @@
                 <div class="grid sm:grid-cols-3 gap-4 text-xs">
                     <div class="p-4 rounded-xl border {{ $admission->discharge_type ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
                         <div class="font-bold uppercase text-slate-500">{{ __('shms.doc_gate_clinical') }}</div>
-                        <div class="mt-2 font-bold text-sm text-[#0B1F3A] uppercase">{{ $statusLabel($admission->admission_status) }} {{ $admission->discharge_type ? '— ' . $statusLabel($admission->discharge_type) : '' }}</div>
+                        <div class="mt-2 font-bold text-sm text-[#0F172A] uppercase">{{ $statusLabel($admission->admission_status) }} {{ $admission->discharge_type ? '— ' . $statusLabel($admission->discharge_type) : '' }}</div>
                         <div class="text-slate-600 mt-1">{{ $admission->intake_notes ?: __('shms.doc_clinical_default') }}</div>
                     </div>
                     <div class="p-4 rounded-xl border {{ $balanceDue <= 0 ? 'border-emerald-300 bg-emerald-50/50' : 'border-red-300 bg-red-50/50' }}">
@@ -334,15 +334,15 @@
 
                 <div class="grid sm:grid-cols-3 gap-6 pt-10 text-xs">
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_signoff_client') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_signoff_client') }}</div>
                         <div class="text-slate-500">{{ $client->full_name }} &bull; {{ __('shms.doc_signature_date') }}: _____________</div>
                     </div>
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_head_supervisor_clearance') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_head_supervisor_clearance') }}</div>
                         <div class="text-slate-500">{{ __('shms.doc_signature_stamp') }}: _____________</div>
                     </div>
                     <div class="border-t border-slate-400 pt-2">
-                        <div class="font-bold text-[#0B1F3A]">{{ __('shms.doc_manager_stamp') }}</div>
+                        <div class="font-bold text-[#0F172A]">{{ __('shms.doc_manager_stamp') }}</div>
                         <div class="text-slate-500">{{ __('shms.doc_authorized_sign_seal') }}</div>
                     </div>
                 </div>

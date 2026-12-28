@@ -13,7 +13,7 @@
         'danger'  => 'bg-red-50 text-red-700 border border-red-100',
         'info'    => 'bg-teal-50 text-teal-700 border border-teal-100',
         'neutral' => 'bg-slate-100 text-slate-600 border border-slate-200',
-        'structure' => 'bg-[#0B1F3A] text-white',
+        'structure' => 'bg-[#0F172A] text-white',
     ];
 
     $sizes = [

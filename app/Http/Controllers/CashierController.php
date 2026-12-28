@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Admission;
 use App\Models\AdmissionIntake;
 use App\Models\AppSetting;
 use App\Models\BillAdjustment;
@@ -22,6 +23,8 @@ use App\Services\ResidentialIntakeService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -122,7 +125,7 @@ class CashierController extends Controller
             })
             ->orderByDesc('emergency_flag')
             ->latest('arrival_at')
-            ->limit(40)
+            ->limit(25)
             ->get();
 
         // Also fetch open debtor invoices for active/admitted residents so Cashier sees every unpaid client in one place
@@ -138,7 +141,7 @@ class CashierController extends Controller
                 });
             })
             ->latest('id')
-            ->limit(80)
+            ->limit(120)
             ->get()
             ->filter(fn (ClientInvoice $inv) => $inv->balanceDue() > 0)
             ->values();
@@ -227,9 +230,64 @@ class CashierController extends Controller
             'pending_shift_verifications' => CashierShift::whereIn('centre_id', $scopedCentreIds)->where('status', 'closed_pending_verify')->count(),
         ];
 
-        $monthlyPreviewCount = \App\Models\Admission::whereIn('centre_id', $scopedCentreIds)
+        $monthlyPreviewCount = Admission::whereIn('centre_id', $scopedCentreIds)
             ->where('admission_status', 'active')
             ->count();
+
+        // Paginate open debtor invoices (20/page) to keep HTML payload crisp (<120 KB)
+        $perPage = 20;
+        $page = max(1, (int) $request->input('page', 1));
+        $totalDebtorsFiltered = $openDebtorInvoices->count();
+        $openDebtorInvoices = new LengthAwarePaginator(
+            $openDebtorInvoices->forPage($page, $perPage)->values(),
+            $totalDebtorsFiltered,
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        // Chart #3: Payment Method Mix (MTD) + 7-Day Collections Bar (Pure SVG)
+        $monthStart = today()->startOfMonth()->toDateString();
+        $sevenStart = today()->subDays(6)->toDateString();
+        $chartWindowStart = $sevenStart < $monthStart ? $sevenStart : $monthStart;
+        $recentPayments = ClientPayment::query()
+            ->whereIn('centre_id', $scopedCentreIds)
+            ->whereDate('paid_at', '>=', $chartWindowStart)
+            ->get(['paid_at', 'payment_method', 'amount']);
+
+        $methodMix = ['cash' => 0.0, 'mobile' => 0.0, 'bank' => 0.0];
+        $dailyTotals = [];
+        foreach ($recentPayments as $rp) {
+            $dStr = $rp->paid_at?->toDateString();
+            $amt = (float) $rp->amount;
+            if ($dStr !== null && $dStr >= $monthStart) {
+                $m = strtolower((string) $rp->payment_method);
+                if ($m === 'cash') {
+                    $methodMix['cash'] += $amt;
+                } elseif (str_contains($m, 'bank')) {
+                    $methodMix['bank'] += $amt;
+                } else {
+                    $methodMix['mobile'] += $amt;
+                }
+            }
+            if ($dStr !== null && $dStr >= $sevenStart) {
+                $dailyTotals[$dStr] = ($dailyTotals[$dStr] ?? 0.0) + $amt;
+            }
+        }
+        $paymentMixSegments = [
+            ['label' => 'Cash', 'value' => $methodMix['cash'], 'display' => $currency.' '.number_format($methodMix['cash'], 0), 'color' => '#0D9488'],
+            ['label' => 'Mobile Money', 'value' => $methodMix['mobile'], 'display' => $currency.' '.number_format($methodMix['mobile'], 0), 'color' => '#0F172A'],
+            ['label' => 'Bank Transfer', 'value' => $methodMix['bank'], 'display' => $currency.' '.number_format($methodMix['bank'], 0), 'color' => '#D97706'],
+        ];
+        $collections7dBars = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $dt = today()->subDays($i);
+            $collections7dBars[] = [
+                'label' => $dt->format('D'),
+                'value' => round((float) ($dailyTotals[$dt->toDateString()] ?? 0.0), 0),
+                'tone' => 'teal',
+            ];
+        }
 
         $confirmedPayment = session('confirmed_payment_id')
             ? ClientPayment::with(['client', 'centre', 'invoice.items', 'receiver', 'shift'])
@@ -250,6 +308,8 @@ class CashierController extends Controller
             'openDebtorInvoices',
             'pendingApprovedRefunds',
             'confirmedPayment',
+            'paymentMixSegments',
+            'collections7dBars',
         ));
     }
 
@@ -387,7 +447,7 @@ class CashierController extends Controller
 
         $selectedClient = $selectedIntake?->client;
         if (! $selectedClient && $request->filled('client_id')) {
-            $selectedClient = \App\Models\Client::with(['primaryGuardian', 'activeAdmission.bed', 'latestIntake.centre'])
+            $selectedClient = Client::with(['primaryGuardian', 'activeAdmission.bed', 'latestIntake.centre'])
                 ->find((int) $request->input('client_id'));
             if ($selectedClient && ! $selectedIntake && $selectedClient->latestIntake && in_array((int) $selectedClient->latestIntake->centre_id, $scopedCentreIds, true)) {
                 $selectedIntake = $selectedClient->latestIntake->load(['client.primaryGuardian', 'client.activeAdmission.bed', 'centre', 'billingAgreement.invoices.items', 'billingAgreement.invoices.payments', 'cautionDeposit']);
@@ -548,7 +608,7 @@ class CashierController extends Controller
     /**
      * Download Official A4 Institutional Invoice PDF (/cashier/invoices/{invoice}/pdf)
      */
-    public function downloadInvoicePdf(Request $request, ClientInvoice $invoice, CentreScopeService $scope, CompanyProfileService $profileSvc): \Illuminate\Http\Response
+    public function downloadInvoicePdf(Request $request, ClientInvoice $invoice, CentreScopeService $scope, CompanyProfileService $profileSvc): Response
     {
         $user = $request->user();
         abort_unless($user->hasPermission('finance.billing'), 403);
@@ -799,7 +859,7 @@ class CashierController extends Controller
     /**
      * Download Official Payment Receipt PDF in Thermal 80mm, Thermal 58mm, or Official A4 (/cashier/receipts/{payment}/pdf)
      */
-    public function downloadReceiptPdf(Request $request, ClientPayment $payment, CentreScopeService $scope, CompanyProfileService $profileSvc): \Illuminate\Http\Response
+    public function downloadReceiptPdf(Request $request, ClientPayment $payment, CentreScopeService $scope, CompanyProfileService $profileSvc): Response
     {
         $user = $request->user();
         abort_unless($user->hasPermission('finance.billing'), 403);

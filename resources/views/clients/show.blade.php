@@ -220,7 +220,13 @@
                 <div class="font-bold text-slate-900 mt-0.5 truncate">{{ $activeAdmission?->centre?->code ?? ($latestIntake?->centre?->code ?? ($latestOpd?->centre?->code ?? '—')) }} &bull; {{ $activeAdmission?->bed?->displayLabel() ?? ($latestIntake?->intake_ref ?? '—') }}</div>
             </div>
             <div class="px-3 py-2 rounded-lg border {{ $inProbation ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200/80' }}">
-                <div class="text-[11px] font-semibold text-slate-500">{{ __('shms.stage') }}</div>
+                <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span>{{ __('shms.stage') }}</span>
+                    @if($isActiveStay)
+                        @php $recoveryPct = min(100, (int) round(($activeAdmission->stayDayCount() / 90) * 100)); @endphp
+                        <span class="font-mono text-[10px] {{ $inProbation ? 'text-amber-800' : 'text-[#0D9488]' }}">{{ $recoveryPct }}%</span>
+                    @endif
+                </div>
                 <div class="font-bold mt-0.5 {{ $inProbation ? 'text-amber-800' : 'text-slate-800' }}">
                     @if($isActiveStay)
                         {{ $inProbation ? __('shms.probation').' '.$activeAdmission->stayDayCount().'/90d' : __('shms.days').' '.$activeAdmission->stayDayCount() }}
@@ -228,6 +234,11 @@
                         {{ $statusLabel }}
                     @endif
                 </div>
+                @if($isActiveStay)
+                    <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden" role="progressbar" aria-valuenow="{{ $recoveryPct }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="h-full rounded-full {{ $inProbation ? 'bg-[#D97706]' : 'bg-[#0D9488]' }}" style="width: {{ $recoveryPct }}%"></div>
+                    </div>
+                @endif
             </div>
             @if($canClinical)
                 <div class="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80">

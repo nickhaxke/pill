@@ -7,7 +7,7 @@
     {{-- Focused Dedicated Settings Page Header --}}
     <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
-            <h1 class="text-lg sm:text-xl font-extrabold text-[#0B1F3A] tracking-tight">{{ $meta['title'] }}</h1>
+            <h1 class="text-lg sm:text-xl font-extrabold text-[#0F172A] tracking-tight">{{ $meta['title'] }}</h1>
             <p class="text-xs text-slate-500 mt-0.5">{{ $meta['desc'] }}</p>
         </div>
 
@@ -27,11 +27,8 @@
     {{-- 0. Company Profile Official Logo & Live Letterhead Preview --}}
     @if($category === 'company_profile' && !empty($companyProfile))
         <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs">
-            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-bold text-[#0F172A]">Official Company Logo &amp; Live Invoice Letterhead</h2>
-                    <p class="text-[11px] text-slate-500 mt-0.5">Uploaded logo and profile details below appear automatically on every A4 Invoice, Thermal Receipt, and PDF download.</p>
-                </div>
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-[#0F172A]">Company Logo &amp; Letterhead</h2>
             </div>
             <div class="p-5 grid lg:grid-cols-12 gap-5 items-center">
                 <div class="lg:col-span-5 flex items-center gap-4">
@@ -214,7 +211,7 @@
                         <option value="supervision">Supervision</option>
                         <option value="staff">Staff</option>
                     </select>
-                    <button type="submit" class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">+ Add Position</button>
+                    <button type="submit" class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">+ Add Position</button>
                 </form>
                 <div class="overflow-x-auto max-h-72">
                     <table class="w-full text-xs text-left">
@@ -434,7 +431,7 @@
                                 @if(!$roleObj->is_system)
                                     <button type="submit" form="toggleRole-{{ $roleObj->id }}" class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ $roleObj->is_active ? 'Disable' : 'Enable' }}</button>
                                 @endif
-                                <button type="submit" class="px-3 py-1 rounded-lg bg-[#0B1F3A] text-white font-bold cursor-pointer">Save</button>
+                                <button type="submit" class="px-3 py-1 rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">Save</button>
                             </div>
                         </div>
                         <div class="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
@@ -737,7 +734,7 @@
                 <h2 class="text-sm font-bold text-slate-900">System Health &amp; Maintenance Diagnostics</h2>
                 <form method="POST" action="{{ route('settings.center.system.clear-cache') }}">
                     @csrf
-                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">Clear View &amp; App Cache</button>
+                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">Clear View &amp; App Cache</button>
                 </form>
             </div>
             <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">

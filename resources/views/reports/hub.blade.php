@@ -19,8 +19,7 @@
     {{-- Page Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">{{ __('shms.nav_reports') }}</h1>
-            <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.reports_subtitle') }}</p>
+            <h1 class="text-lg font-bold text-[#0F172A] tracking-tight">{{ __('shms.nav_reports') }}</h1>
         </div>
         <div class="font-mono text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600">
             @if($canViewExecutiveReport ?? false)
@@ -88,11 +87,8 @@
     {{-- Compact RPT-01 Parent Report Launcher --}}
     @if(($canDispatchParentReports ?? false) && $clients->isNotEmpty())
         <form onsubmit="event.preventDefault(); window.location.href = '{{ url('/reports/parent') }}/' + this.client_id.value;"
-              class="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="min-w-0">
-                <div class="font-bold text-[#0B1F3A] text-xs">{{ __('shms.report_quick_parent_title') }}</div>
-                <div class="text-[11px] text-slate-600">{{ __('shms.report_quick_parent_desc') }}</div>
-            </div>
+              class="bg-teal-50 border border-teal-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="font-bold text-[#0F172A] text-xs">{{ __('shms.report_quick_parent_title') }}</div>
             <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center w-full sm:w-auto">
                 <label for="quickParentClient" class="sr-only">{{ __('shms.client') }}</label>
                 <select id="quickParentClient" name="client_id" class="flex-1 min-w-0 w-full sm:w-auto rounded-lg border border-teal-300 bg-white px-3 py-1.5 min-h-[36px] text-xs font-medium">
@@ -100,7 +96,7 @@
                         <option value="{{ $c->id }}">{{ $c->client_code }} — {{ $c->full_name }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer shrink-0">
+                <button type="submit" class="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer shrink-0">
                     {{ __('shms.report_open_rpt01') }} &rarr;
                 </button>
             </div>
@@ -152,28 +148,18 @@
                             $isInteractive = $item['code'] === 'RPT-01';
                             $csvEmpty = ($csvCounts[$item['code']] ?? 1) === 0;
                         @endphp
-                        <div class="p-3 rounded-lg border border-slate-200 hover:border-teal-300 bg-slate-50/60 flex items-center justify-between gap-3"
+                        <div class="px-3 py-2.5 rounded-lg border border-slate-200 hover:border-[#0D9488] bg-slate-50/60 flex items-center justify-between gap-2.5 transition"
                              data-report-card
                              data-report-code="{{ $item['code'] }}"
                              data-report-category="{{ $category }}"
                              data-report-search="{{ strtolower($item['code'] . ' ' . $title . ' ' . $categoryLabel) }}">
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-[#0B1F3A] text-white whitespace-nowrap shrink-0">{{ $item['code'] }}</span>
-                                    <span class="font-semibold text-xs text-slate-900 leading-snug">{{ $title }}</span>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-1 mt-1.5">
-                                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
-                                        {{ $isInteractive ? __('shms.report_type_interactive') : __('shms.report_type_print') }}
-                                    </span>
-                                    @if(!empty($item['csv']))
-                                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">{{ __('shms.report_type_csv') }}</span>
-                                    @endif
-                                </div>
+                            <div class="min-w-0 flex items-center gap-2">
+                                <span class="font-mono text-[10.5px] font-extrabold px-1.5 py-0.5 rounded bg-[#0F172A] text-white whitespace-nowrap shrink-0">{{ $item['code'] }}</span>
+                                <span class="font-semibold text-xs text-[#0F172A] truncate" title="{{ $title }}">{{ $title }}</span>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <a href="{{ $viewUrl }}" data-report-open="{{ $item['code'] }}"
-                                   class="px-3 py-1.5 min-h-[32px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-teal-50 hover:border-teal-300 text-[#0B1F3A] text-xs font-bold">
+                                   class="px-3 py-1.5 min-h-[32px] inline-flex items-center rounded-lg border border-slate-300 bg-white hover:bg-teal-50 hover:border-teal-300 text-[#0F172A] text-xs font-bold">
                                     {{ __('shms.report_open') }}
                                 </a>
                                 @if(!empty($item['csv']))

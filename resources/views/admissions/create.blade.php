@@ -81,13 +81,17 @@
             <div class="space-y-2.5">
                 <label class="block text-sm font-bold text-[#0F172A]">Select Room &amp; Bed ({{ $centreBeds->count() }} available in {{ $residentialIntake->centre?->code }}) *</label>
                 @if($centreBeds->isNotEmpty())
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                         @foreach($centreBeds as $bed)
                             <label class="relative cursor-pointer">
                                 <input type="radio" name="bed_id" value="{{ $bed->id }}" @checked((string) old('bed_id') === (string) $bed->id || ($loop->first && !old('bed_id'))) required class="peer sr-only">
-                                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 peer-checked:border-[#0D9488] peer-checked:bg-teal-50/70 peer-checked:ring-2 peer-checked:ring-[#0D9488]/30 transition">
-                                    <div class="font-bold text-[#0F172A]">{{ $bed->displayLabel() }}</div>
-                                    <div class="text-[11px] text-slate-500 mt-0.5">Available</div>
+                                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 peer-checked:border-[#0D9488] peer-checked:bg-teal-50/70 peer-checked:ring-2 peer-checked:ring-[#0D9488]/30 transition flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-[#0F172A] truncate">{{ $bed->displayLabel() }}</div>
+                                        <div class="text-[10.5px] text-emerald-700 font-semibold mt-0.5 inline-flex items-center gap-1">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Available
+                                        </div>
+                                    </div>
                                 </div>
                             </label>
                         @endforeach

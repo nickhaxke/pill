@@ -17,7 +17,6 @@
             <div>
                 @php $isClinicalAttn = ($clinical['show_any'] ?? false) && !($finance['show_billing'] ?? false); @endphp
                 <h2 class="text-sm font-bold text-[#0F172A]">{{ $isClinicalAttn ? 'Clinical Attention' : __('shms.dash_mgmt_attention') }}</h2>
-                <p class="text-[11px] text-slate-500">{{ $isClinicalAttn ? 'Pending clinical arrivals, lab sign-offs, and patient alerts.' : __('shms.dash_mgmt_attention_sub') }}</p>
             </div>
         </div>
         @if($attentionTotal > 0)

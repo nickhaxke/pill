@@ -11,7 +11,7 @@
 <div class="space-y-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-[#0B1F3A]">{{ __('shms.nav_audit') }}</h1>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A]">{{ __('shms.nav_audit') }}</h1>
             <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.audit_subtitle') }}</p>
         </div>
         <a href="{{ route('admin.audit.export', request()->only(['q', 'action', 'centre_id', 'date_from', 'date_to'])) }}"
@@ -23,7 +23,7 @@
 
     <form method="GET" action="{{ route('admin.audit') }}" class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-end gap-2 text-xs">
         <div class="flex-1 min-w-[180px]">
-            <label for="auditQ" class="block font-semibold text-slate-500 mb-1">{{ __('shms.search') }}</label>
+            <label for="auditQ" class="block font-semibold text-slate-500 mb-1">{{ app()->getLocale() === 'sw' ? 'Tafuta' : 'Search' }}</label>
             <input id="auditQ" type="search" name="q" value="{{ $q ?? '' }}" placeholder="{{ __('shms.search_audit_placeholder') }}"
                    class="w-full rounded-lg border border-slate-300 px-3 py-1.5 min-h-[36px] bg-white">
         </div>
@@ -62,7 +62,7 @@
                 @endforeach
             </select>
         </div>
-        <button type="submit" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0B1F3A] hover:bg-slate-800 text-white font-semibold cursor-pointer">{{ __('shms.filter') }}</button>
+        <button type="submit" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">{{ __('shms.filter') }}</button>
         @if($hasFilters)
             <a href="{{ route('admin.audit') }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50">{{ __('shms.reset') }}</a>
         @endif
@@ -99,7 +99,7 @@
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">{{ $log->created_at?->format('d M Y H:i:s') }}</td>
                             <td class="px-4 py-3">
-                                <div class="font-bold text-[#0B1F3A]">{{ $log->user?->name ?? (__('shms.audit_system_2')) }}</div>
+                                <div class="font-bold text-[#0F172A]">{{ $log->user?->name ?? (__('shms.audit_system_2')) }}</div>
                                 <div class="font-mono text-[10px] text-slate-500">{{ $log->role_key }}</div>
                             </td>
                             <td class="px-4 py-3 font-mono">{{ $log->centre?->code ?? 'GLOBAL' }}</td>

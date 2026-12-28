@@ -8,7 +8,6 @@
                 </span>
                 <div>
                     <h2 class="text-sm font-bold text-[#0F172A]">{{ $clinical['show_c1'] ? 'Doctor Clinical Overview' : __('shms.dash_clinical_insights') }}</h2>
-                    <p class="text-[11px] text-slate-500">{{ $clinical['show_c1'] ? 'Day-1 arrivals awaiting medical clearance, pending lab reviews & clinical watchlist.' : ($clinical['show_c2'] ? 'Daily medication rounds (MAR), baseline vitals & pharmacy stock readiness.' : __('shms.dash_clinical_insights_sub')) }}</p>
                 </div>
             </div>
             @if($clinical['show_c1'])

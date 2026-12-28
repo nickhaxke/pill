@@ -13,12 +13,15 @@ use App\Models\ServiceTariff;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
+use App\Services\CompanyProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class SettingsCenterController extends Controller
 {
@@ -44,6 +47,7 @@ class SettingsCenterController extends Controller
         'storekeeper',
         'cook',
     ];
+
     /**
      * @return array<string, array{title: string, desc: string, permission: string, icon: string, accent: string}>
      */
@@ -52,98 +56,98 @@ class SettingsCenterController extends Controller
         return [
             'general' => [
                 'title' => 'General Settings',
-                'desc' => 'Timezone, date format, default language & system currency.',
+                'desc' => 'Timezone, Language & Currency',
                 'permission' => 'settings.general',
                 'icon' => 'building',
                 'accent' => 'bg-teal-50 text-[#0F766E]',
             ],
             'company_profile' => [
                 'title' => 'Company Profile & Branding',
-                'desc' => 'Official logo, institution legal details, TIN/Reg #, bank & mobile money channels for Invoices & Receipts.',
+                'desc' => 'Logo, TIN, Bank & Contacts',
                 'permission' => 'settings.general',
                 'icon' => 'badge',
                 'accent' => 'bg-slate-900 text-teal-400',
             ],
             'organization' => [
                 'title' => 'Organization Settings',
-                'desc' => 'Leadership hierarchy, departments, positions, reporting lines, and HQ/Centre structure.',
+                'desc' => 'Departments, Positions & Hierarchy',
                 'permission' => 'settings.organization',
                 'icon' => 'sitemap',
                 'accent' => 'bg-indigo-50 text-indigo-700',
             ],
             'centres' => [
                 'title' => 'Centres & Facilities',
-                'desc' => 'Centre registration, facility status, accommodation rooms, beds, and per-centre overrides.',
+                'desc' => 'Centres, Rooms & Beds',
                 'permission' => 'settings.centres',
                 'icon' => 'home',
                 'accent' => 'bg-sky-50 text-sky-700',
             ],
             'users' => [
                 'title' => 'Users & Staff',
-                'desc' => 'Staff accounts, activation/suspension, department/centre links, and multi-role assignments.',
+                'desc' => 'Staff Accounts & Multi-Role',
                 'permission' => 'settings.users',
                 'icon' => 'users',
                 'accent' => 'bg-emerald-50 text-emerald-700',
             ],
             'roles' => [
                 'title' => 'Roles & Permissions',
-                'desc' => 'Role management, granular role-permission matrix, data scopes, and separation of duties.',
+                'desc' => 'RBAC Matrix & SoD Rules',
                 'permission' => 'settings.roles',
                 'icon' => 'shield',
                 'accent' => 'bg-violet-50 text-violet-700',
             ],
             'finance' => [
                 'title' => 'Finance Settings',
-                'desc' => 'Currency, payment channels, invoice/receipt numbering, approval ceilings & refund rules.',
+                'desc' => 'Billing, Shifts & Ceilings',
                 'permission' => 'settings.finance',
                 'icon' => 'cash',
                 'accent' => 'bg-amber-50 text-amber-700',
             ],
             'tariffs' => [
                 'title' => 'Service Tariffs & Pricing',
-                'desc' => 'Master fee catalog (Consultation, Intake Kit, Monthly Stay, Labs) and per-centre VIP/Standard price overrides.',
+                'desc' => 'Service Fees & Centre Pricing',
                 'permission' => 'settings.finance',
                 'icon' => 'tag',
                 'accent' => 'bg-teal-50 text-[#0F766E]',
             ],
             'clinical' => [
                 'title' => 'Clinical Settings',
-                'desc' => 'PIMIFO assessment defaults, treatment durations, medication controls & discharge rules.',
+                'desc' => 'PIMIFO, MAR & Discharge Rules',
                 'permission' => 'settings.clinical',
                 'icon' => 'heart',
                 'accent' => 'bg-rose-50 text-rose-700',
             ],
             'hr' => [
                 'title' => 'HR Settings',
-                'desc' => 'Employment types, attendance policies, leave entitlements, and payroll deduction rates.',
+                'desc' => 'Attendance, Leave & Payroll',
                 'permission' => 'settings.hr',
                 'icon' => 'briefcase',
                 'accent' => 'bg-cyan-50 text-cyan-700',
             ],
             'inventory' => [
                 'title' => 'Inventory Settings',
-                'desc' => '4-store categories, units, reorder thresholds, FIFO expiry locks & valuation methods.',
+                'desc' => '4-Store Categories & Expiry',
                 'permission' => 'settings.inventory',
                 'icon' => 'cube',
                 'accent' => 'bg-orange-50 text-orange-700',
             ],
             'notifications' => [
                 'title' => 'Notifications',
-                'desc' => 'In-app alerts, SMTP email configuration, SMS/WhatsApp templates & escalation rules.',
+                'desc' => 'Alerts, SMTP & Escalations',
                 'permission' => 'settings.notifications',
                 'icon' => 'bell',
                 'accent' => 'bg-fuchsia-50 text-fuchsia-700',
             ],
             'security' => [
                 'title' => 'Security Settings',
-                'desc' => 'Password policy, session timeout, login throttling, active sessions & audit logging.',
+                'desc' => 'Passwords, Sessions & Audit',
                 'permission' => 'settings.security',
                 'icon' => 'lock',
                 'accent' => 'bg-red-50 text-red-700',
             ],
             'system' => [
                 'title' => 'System & Maintenance',
-                'desc' => 'Application health, database metrics, cache management, backup policy & error logs.',
+                'desc' => 'Health, Cache & Backups',
                 'permission' => 'settings.system',
                 'icon' => 'server',
                 'accent' => 'bg-slate-100 text-slate-700',
@@ -323,7 +327,7 @@ class SettingsCenterController extends Controller
         ] : [];
 
         $companyProfile = $category === 'company_profile'
-            ? app(\App\Services\CompanyProfileService::class)->get()
+            ? app(CompanyProfileService::class)->get()
             : null;
 
         return view('settings.category', compact(
@@ -729,8 +733,8 @@ class SettingsCenterController extends Controller
 
         if ($request->boolean('remove_logo')) {
             $oldPath = (string) AppSetting::getVal('institution_logo_path', '');
-            if ($oldPath !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+            if ($oldPath !== '' && Storage::disk('public')->exists($oldPath)) {
+                Storage::disk('public')->delete($oldPath);
             }
             AppSetting::updateOrCreate(
                 ['key' => 'institution_logo_path'],
@@ -746,8 +750,8 @@ class SettingsCenterController extends Controller
         ]);
 
         $oldPath = (string) AppSetting::getVal('institution_logo_path', '');
-        if ($oldPath !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+        if ($oldPath !== '' && Storage::disk('public')->exists($oldPath)) {
+            Storage::disk('public')->delete($oldPath);
         }
 
         $file = $request->file('company_logo');
@@ -764,12 +768,12 @@ class SettingsCenterController extends Controller
         return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Official Company Logo updated for all Invoices & Receipts.');
     }
 
-    public function serveLogo(): \Symfony\Component\HttpFoundation\Response
+    public function serveLogo(): Response
     {
         $path = (string) AppSetting::getVal('institution_logo_path', '');
-        abort_if($path === '' || ! \Illuminate\Support\Facades\Storage::disk('public')->exists($path), 404);
+        abort_if($path === '' || ! Storage::disk('public')->exists($path), 404);
 
-        return \Illuminate\Support\Facades\Storage::disk('public')->response($path, null, [
+        return Storage::disk('public')->response($path, null, [
             'Cache-Control' => 'public, max-age=86400',
         ]);
     }

@@ -8,17 +8,17 @@
     $intakeIdsShown = [];
     $todayDate = today();
     $aging = $agingStats ?? ['not_invoiced' => 0, 'current' => 0, 'overdue_30' => 0, 'overdue_60' => 0, 'payment_plan' => 0, 'overdue_amount' => 0];
-    $debtorCount = $approvedIntakesAwaitingFinance->count() + $openDebtorInvoices->reject(fn ($inv) => $inv->agreement?->admission_intake_id && $approvedIntakesAwaitingFinance->contains('id', $inv->agreement->admission_intake_id))->count();
+    $debtorCount = $approvedIntakesAwaitingFinance->count() + ($openDebtorInvoices instanceof \Illuminate\Pagination\LengthAwarePaginator ? $openDebtorInvoices->total() : $openDebtorInvoices->count());
     $activeFilter = $debtFilter ?? 'all';
     $qSearch = $search ?? '';
 @endphp
 
 <div class="max-w-7xl mx-auto space-y-4 pb-12">
-    {{-- Clean Enterprise Header --}}
+    {{-- Compact Enterprise Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-bold text-[#0F172A]">{{ __('shms.cash_dashboard_title') }}</h1>
-            <p class="text-xs text-slate-500 mt-0.5">{{ today()->format('D, d M Y') }} &middot; {{ $sw ? 'Simamia invoice, risiti za thermal, madeni na malipo ya wateja.' : 'Manage invoices, thermal receipts, client balances & payment schemes.' }}</p>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-600">{{ today()->format('d M Y') }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
             @if($activeShift)
@@ -76,6 +76,32 @@
             <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ __('shms.cash_total_liabilities_held') }}</div>
             <div class="mt-1.5 font-mono text-xl font-extrabold text-slate-700">{{ $currency }} {{ number_format($summary['total_liabilities_held'], 0) }}</div>
             <div class="mt-1 text-[11px] text-slate-500">{{ __('shms.cash_liability_not_income') }}</div>
+        </div>
+    </div>
+
+    {{-- Chart #3 (Payment Method Mix Donut) + 7-Day Collections Bar --}}
+    <div class="grid md:grid-cols-2 gap-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">{{ __('shms.cash_method_summary') }}</h2>
+                <span class="font-mono text-[11px] text-slate-400">MTD</span>
+            </div>
+            @php
+                $mixTotal = collect($paymentMixSegments ?? [])->sum('value');
+            @endphp
+            <x-charts.donut
+                :segments="$paymentMixSegments ?? []"
+                :centerValue="$mixTotal >= 1000000 ? round($mixTotal/1000000, 1).'M' : ($mixTotal >= 1000 ? round($mixTotal/1000).'k' : number_format($mixTotal))"
+                :centerLabel="$currency"
+                :size="92"
+            />
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">{{ $sw ? 'Makusanyo ya Siku 7' : '7-Day Collections' }}</h2>
+                <span class="font-mono text-[11px] text-slate-400">{{ $currency }}</span>
+            </div>
+            <x-charts.bar-group :items="$collections7dBars ?? []" mode="vertical" :height="98" />
         </div>
     </div>
 
@@ -295,6 +321,12 @@
                 </tbody>
             </table>
         </div>
+        @if($openDebtorInvoices instanceof \Illuminate\Pagination\LengthAwarePaginator && $openDebtorInvoices->hasPages())
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="text-slate-500">{{ $openDebtorInvoices->firstItem() }}–{{ $openDebtorInvoices->lastItem() }} / {{ $openDebtorInvoices->total() }}</span>
+                {{ $openDebtorInvoices->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- Approved Refunds Ready to Disburse (Only shown if pending) --}}

@@ -47,14 +47,14 @@
     {{-- Top Controls --}}
     <div class="no-print flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-4">
         <div class="flex items-center gap-3">
-            <a href="{{ route('clients.show', $client) }}" class="text-xs font-semibold text-[#0B1F3A] hover:underline">&larr; {{ __('shms.back_to_emr') }}</a>
-            <a href="{{ route('reports.hub') }}" class="text-xs font-semibold text-slate-500 hover:text-[#0B1F3A]">{{ __('shms.nav_reports') }}</a>
+            <a href="{{ route('clients.show', $client) }}" class="text-xs font-semibold text-[#0F172A] hover:underline">&larr; {{ __('shms.back_to_emr') }}</a>
+            <a href="{{ route('reports.hub') }}" class="text-xs font-semibold text-slate-500 hover:text-[#0F172A]">{{ __('shms.nav_reports') }}</a>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('reports.parent', ['client' => $client->id, 'include_fees' => $includeFee ? 0 : 1]) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 {{ $includeFee ? __('shms.hide_fee_statement') : __('shms.include_fee_statement') }}
             </a>
-            <button type="button" onclick="window.print()" class="px-4 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] text-white text-xs font-bold cursor-pointer">
+            <button type="button" onclick="window.print()" class="px-4 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                 {{ __('shms.print_save_pdf') }}
             </button>
@@ -76,7 +76,7 @@
     {{-- Dispatch Panel --}}
     <div class="no-print bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide flex items-center gap-1.5">
+            <h2 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide flex items-center gap-1.5">
                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                 {{ __('shms.dispatch_panel_heading') }}
             </h2>
@@ -114,13 +114,13 @@
     </div>
 
     {{-- Printable Report --}}
-    <article class="report-print-card relative bg-white border-2 border-[#0B1F3A] rounded-2xl overflow-hidden shadow-sm">
+    <article class="report-print-card relative bg-white border-2 border-[#0F172A] rounded-2xl overflow-hidden shadow-sm">
         @if($isDraft)
             <div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden" aria-hidden="true">
                 <span class="text-5xl sm:text-7xl font-extrabold tracking-widest text-slate-900/[0.06] rotate-[-28deg] whitespace-nowrap select-none">{{ __('shms.report_draft_preview') }}</span>
             </div>
         @endif
-        <div class="bg-[#0B1F3A] text-white p-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="bg-[#0F172A] text-white p-6 flex flex-wrap items-center justify-between gap-4">
             <div>
                 <div class="text-[11px] font-mono uppercase tracking-widest text-teal-300">{{ __('shms.report_code') }} &bull; {{ __('shms.report_title_RPT_01') }}</div>
                 <h1 class="text-xl sm:text-2xl font-extrabold mt-1">SHMS — {{ __('shms.report_header_title') }}</h1>
@@ -146,7 +146,7 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ __('shms.attendance_roll_call') }}</div>
-                    <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $report['attendance_pct'] }}%</div>
+                    <div class="text-2xl font-extrabold font-mono text-[#0F172A]">{{ $report['attendance_pct'] }}%</div>
                 </div>
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ __('shms.sessions_attended') }}</div>
@@ -154,22 +154,22 @@
                 </div>
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ __('shms.therapy_progress') }}</div>
-                    <div class="text-2xl font-extrabold font-mono text-[#0B1F3A]">{{ $report['avg_progress'] ? $report['avg_progress'] . '/5' : 'N/A' }}</div>
+                    <div class="text-2xl font-extrabold font-mono text-[#0F172A]">{{ $report['avg_progress'] ? $report['avg_progress'] . '/5' : 'N/A' }}</div>
                 </div>
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[11px] uppercase text-slate-500 font-semibold">{{ __('shms.assigned_facilitators') }}</div>
-                    <div class="text-xs font-bold text-[#0B1F3A] mt-1">{{ $report['facilitators']->implode(', ') ?: ($adm?->centre?->name ?? __('shms.centre_team')) }}</div>
+                    <div class="text-xs font-bold text-[#0F172A] mt-1">{{ $report['facilitators']->implode(', ') ?: ($adm?->centre?->name ?? __('shms.centre_team')) }}</div>
                 </div>
             </div>
 
             {{-- Medical summary --}}
             <div class="space-y-2">
-                <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
+                <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
                     1. {{ __('shms.medical_wellness') }}
                 </h3>
                 @if(($canViewClinicalVitals ?? false) && $report['latest_vital'])
                     @php $v = $report['latest_vital']; @endphp
-                    <div class="text-xs font-mono bg-teal-50/60 border border-teal-200 rounded-lg p-3 text-[#0B1F3A]">
+                    <div class="text-xs font-mono bg-teal-50/60 border border-teal-200 rounded-lg p-3 text-[#0F172A]">
                         {{ __('shms.vitals') }} ({{ $v->recorded_at->format('d M Y H:i') }}): BP {{ $v->bp_systolic ?? '-' }}/{{ $v->bp_diastolic ?? '-' }} mmHg &bull; {{ __('shms.pulse') }} {{ $v->pulse ?? '-' }} bpm &bull; {{ __('shms.temperature') }} {{ $v->temp_c ?? '-' }}°C &bull; {{ __('shms.weight') }} {{ $v->weight_kg ?? '-' }} kg
                     </div>
                 @endif
@@ -185,12 +185,12 @@
 
             {{-- Psychology parent-safe summaries --}}
             <div class="space-y-2">
-                <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
+                <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
                     2. {{ __('shms.therapy_parent_safe') }}
                 </h3>
                 @forelse($report['therapy_summaries'] as $ts)
                     <div class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-200 text-xs space-y-1">
-                        <div class="flex flex-wrap justify-between gap-2 font-bold text-[#0B1F3A]">
+                        <div class="flex flex-wrap justify-between gap-2 font-bold text-[#0F172A]">
                             <span>{{ $ts['date']?->format('d M Y') }} &bull; {{ __('shms.session_word') }} {{ ucfirst((string) $ts['mode']) }} ({{ $ts['psychologist'] }})</span>
                             <span class="font-mono text-[#0F766E]">{{ __('shms.progress') }}: {{ $ts['progress_score'] }}/5</span>
                         </div>
@@ -205,13 +205,13 @@
             {{-- Sessions & behavior --}}
             <div class="grid sm:grid-cols-2 gap-4">
                 <div class="space-y-2">
-                    <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
+                    <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
                         3. {{ __('shms.program_classes') }}
                     </h3>
                     <div class="space-y-1.5 text-xs">
                         @forelse($report['recent_sessions'] as $att)
                             <div class="p-2 rounded bg-slate-50 border border-slate-100 flex justify-between gap-2">
-                                <span class="font-medium text-[#0B1F3A]">{{ $att->session?->topic }}</span>
+                                <span class="font-medium text-[#0F172A]">{{ $att->session?->topic }}</span>
                                 <span class="font-mono text-slate-500 whitespace-nowrap">{{ $att->session?->session_date?->format('d M Y') }}</span>
                             </div>
                         @empty
@@ -220,14 +220,14 @@
                     </div>
                 </div>
                 <div class="space-y-2">
-                    <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
+                    <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide border-b border-slate-200 pb-1">
                         4. {{ __('shms.behavior_milestones') }}
                     </h3>
                     <div class="space-y-1.5 text-xs">
                         @forelse($report['behavior_milestones'] as $bi)
                             <div class="p-2 rounded bg-slate-50 border border-slate-100">
                                 <span class="font-bold uppercase text-[10px] {{ $bi->category === 'milestone' ? 'text-emerald-700' : 'text-amber-700' }}">[{{ $bi->category }}]</span>
-                                <span class="font-semibold text-[#0B1F3A]">{{ $bi->title }}</span>
+                                <span class="font-semibold text-[#0F172A]">{{ $bi->title }}</span>
                                 @if($bi->description)<span class="text-slate-700"> — {{ $bi->description }}</span>@endif
                             </div>
                         @empty
@@ -240,11 +240,11 @@
             {{-- Fee summary --}}
             @if($report['include_fee_summary'])
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide">
+                    <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide">
                         5. {{ __('shms.fee_summary') }}
                     </h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs font-mono">
-                        <div>{{ __('shms.total_billed') }}: <strong class="text-[#0B1F3A]">TZS {{ number_format($fee['total_billed']) }}</strong></div>
+                        <div>{{ __('shms.total_billed') }}: <strong class="text-[#0F172A]">TZS {{ number_format($fee['total_billed']) }}</strong></div>
                         <div>{{ __('shms.total_paid') }}: <strong class="text-emerald-700">TZS {{ number_format($fee['total_paid']) }}</strong></div>
                         <div>{{ __('shms.balance_due') }}: <strong class="{{ $fee['balance_due'] > 0 ? 'text-red-700' : 'text-emerald-700' }}">TZS {{ number_format($fee['balance_due']) }}</strong></div>
                     </div>
@@ -273,7 +273,7 @@
 
     {{-- Dispatch audit history --}}
     <div class="no-print bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-2">
-        <h3 class="font-bold text-[#0B1F3A] text-xs uppercase tracking-wide">{{ __('shms.dispatch_audit_trail') }}</h3>
+        <h3 class="font-bold text-[#0F172A] text-xs uppercase tracking-wide">{{ __('shms.dispatch_audit_trail') }}</h3>
         @forelse($dispatchLogs as $dl)
             <div class="text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex flex-wrap justify-between gap-2">
                 <span>

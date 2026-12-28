@@ -16,7 +16,12 @@
 <body class="min-h-screen bg-slate-100 font-sans antialiased text-slate-900">
 @php
     $locale = app()->getLocale();
-    $groupedDemos = $demoUsers->groupBy(fn ($u) => $u->roleEnum()->tierGroup());
+    $tierByRole = [
+        'top_director' => 'hq', 'manager' => 'hq', 'program_manager' => 'hq', 'assistant_manager' => 'hq', 'accountant' => 'hq',
+        'head_supervisor' => 'centre', 'assistant_supervisor' => 'centre', 'cook' => 'centre',
+        'doctor' => 'clinical', 'nurse' => 'clinical', 'psychologist' => 'clinical', 'counsellor' => 'clinical',
+    ];
+    $groupedDemos = $demoUsers->groupBy(fn ($u) => $tierByRole[$u->role_key instanceof \BackedEnum ? (string) $u->role_key->value : (string) $u->role_key] ?? 'centre');
     $showDemos = $demoEnabled && $demoUsers->isNotEmpty();
 @endphp
 

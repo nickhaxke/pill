@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\UserRole;
 use App\Models\User;
 use App\Services\AuthorizationService;
 use Illuminate\Http\Request;
@@ -63,6 +62,16 @@ class NavigationRegistry
             $doctorTab = ($req->filled('admission_id') || $req->filled('client_id')) ? 'residents' : 'arrivals';
         }
 
+        // Pure role detection (must come before use in cook labels and elsewhere)
+        $hasPsychOrCounselling = $has('clinical.psychology') || $has('clinical.counselling');
+        $isCounsellingLabel = $has('clinical.counselling') && ! $has('clinical.psychology');
+        $isPureDoctor = $has('clinical.doctor')
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling']);
+        $isPureNurse = $has('clinical.nurse')
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.doctor', 'clinical.psychology', 'clinical.counselling']);
+        $isPurePsych = $hasPsychOrCounselling
+            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.override', 'clinical.doctor', 'clinical.nurse', 'finance.billing', 'inventory.manage', 'kitchen.manage']);
+
         // Default inventory category filter for dedicated kitchen/pharmacy specialists
         $inventoryParams = [];
         if (! $has('operations.write') && ! $has('admissions.manage') && ! $has('settings.inventory')) {
@@ -73,14 +82,11 @@ class NavigationRegistry
             }
         }
 
-        $hasPsychOrCounselling = $has('clinical.psychology') || $has('clinical.counselling');
-        $isCounsellingLabel = $has('clinical.counselling') && ! $has('clinical.psychology');
-        $isPureDoctor = $has('clinical.doctor')
-            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling']);
-        $isPureNurse = $has('clinical.nurse')
-            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.write', 'clinical.doctor', 'clinical.psychology', 'clinical.counselling']);
-        $isPurePsych = $hasPsychOrCounselling
-            && ! $hasAny(['reception.manage', 'admissions.manage', 'admissions.approve', 'operations.override', 'clinical.doctor', 'clinical.nurse', 'finance.billing', 'inventory.manage', 'kitchen.manage']);
+        // Cook-specific sidebar labels (Stage 1: Cook sees Kitchen Food Store & Kitchen Requests)
+        $isCook = $has('kitchen.manage')
+            && ! $hasAny(['operations.write', 'admissions.manage', 'settings.inventory', 'clinical.doctor', 'clinical.nurse', 'clinical.psychology', 'clinical.counselling', 'finance.billing']);
+        $inventoryStockLabel = $isCook ? __('shms.kitchen_food_store') : ($isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'));
+        $requisitionsLabel = $isCook ? __('shms.kitchen_requests') : __('shms.nav_sub_inv_requisitions');
 
         $canViewReports = $hasAny([
             'clients.view',
@@ -275,7 +281,7 @@ class NavigationRegistry
                 'items' => [
                     [
                         'key' => 'inventory_stock',
-                        'label' => $isPureNurse ? __('shms.pharmacy_stock') : __('shms.nav_sub_inv_stock'),
+                        'label' => $inventoryStockLabel,
                         'url' => route('inventory.index', $inventoryParams),
                         'route' => 'inventory.index',
                         'permission' => 'inventory.manage',
@@ -293,7 +299,7 @@ class NavigationRegistry
                     ],
                     [
                         'key' => 'requisitions_expenses',
-                        'label' => __('shms.nav_sub_inv_requisitions'),
+                        'label' => $requisitionsLabel,
                         'url' => route('requisitions.index'),
                         'route' => 'requisitions.index',
                         'permission' => 'finance.billing|finance.requisitions.endorse|inventory.manage|kitchen.manage|operations.write',

@@ -57,19 +57,13 @@
 
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
 
-    {{-- Clean Page Header --}}
+    {{-- Compact ERP Page Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div class="flex items-center gap-2.5">
             <h1 class="text-xl font-extrabold text-[#0F172A] tracking-tight">
                 {{ $isPureCook ? ($sw ? 'Stoo ya Chakula (Jiko)' : 'Kitchen Food Store') : __('shms.nav_inventory') }}
             </h1>
-            <p class="text-xs text-slate-500 mt-0.5">
-                @if($isPureCook)
-                    {{ $sw ? 'Orodha ya salio la stoo ya jiko na ukaguzi (Reconcile). Matumizi ya kila siku yanawekwa kwenye Meal Service.' : 'Kitchen stock balances & physical stock reconciliation. Daily cooking usage is recorded under Meal Service.' }}
-                @else
-                    {{ $sw ? 'Usimamizi wa stoo zote, miamala ya kuingia/kutoka, ukaguzi wa mizigo na uhamisho.' : 'Central stock register, stock movements, expiry locks, physical stock-takes & transfers.' }}
-                @endif
-            </p>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">{{ $totalItemsCount }}</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -139,6 +133,27 @@
             </div>
         @endif
     </div>
+
+    {{-- Chart #7b: Stock Health Bar (Healthy vs Low vs Out-of-Stock) --}}
+    @php
+        $outStockCnt = $items->filter(fn ($it) => (float) $it->current_stock <= 0)->count();
+        $lowOnlyCnt = max(0, (int) $lowCount - $outStockCnt);
+        $healthyCnt = max(0, (int) $totalItemsCount - (int) $lowCount);
+        $stockHealthBars = [
+            ['label' => $sw ? 'Sawa (Healthy)' : 'Healthy Stock', 'value' => $healthyCnt, 'max' => max(1, (int) $totalItemsCount), 'meta' => $healthyCnt . '/' . $totalItemsCount, 'tone' => 'teal'],
+            ['label' => $sw ? 'Zimepungua (Low)' : 'Low Stock', 'value' => $lowOnlyCnt, 'max' => max(1, (int) $totalItemsCount), 'meta' => (string) $lowOnlyCnt, 'tone' => 'amber'],
+            ['label' => $sw ? 'Zimeisha (Out)' : 'Out of Stock', 'value' => $outStockCnt, 'max' => max(1, (int) $totalItemsCount), 'meta' => (string) $outStockCnt, 'tone' => 'red'],
+        ];
+    @endphp
+    @if($totalItemsCount > 0)
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">{{ $sw ? 'Afya ya Stoo' : 'Stock Health' }}</h2>
+                <span class="font-mono text-[11px] text-slate-400">{{ $totalItemsCount }} {{ $sw ? 'bidhaa' : 'items' }}</span>
+            </div>
+            <x-charts.bar-group :items="$stockHealthBars" mode="horizontal" />
+        </div>
+    @endif
 
     {{-- Expiry Alert Banner (Only when expiring batches exist) --}}
     @if($scopedExpiring->isNotEmpty())

@@ -28,7 +28,7 @@
 <div class="max-w-7xl mx-auto space-y-5 pb-16 lg:pb-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-[#0B1F3A]">{{ __('shms.nav_settings') }}</h1>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A]">{{ __('shms.nav_settings') }}</h1>
             <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.set_subtitle') }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -47,13 +47,13 @@
 
     {{-- Tabs --}}
     <div class="bg-white border border-slate-200 rounded-xl p-1.5 flex flex-wrap items-center gap-1 text-xs" role="tablist" aria-label="{{ __('shms.nav_settings') }}">
-        <a role="tab" aria-selected="{{ $tab === 'lookups' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'lookups', 'group' => $activeGroup]) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'lookups' ? 'bg-[#0B1F3A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
+        <a role="tab" aria-selected="{{ $tab === 'lookups' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'lookups', 'group' => $activeGroup]) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'lookups' ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
             {{ __('shms.set_master_lookups') }}
         </a>
-        <a role="tab" aria-selected="{{ $tab === 'centres' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'centres']) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'centres' ? 'bg-[#0B1F3A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
+        <a role="tab" aria-selected="{{ $tab === 'centres' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'centres']) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'centres' ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
             {{ __('shms.set_centres_beds') }}
         </a>
-        <a role="tab" aria-selected="{{ $tab === 'policies' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'policies']) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'policies' ? 'bg-[#0B1F3A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
+        <a role="tab" aria-selected="{{ $tab === 'policies' ? 'true' : 'false' }}" href="{{ route('settings.index', ['tab' => 'policies']) }}" class="px-3.5 py-2 min-h-[36px] inline-flex items-center rounded-lg font-bold {{ $tab === 'policies' ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-50' }}">
             {{ __('shms.set_fees_policies') }}
         </a>
     </div>
@@ -78,7 +78,7 @@
             <div class="lg:col-span-3 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="text-sm font-bold text-[#0B1F3A]">{{ $groupLabel($activeGroup) }}</h2>
+                        <h2 class="text-sm font-bold text-[#0F172A]">{{ $groupLabel($activeGroup) }}</h2>
                         <p class="text-[11px] text-slate-500">{{ $lookups->total() }} {{ __('shms.inv_items') }}</p>
                     </div>
                     <button type="button" onclick="openLookupDrawer(null)" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer shrink-0">
@@ -119,7 +119,7 @@
                                 @forelse($lookups as $item)
                                     <tr class="hover:bg-slate-50/50">
                                         <td class="py-2.5 px-4 font-mono text-slate-500">{{ $item->code }}</td>
-                                        <td class="py-2.5 px-4 font-semibold text-[#0B1F3A]">{{ $item->label_en }}</td>
+                                        <td class="py-2.5 px-4 font-semibold text-[#0F172A]">{{ $item->label_en }}</td>
                                         <td class="py-2.5 px-4 text-slate-600">{{ $item->label_sw }}</td>
                                         @if($activeGroup === 'stay_program')
                                             <td class="py-2.5 px-4 font-mono font-bold text-[#0F766E]">{{ __('shms.set_months_value', ['count' => $item->meta['months'] ?? 3]) }}</td>
@@ -178,7 +178,7 @@
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-sm font-bold text-[#0B1F3A]">{{ __('shms.set_centres_beds_matrix') }}</h2>
+                    <h2 class="text-sm font-bold text-[#0F172A]">{{ __('shms.set_centres_beds_matrix') }}</h2>
                     <p class="text-[11px] text-slate-500">{{ __('shms.set_centres_beds_hint') }}</p>
                 </div>
                 <button type="button" onclick="openShmsDrawer('addCentreDrawer')" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
@@ -201,8 +201,8 @@
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="font-mono font-bold px-2 py-0.5 rounded bg-[#0B1F3A] text-white">{{ $c->code }}</span>
-                                <h3 class="font-bold text-base text-[#0B1F3A]">{{ $c->name }}</h3>
+                                <span class="font-mono font-bold px-2 py-0.5 rounded bg-[#0F172A] text-white">{{ $c->code }}</span>
+                                <h3 class="font-bold text-base text-[#0F172A]">{{ $c->name }}</h3>
                                 <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold uppercase text-slate-600">{{ $tierLabels[$c->tier] ?? strtoupper((string) $c->tier) }}</span>
                             </div>
                             <div class="text-[11px] text-slate-500 mt-1">{{ $c->region }} &bull; {{ __('shms.set_beds_summary', ['occupied' => $occupied, 'available' => $available, 'maintenance' => $maintenance]) }}</div>
@@ -231,7 +231,7 @@
                                 <span class="font-mono">{{ $occupied }} / {{ $totalBeds > 0 ? $totalBeds : 0 }} ({{ $occupiedPct }}%)</span>
                             </div>
                             <div class="h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
-                                <div class="h-full rounded-full bg-[#0B1F3A]" style="width: {{ $occupiedPct }}%"></div>
+                                <div class="h-full rounded-full bg-[#0F172A]" style="width: {{ $occupiedPct }}%"></div>
                             </div>
                         </div>
                     </div>
@@ -279,7 +279,7 @@
             <div class="grid lg:grid-cols-2 gap-5">
                 <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-labelledby="setPoliciesHeading">
                     <div class="border-b border-slate-100 pb-2">
-                        <h2 id="setPoliciesHeading" class="font-bold text-[#0B1F3A] text-sm uppercase">{{ __('shms.set_system_gate_policies') }}</h2>
+                        <h2 id="setPoliciesHeading" class="font-bold text-[#0F172A] text-sm uppercase">{{ __('shms.set_system_gate_policies') }}</h2>
                         <p class="text-[11px] text-slate-500 mt-0.5">{{ __('shms.set_policies_hint') }}</p>
                     </div>
                     @forelse($policies as $pol)
@@ -323,14 +323,14 @@
 
                 <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-labelledby="setTariffsHeading">
                     <div class="border-b border-slate-100 pb-2">
-                        <h2 id="setTariffsHeading" class="font-bold text-[#0B1F3A] text-sm uppercase">{{ __('shms.set_default_service_fees_tzs') }}</h2>
+                        <h2 id="setTariffsHeading" class="font-bold text-[#0F172A] text-sm uppercase">{{ __('shms.set_default_service_fees_tzs') }}</h2>
                     </div>
                     @foreach($tariffs as $t)
                         @php $catKey = 'tar_cat_' . $t->category; @endphp
                         <div class="flex items-center justify-between gap-3 py-1.5 border-b border-slate-100 last:border-0 text-xs">
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="font-mono font-bold text-[#0B1F3A]">{{ $t->code }}</span>
+                                    <span class="font-mono font-bold text-[#0F172A]">{{ $t->code }}</span>
                                     <span class="text-slate-700">{{ $t->name }}</span>
                                 </div>
                                 <span class="text-[10px] text-slate-400">{{ \Illuminate\Support\Facades\Lang::has('shms.' . $catKey) ? __($catKey) : ucfirst(str_replace('_', ' ', (string) $t->category)) }}</span>
@@ -345,7 +345,7 @@
             {{-- Per-Centre Fee Overrides --}}
             <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-labelledby="setOverridesHeading">
                 <div class="border-b border-slate-100 pb-2">
-                    <h2 id="setOverridesHeading" class="font-bold text-[#0B1F3A] text-sm uppercase">{{ __('shms.set_per_centre_price_overrides_leave_bla') }}</h2>
+                    <h2 id="setOverridesHeading" class="font-bold text-[#0F172A] text-sm uppercase">{{ __('shms.set_per_centre_price_overrides_leave_bla') }}</h2>
                     <p class="text-[11px] text-slate-500 mt-0.5">{{ __('shms.set_overrides_hint') }}</p>
                 </div>
                 <div class="overflow-x-auto">
@@ -363,7 +363,7 @@
                         <tbody class="divide-y divide-slate-100">
                             @foreach($tariffs as $t)
                                 <tr>
-                                    <td class="py-2 px-3 font-semibold text-[#0B1F3A]"><span class="font-mono">{{ $t->code }}</span> &bull; {{ $t->name }}</td>
+                                    <td class="py-2 px-3 font-semibold text-[#0F172A]"><span class="font-mono">{{ $t->code }}</span> &bull; {{ $t->name }}</td>
                                     <td class="py-2 px-3 text-right font-mono text-slate-500">{{ number_format($t->default_price) }}</td>
                                     @foreach($centres as $c)
                                         @php $ov = $t->centreOverrides->firstWhere('centre_id', $c->id); @endphp
@@ -518,7 +518,7 @@
             </div>
             <div class="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button type="button" onclick="closeShmsDrawer('addBedDrawer')" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 font-semibold cursor-pointer">{{ __('shms.cancel') }}</button>
-                <button type="submit" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0B1F3A] hover:bg-[#132D52] text-white font-bold cursor-pointer">+ {{ __('shms.set_add_bed') }}</button>
+                <button type="submit" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F172A] hover:bg-[#132D52] text-white font-bold cursor-pointer">+ {{ __('shms.set_add_bed') }}</button>
             </div>
         </form>
     </div>

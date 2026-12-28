@@ -6,9 +6,11 @@
 @php $userId = (int) auth()->id(); @endphp
 
 <div class="max-w-6xl mx-auto space-y-5">
-    <div class="bg-white border border-slate-200 rounded-2xl p-5">
-        <h1 class="text-xl font-extrabold text-[#0F172A]">{{ __('shms.approvals_inbox_title') }}</h1>
-        <p class="text-xs text-slate-500 mt-0.5">{{ __('shms.approvals_inbox_sub') }}</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+            <h1 class="text-xl font-extrabold text-[#0F172A]">{{ __('shms.approvals_inbox_title') }}</h1>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-600">SoD</span>
+        </div>
     </div>
 
     {{-- 1A. Controlled Emergency Bypass Authorizations (Doctor Confirmed + admissions.approve) --}}

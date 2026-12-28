@@ -1,1058 +1,804 @@
 @extends('layouts.app')
 
-@section('title', __('shms.nav_reception') . ' — SHMS')
+@section('title', __('shms.rec_page_title') . ' — SHMS')
 
 @section('content')
 @php
-    $sw = app()->getLocale() === 'sw';
     $locale = app()->getLocale();
-    $canWaive = auth()->user()->roleEnum()->canManageGovernance();
-    $oldSubstances = old('substances_used', []);
-    if (!is_array($oldSubstances)) {
-        $oldSubstances = [];
-    }
-    $prefillCentreId = old('centre_id', $selectedInquiry?->centre_id ?? $accessibleCentres->first()?->id);
-    $prefillCallerName = old('caller_name', $selectedInquiry?->caller_name ?? '');
-    $prefillCallerPhone = old('caller_phone', $selectedInquiry?->caller_phone ?? '');
-    $prefillRelation = old('relationship', $selectedInquiry?->relationship ?? '');
-    $prefillAlias = old('alias_name', $selectedInquiry?->client_alias ?? '');
-    $prefillNotes = old('notes', $selectedInquiry?->notes ?? '');
-    $inquiryStatusLabels = [
-        'new' => __('shms.inq_status_new'),
-        'consulted' => __('shms.inq_status_consulted'),
-        'admitted' => __('shms.status_admitted'),
-        'closed' => __('shms.closed'),
-    ];
-    $billingClearLabels = [
-        'unpaid' => __('shms.consult_fee_unpaid'),
-        'paid' => __('shms.consult_fee_paid'),
-        'waived' => __('shms.status_waived'),
-    ];
-    $consultStatusLabels = [
-        'waiting_payment' => __('shms.waiting_payment_label'),
-        'triage_ready' => __('shms.triage'),
-        'in_consultation' => __('shms.status_in_consultation'),
-        'completed' => __('shms.cleared'),
-        'converted_to_admission' => __('shms.status_admitted'),
-    ];
+    $user = auth()->user();
+    $clientPrefill = $resumeIntake?->client ?? $selectedReturningClient;
+    $guardianPrefill = $clientPrefill?->primaryGuardian;
+    $arrivalModeDefault = old('arrival_mode', $resumeIntake?->arrival_mode ?? 'with_guardian');
+    $centreDefault = old('centre_id', $resumeIntake?->centre_id ?? $selectedInquiry?->centre_id ?? $activeCentre?->id ?? $accessibleCentres->first()?->id);
+
+    $stageBadge = fn (string $st): string => match ($st) {
+        'emergency_hold' => 'bg-red-100 text-[#DC2626] ring-1 ring-red-200',
+        'admitted' => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
+        'ready_for_bed' => 'bg-teal-50 text-[#0D9488] ring-1 ring-teal-200',
+        'approved_awaiting_finance', 'awaiting_gm_decision', 'awaiting_recommendation' => 'bg-amber-50 text-[#D97706] ring-1 ring-amber-200',
+        'not_approved', 'withdrawn', 'external_medical_referral' => 'bg-slate-200 text-slate-700',
+        default => 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
+    };
 @endphp
 
-<div class="space-y-4">
-    {{-- Compact Toolbar + View Switcher --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
+<div class="max-w-[1400px] mx-auto space-y-5">
+    {{-- Compact ERP Header --}}
+    <div class="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-            <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-xs font-semibold">
-                <a href="{{ route('reception.index', ['tab' => 'queue']) }}" aria-current="{{ $tab === 'queue' ? 'page' : 'false' }}"
-                   class="px-3 py-1.5 rounded-md transition {{ $tab === 'queue' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">
-                    {{ __('shms.queue') }}
-                    <span class="ml-1 font-mono text-[11px] opacity-75">{{ $consultations->total() }}</span>
-                </a>
-                <a href="{{ route('reception.index', ['tab' => 'inquiries']) }}" aria-current="{{ $tab === 'inquiries' ? 'page' : 'false' }}"
-                   class="px-3 py-1.5 rounded-md transition {{ $tab === 'inquiries' ? 'bg-[#0F172A] text-white' : 'text-slate-600 hover:text-slate-900' }}">
-                    {{ __('shms.inquiries') }}
-                    <span class="ml-1 font-mono text-[11px] opacity-75">{{ $stats['new_inquiries'] }}</span>
-                </a>
-                <a href="{{ route('reception.index', ['tab' => 'intake']) }}" aria-current="{{ $tab === 'intake' ? 'page' : 'false' }}"
-                   class="px-3 py-1.5 rounded-md transition {{ $tab === 'intake' ? 'bg-[#0D9488] text-white' : 'text-[#0F766E] hover:bg-teal-50' }}">
-                    + {{ __('shms.new_intake') }}
-                </a>
-            </div>
-
-            <div class="hidden sm:flex items-center gap-1.5 text-[11px] font-mono">
-                <span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800">{{ __('shms.rec_unpaid') }}: {{ $stats['waiting_payment'] }}</span>
-                <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800">{{ __('shms.triage') }}: {{ $stats['triage_ready'] }}</span>
-                <span class="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800">{{ __('shms.nav_doctor') }}: {{ $stats['in_consultation'] }}</span>
-                <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">{{ __('shms.rec_cleared') }}: {{ $stats['ready_to_admit'] }}</span>
-            </div>
+            <h1 class="text-lg font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.rec_page_title') }}</h1>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                {{ $activeCentre ? $activeCentre->name : __('shms.all_centres') . ' (' . $accessibleCentres->count() . ')' }}
+            </span>
+            <span class="font-mono text-[11px] text-slate-400">{{ today()->format('d M Y') }}</span>
         </div>
 
-        <div class="flex items-center gap-2">
-            @if(session('receipt_payment_id'))
-                <a href="{{ route('billing.receipt', session('receipt_payment_id')) }}" class="px-3 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                    {{ __('shms.receipt') }}
-                </a>
-            @endif
-            @if($tab === 'inquiries')
-                <button type="button" onclick="openShmsDrawer('newInquiryDrawer')" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer">
-                    {{ __('shms.new_inquiry') }}
-                </button>
-            @endif
-            <a href="{{ route('admissions.create') }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold">
-                {{ __('shms.direct_admission') }}
+        {{-- Three Primary Working Areas Switcher --}}
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+            <a href="{{ route('reception.index', ['tab' => 'workspace']) }}"
+               class="px-3.5 py-1.5 rounded-lg transition {{ $tab === 'workspace' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-slate-600 hover:text-[#0F172A]' }}">
+                {{ __('shms.rec_tab_workspace') }}
+            </a>
+            <a href="{{ route('reception.index', ['tab' => 'arrival']) }}"
+               class="px-3.5 py-1.5 rounded-lg transition {{ $tab === 'arrival' ? 'bg-[#0D9488] text-white shadow-2xs' : 'text-slate-600 hover:text-[#0F172A]' }}">
+                + {{ $resumeIntake ? __('shms.rec_resume_draft') : __('shms.rec_tab_arrival') }}
+            </a>
+            <a href="{{ route('reception.index', ['tab' => 'inquiries']) }}"
+               class="px-3.5 py-1.5 rounded-lg transition inline-flex items-center gap-1.5 {{ $tab === 'inquiries' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-slate-600 hover:text-[#0F172A]' }}">
+                <span>{{ __('shms.rec_tab_inquiries') }}</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $tab === 'inquiries' ? 'bg-white/20 text-white' : 'bg-amber-100 text-[#D97706]' }}">
+                    {{ $pipelineCounts['new_inquiries'] }}
+                </span>
             </a>
         </div>
     </div>
 
-    @if($tab === 'queue')
-        {{-- QUEUE-FIRST VIEW: Clean Filter Bar + Dense Intake Table --}}
-        <form method="GET" action="{{ route('reception.index') }}" class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="tab" value="queue">
-            <label for="receptionQueueSearch" class="sr-only">{{ __('shms.search_clients') }}</label>
-            <input id="receptionQueueSearch" type="search" name="q" value="{{ $queueSearch }}" placeholder="{{ __('shms.search_clients') }}"
-                   class="flex-1 min-w-[200px] rounded-lg border border-slate-200 bg-slate-50 focus:bg-white px-3 py-1.5 min-h-[36px] text-xs focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
-            <label for="receptionStage" class="sr-only">{{ __('shms.stage') }}</label>
-            <select id="receptionStage" name="stage" onchange="this.form.submit()" class="rounded-lg border border-slate-200 px-2.5 py-1.5 min-h-[36px] text-xs bg-white font-semibold text-slate-700">
-                <option value="all" @selected($queueStage === 'all')>{{ __('shms.all_stages') }}</option>
-                <option value="waiting_payment" @selected($queueStage === 'waiting_payment')>{{ __('shms.waiting_payment_label') }}</option>
-                <option value="triage_ready" @selected($queueStage === 'triage_ready')>{{ __('shms.triage') }}</option>
-                <option value="in_consultation" @selected($queueStage === 'in_consultation')>{{ __('shms.nav_doctor') }}</option>
-                <option value="completed" @selected($queueStage === 'completed')>{{ __('shms.cleared') }}</option>
-            </select>
-            <label for="receptionDateFrom" class="sr-only">{{ __('shms.date_from') }}</label>
-            <input id="receptionDateFrom" type="date" name="date_from" value="{{ request('date_from') }}" class="rounded-lg border border-slate-200 px-2 py-1.5 min-h-[36px] text-xs bg-white font-mono">
-            <label for="receptionDateTo" class="sr-only">{{ __('shms.date_to') }}</label>
-            <input id="receptionDateTo" type="date" name="date_to" value="{{ request('date_to') }}" class="rounded-lg border border-slate-200 px-2 py-1.5 min-h-[36px] text-xs bg-white font-mono">
-            <button type="submit" class="px-3 py-1.5 min-h-[36px] rounded-lg bg-[#0F172A] text-white text-xs font-semibold cursor-pointer">{{ __('shms.filter') }}</button>
-            @if($queueSearch !== '' || $queueStage !== 'all' || request('date_from') || request('date_to'))
-                <a href="{{ route('reception.index', ['tab' => 'queue']) }}" class="px-2.5 py-1.5 min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50">{{ __('shms.reset') }}</a>
-            @endif
-        </form>
+    @if($tab === 'workspace')
+        {{-- A. RECEPTION DASHBOARD: Maximum 4 KPI Cards --}}
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <a href="{{ route('reception.index', ['tab' => 'workspace', 'stage' => 'today']) }}"
+               class="bg-white border {{ $stageFilter === 'today' ? 'border-[#0F172A] ring-1 ring-[#0F172A]' : 'border-slate-200 hover:border-slate-300' }} rounded-2xl p-4 transition">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ __('shms.rec_kpi_today') }}</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span class="font-mono text-2xl font-extrabold text-[#0F172A]">{{ $pipelineCounts['today'] }}</span>
+                    <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </div>
+            </a>
 
-        <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <a href="{{ route('reception.index', ['tab' => 'workspace', 'stage' => 'in_progress']) }}"
+               class="bg-white border {{ $stageFilter === 'in_progress' ? 'border-[#0D9488] ring-1 ring-[#0D9488]' : 'border-slate-200 hover:border-slate-300' }} rounded-2xl p-4 transition">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ __('shms.rec_kpi_processing') }}</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span class="font-mono text-2xl font-extrabold text-[#0D9488]">{{ $pipelineCounts['in_progress'] }}</span>
+                    <span class="text-[11px] font-semibold text-slate-500">{{ $pipelineCounts['draft'] }} {{ __('shms.intake_stage_draft') }}</span>
+                </div>
+            </a>
+
+            <a href="{{ route('reception.index', ['tab' => 'workspace', 'stage' => 'completed']) }}"
+               class="bg-white border {{ $stageFilter === 'completed' ? 'border-[#0F172A] ring-1 ring-[#0F172A]' : 'border-slate-200 hover:border-slate-300' }} rounded-2xl p-4 transition">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ __('shms.rec_kpi_handovers') }}</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span class="font-mono text-2xl font-extrabold text-[#0F172A]">{{ $pipelineCounts['completed_handovers'] }}</span>
+                    <svg class="w-5 h-5 text-[#0D9488]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+            </a>
+
+            <a href="{{ route('reception.index', ['tab' => 'workspace', 'stage' => 'emergency']) }}"
+               class="rounded-2xl p-4 border transition {{ $pipelineCounts['emergency_alerts'] > 0 ? 'bg-red-50/70 border-red-300 hover:border-red-400' : 'bg-white border-slate-200 hover:border-slate-300' }}">
+                <div class="text-[11px] font-semibold uppercase tracking-wider {{ $pipelineCounts['emergency_alerts'] > 0 ? 'text-[#DC2626]' : 'text-slate-500' }}">{{ __('shms.rec_kpi_emergencies') }}</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span class="font-mono text-2xl font-extrabold {{ $pipelineCounts['emergency_alerts'] > 0 ? 'text-[#DC2626]' : 'text-slate-700' }}">{{ $pipelineCounts['emergency_alerts'] }}</span>
+                    <svg class="w-5 h-5 {{ $pipelineCounts['emergency_alerts'] > 0 ? 'text-[#DC2626]' : 'text-slate-400' }}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                </div>
+            </a>
+        </div>
+
+        {{-- Single Simple Search + 4-Bucket Filter Bar --}}
+        <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5 text-xs font-semibold">
+                @php
+                    $buckets = [
+                        'all' => [__('shms.all_stages'), null],
+                        'needs_action' => [__('shms.rec_bucket_needs_action'), $pipelineCounts['draft']],
+                        'in_progress' => [__('shms.rec_bucket_in_progress'), $pipelineCounts['handed_over']],
+                        'emergency' => [__('shms.rec_kpi_emergencies'), $pipelineCounts['emergency_alerts']],
+                        'completed' => [__('shms.rec_bucket_completed'), $pipelineCounts['completed_closed']],
+                    ];
+                @endphp
+                @foreach($buckets as $key => [$label, $cnt])
+                    @php $isActive = $stageFilter === $key || ($key === 'needs_action' && $stageFilter === 'draft'); @endphp
+                    <a href="{{ route('reception.index', ['tab' => 'workspace', 'stage' => $key, 'q' => $search]) }}"
+                       class="px-3 py-1.5 rounded-lg border transition inline-flex items-center gap-1.5 {{ $isActive ? 'bg-[#0F172A] text-white border-[#0F172A]' : ($key === 'emergency' && ($cnt ?? 0) > 0 ? 'bg-red-50 text-[#DC2626] border-red-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') }}">
+                        <span>{{ $label }}</span>
+                        @if($cnt !== null)
+                            <span class="font-mono text-[10px] px-1.5 rounded {{ $isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700' }}">{{ $cnt }}</span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
+
+            <form method="GET" action="{{ route('reception.index') }}" class="flex items-center gap-2 text-xs lg:w-96">
+                <input type="hidden" name="tab" value="workspace">
+                <input type="hidden" name="stage" value="{{ $stageFilter }}">
+                <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('shms.rec_search_duplicate_placeholder') }}"
+                       class="flex-1 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.filter') }}</button>
+                @if($search !== '' || $stageFilter !== 'all')
+                    <a href="{{ route('reception.index') }}" class="px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50">{{ __('shms.reset') }}</a>
+                @endif
+            </form>
+        </div>
+
+        {{-- Clean 6-Column Arrivals & Handovers Table (Zero Clinical PHI, Zero Wrong-Dept Buttons) --}}
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
-                    <caption class="sr-only">{{ __('shms.queue') }}</caption>
-                    <thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 uppercase text-[11px] text-slate-500 font-semibold">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-semibold">
                         <tr>
-                            <th scope="col" class="px-4 py-2.5">{{ __('shms.visit') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.client_substance') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.triage') }} / {{ __('shms.vitals') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.fee') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.stage') }}</th>
-                            <th scope="col" class="px-4 py-2.5 text-right">{{ __('shms.actions') }}</th>
+                            <th class="px-4 py-3">{{ __('shms.rec_col_ref') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.client') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.rec_col_arrival') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.rec_col_guardian_mode') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.status') }}</th>
+                            <th class="px-4 py-3 text-right">{{ __('shms.actions') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse($consultations as $visit)
-                            @php
-                                $latestVital = $visit->nursingVitals->first();
-                                $assess = $visit->client?->latestAssessment;
-                                $highSuicide = $assess && $assess->isHighSuicideRisk();
-                                $highWithdrawal = $assess && $assess->isHighWithdrawalRisk();
-                            @endphp
+                        @forelse($intakes as $row)
                             <tr class="hover:bg-slate-50/70">
-                                <td class="px-4 py-2.5 font-mono whitespace-nowrap">
-                                    <div class="font-bold text-slate-900">{{ $visit->visit_no }}</div>
-                                    <div class="text-[11px] text-slate-500">{{ $visit->centre?->code }} &bull; {{ $visit->visit_date?->format('d M Y') }}</div>
-                                </td>
-                                <td class="px-3 py-2.5">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <a href="{{ route('clients.show', $visit->client_id) }}" class="font-bold text-slate-900 hover:text-[#0D9488]">
-                                            {{ $visit->client->displayName() }}
-                                        </a>
-                                        @if($highSuicide)
-                                            <span class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold inline-flex items-center gap-1">
-                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-                                                {{ __('shms.suicide_risk_high') }}
-                                            </span>
-                                        @endif
-                                        @if($highWithdrawal)
-                                            <span class="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold inline-flex items-center gap-1">
-                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-                                                {{ __('shms.withdrawal_risk_label') }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <div class="text-[11px] text-teal-700 font-medium">{{ $visit->client->substancesSummary() }}</div>
-                                    @if($visit->client->primaryGuardian)
-                                        <div class="text-[11px] text-slate-500">{{ $visit->client->primaryGuardian->full_name }} ({{ $visit->client->primaryGuardian->phone }})</div>
+                                <td class="px-4 py-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">
+                                    <a href="{{ route('reception.intakes.show', $row) }}" class="hover:text-[#0D9488] hover:underline">{{ $row->intake_ref }}</a>
+                                    <div class="text-[10px] font-normal text-slate-400">{{ $row->centre?->code }}</div>
+                                    @if($row->emergency_flag)
+                                        <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-[#DC2626] text-white text-[9.5px] font-bold">EMERGENCY</span>
                                     @endif
                                 </td>
-                                <td class="px-3 py-2.5">
-                                    <div class="font-mono font-semibold text-slate-700">{{ $visit->recommended_program_months ?? $defaultMonths }}m</div>
-                                    @if($latestVital)
-                                        <div class="text-[10.5px] font-mono text-emerald-700">BP {{ $latestVital->bp_systolic }}/{{ $latestVital->bp_diastolic }} &bull; {{ $latestVital->temp_c }}°C</div>
+                                <td class="px-3 py-3">
+                                    <div class="font-bold text-slate-900">{{ $row->client?->displayName() }}</div>
+                                    <div class="font-mono text-[10.5px] text-slate-500">{{ $row->client?->client_code }} @if($row->client?->phone) &middot; {{ $row->client->phone }} @endif</div>
+                                </td>
+                                <td class="px-3 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                                    <div>{{ $row->arrival_at?->format('d M Y H:i') }}</div>
+                                    <div class="text-[10px] text-slate-400 font-sans">{{ $row->creator?->name ?? 'Reception' }}</div>
+                                </td>
+                                <td class="px-3 py-3">
+                                    @if($row->arrival_mode === 'adult_self_referral')
+                                        <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10.5px] font-semibold">{{ __('shms.rec_mode_self') }}</span>
+                                    @elseif($row->arrival_mode === 'institutional_referral')
+                                        <span class="px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] text-[10.5px] font-semibold">{{ __('shms.rec_mode_referral') }}</span>
+                                    @else
+                                        <div class="font-medium text-slate-800">{{ $row->client?->primaryGuardian?->full_name ?? __('shms.rec_mode_guardian') }}</div>
+                                        @if($row->client?->primaryGuardian?->phone)
+                                            <div class="font-mono text-[10.5px] text-slate-500">{{ $row->client->primaryGuardian->phone }}</div>
+                                        @endif
                                     @endif
                                 </td>
-                                <td class="px-3 py-2.5">
-                                    <div class="font-mono font-bold text-slate-800">TZS {{ number_format((float) $visit->consultation_fee_amount) }}</div>
-                                    <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap {{ in_array($visit->billing_clearance_status, ['paid', 'waived'], true) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
-                                        {{ $billingClearLabels[$visit->billing_clearance_status] ?? ucfirst(str_replace('_', ' ', $visit->billing_clearance_status)) }}
+                                <td class="px-3 py-3 whitespace-nowrap">
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold {{ $stageBadge($row->intake_stage) }}">
+                                        {{ $row->stageLabel() }}
                                     </span>
+                                    <div class="text-[10.5px] text-slate-500 mt-0.5">{{ $row->nextResponsibleDepartment() }}</div>
                                 </td>
-                                <td class="px-3 py-2.5">
-                                    <span class="inline-flex px-2 py-0.5 rounded text-[10.5px] font-semibold uppercase whitespace-nowrap {{ $visit->doctor_reviewed_at ? 'bg-emerald-50 text-emerald-700' : ($visit->consultation_status === 'in_consultation' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700') }}">
-                                        {{ $visit->doctor_reviewed_at ? __('shms.cleared') : ($consultStatusLabels[$visit->consultation_status] ?? ucfirst(str_replace('_', ' ', $visit->consultation_status))) }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-2.5 text-right">
-                                    <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                                        @if($visit->billing_clearance_status === 'unpaid')
-                                            <form method="POST" action="{{ route('reception.consultation.status', $visit) }}" class="inline-flex items-center gap-1">
-                                                @csrf
-                                                <input type="hidden" name="action" value="mark_paid">
-                                                <label class="sr-only" for="payMethod-{{ $visit->id }}">{{ __('shms.payment_method') }}</label>
-                                                <select id="payMethod-{{ $visit->id }}" name="payment_method" class="rounded border border-slate-200 px-1.5 py-1 text-[11px] bg-white">
-                                                    <option value="cash">{{ __('shms.pay_cash') }}</option>
-                                                    <option value="mpesa">{{ __('shms.pay_mpesa') }}</option>
-                                                    <option value="mixx">{{ __('shms.pay_mixx') }}</option>
-                                                    <option value="airtel">{{ __('shms.pay_airtel') }}</option>
-                                                    <option value="bank">{{ __('shms.pay_bank') }}</option>
-                                                </select>
-                                                <button type="submit" class="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer">{{ __('shms.mark_paid') }}</button>
-                                            </form>
-                                            @if($canWaive)
-                                                <form method="POST" action="{{ route('reception.consultation.status', $visit) }}" class="inline"
-                                                      data-confirm="{{ __('shms.confirm_waive_fee_message') }}"
-                                                      data-confirm-title="{{ __('shms.confirm_waive_fee_title') }}"
-                                                      data-confirm-label="{{ __('shms.waive_fee') }}"
-                                                      data-confirm-variant="danger">
-                                                    @csrf
-                                                    <input type="hidden" name="action" value="waive_fee">
-                                                    <input type="hidden" name="reason" value="HQ Intake Waiver">
-                                                    <button type="submit" class="px-2 py-1 rounded border border-amber-300 text-amber-800 text-[11px] font-semibold hover:bg-amber-50 cursor-pointer">{{ __('shms.waive_fee') }}</button>
-                                                </form>
-                                            @endif
-                                        @endif
-
-                                        @if(($visit->billing_clearance_status !== 'unpaid' || !$enforcePaymentGate) && !$visit->requires_doctor_review && $visit->consultation_status !== 'converted_to_admission')
-                                            <form method="POST" action="{{ route('reception.consultation.status', $visit) }}" class="inline"
-                                                  data-confirm="{{ __('shms.confirm_push_doctor_message') }}"
-                                                  data-confirm-title="{{ __('shms.confirm_push_doctor_title') }}"
-                                                  data-confirm-label="{{ __('shms.nav_doctor') }}"
-                                                  data-confirm-variant="primary">
-                                                @csrf
-                                                <input type="hidden" name="action" value="push_to_doctor">
-                                                <button type="submit" class="px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer">
-                                                    &rarr; {{ __('shms.nav_doctor') }}
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        @if($visit->consultation_status !== 'converted_to_admission')
-                                            <a href="{{ route('admissions.create', ['opd_id' => $visit->id]) }}" class="px-2.5 py-1 rounded bg-[#0D9488] text-white text-[11px] font-semibold hover:bg-[#0F766E]">
-                                                {{ __('shms.admit_to_bed') }}
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        @if($row->isEditableByReception())
+                                            <a href="{{ route('reception.index', ['tab' => 'arrival', 'intake_id' => $row->id]) }}"
+                                               class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
+                                                {{ __('shms.rec_resume_draft') }}
                                             </a>
                                         @endif
+                                        @if($row->client_id && $user->hasPermission('clients.view'))
+                                            <a href="{{ route('clients.show', $row->client_id) }}"
+                                               class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold">
+                                                {{ __('shms.client_file') }}
+                                            </a>
+                                        @endif
+                                        <a href="{{ route('reception.intakes.show', $row) }}"
+                                           class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[#0F172A] font-semibold">
+                                            {{ __('shms.view') }}
+                                        </a>
                                     </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
                                 <td colspan="6" class="px-4 py-10 text-center text-slate-500">
-                                    <p class="text-xs font-medium">{{ __('shms.no_data') }}</p>
+                                    {{ __('shms.rec_no_intakes_yet') }}
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[11px] text-slate-500">
-                    {{ __('shms.showing_range', ['from' => $consultations->firstItem() ?? 0, 'to' => $consultations->lastItem() ?? 0, 'total' => $consultations->total()]) }}
-                </span>
-                {{ $consultations->links() }}
+            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-[11px] text-slate-500">
+                <span>{{ __('shms.showing_range', ['from' => $intakes->firstItem() ?? 0, 'to' => $intakes->lastItem() ?? 0, 'total' => $intakes->total()]) }}</span>
+                {{ $intakes->links() }}
             </div>
         </div>
 
-    @elseif($tab === 'inquiries')
-        {{-- INQUIRIES TABLE + SLIDE-OVER DRAWER --}}
-        <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-full text-xs text-left">
-                    <caption class="sr-only">{{ __('shms.inquiries') }}</caption>
-                    <thead class="bg-slate-50 border-b border-slate-200 uppercase text-[11px] text-slate-500 font-semibold">
-                        <tr>
-                            <th scope="col" class="px-4 py-2.5">{{ __('shms.ref_short') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.rec_caller') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.rec_client_concern') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.centre') }}</th>
-                            <th scope="col" class="px-3 py-2.5">{{ __('shms.status') }}</th>
-                            <th scope="col" class="px-4 py-2.5 text-right"><span class="sr-only">{{ __('shms.actions') }}</span></th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse($inquiries as $inq)
-                            <tr class="hover:bg-slate-50/70">
-                                <td class="px-4 py-2.5 font-mono font-bold text-slate-900">{{ $inq->ref_code }}</td>
-                                <td class="px-3 py-2.5">
-                                    <div class="font-semibold text-slate-900">{{ $inq->caller_name }} <span class="text-slate-400 font-normal">({{ $inq->relationship }})</span></div>
-                                    <div class="font-mono text-[11px] text-teal-700">{{ $inq->caller_phone }}</div>
-                                </td>
-                                <td class="px-3 py-2.5">
-                                    <div class="font-medium text-slate-800">{{ $inq->substance_concern }}</div>
-                                    @if($inq->client_alias)<div class="text-[11px] text-slate-500">{{ $inq->client_alias }}</div>@endif
-                                </td>
-                                <td class="px-3 py-2.5 text-slate-600">{{ $inq->centre?->code }}</td>
-                                <td class="px-3 py-2.5">
-                                    <span class="px-2 py-0.5 rounded text-[10.5px] font-semibold uppercase {{ $inq->status === 'new' ? 'bg-amber-50 text-amber-800' : ($inq->status === 'admitted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') }}">
-                                        {{ $inquiryStatusLabels[$inq->status] ?? ucfirst(str_replace('_', ' ', $inq->status)) }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-2.5 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        @if(in_array($inq->status, ['new', 'consulted'], true))
-                                            <a href="{{ route('reception.index', ['tab' => 'intake', 'inquiry_id' => $inq->id]) }}" class="px-2.5 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
-                                                {{ __('shms.rec_convert') }} &rarr;
-                                            </a>
-                                        @endif
-                                        @if($inq->status === 'new')
-                                            <form method="POST" action="{{ route('reception.inquiries.close', $inq) }}">
-                                                @csrf
-                                                <button type="submit" class="px-2 py-1 rounded border border-slate-200 text-slate-500 hover:text-slate-800 font-semibold cursor-pointer">
-                                                    {{ __('shms.close') }}
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        {{-- Slide-Over Drawer: New Inquiry --}}
-        <div id="newInquiryDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="newInquiryDrawer-title">
-            <div onclick="closeShmsDrawer('newInquiryDrawer')" aria-hidden="true" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
-            <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
-                <div class="h-13 px-5 border-b border-slate-200 flex items-center justify-between">
-                    <h2 id="newInquiryDrawer-title" class="text-sm font-bold text-slate-900">{{ __('shms.new_inquiry') }}</h2>
-                    <button type="button" onclick="closeShmsDrawer('newInquiryDrawer')" aria-label="{{ __('shms.close') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"><span aria-hidden="true">&#10005;</span></button>
-                </div>
-                <form method="POST" action="{{ route('reception.inquiries.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
-                    @csrf
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
-                        <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-                            @foreach($accessibleCentres as $c)
-                                <option value="{{ $c->id }}">{{ $c->name }}</option>
-                            @endforeach
-                        </select>
+    @elseif($tab === 'arrival')
+        {{-- B. NEW ARRIVAL: Single Clean PIMIFO Administrative Registration Form --}}
+        <div class="max-w-4xl mx-auto space-y-4">
+            {{-- Step 0: Live Returning-Client & Duplicate Check (Lives ONLY inside New Arrival) --}}
+            @if(!$resumeIntake)
+                <div class="bg-white border border-teal-200 rounded-2xl p-4 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#0D9488]">{{ __('shms.rec_duplicate_check_title') }}</h2>
+                        <button type="button" onclick="document.getElementById('emergencyAlertBox').classList.toggle('hidden')"
+                                class="px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-[#DC2626] text-xs font-bold cursor-pointer">
+                            {{ __('shms.rec_trigger_emergency_btn') }}
+                        </button>
                     </div>
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_caller_name') }}</label>
-                        <input type="text" name="caller_name" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <div class="relative">
+                        <label for="arrivalDuplicateSearch" class="sr-only">{{ __('shms.rec_search_duplicate_placeholder') }}</label>
+                        <input id="arrivalDuplicateSearch" type="search" autocomplete="off"
+                               placeholder="{{ __('shms.rec_search_duplicate_placeholder') }}"
+                               class="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-4 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]">
+                        <div id="arrivalDuplicateResults" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-72 overflow-y-auto divide-y divide-slate-100"></div>
                     </div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_phone') }}</label>
-                            <input type="text" name="caller_phone" required placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_relation') }}</label>
-                            <select name="relationship" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
-                                @foreach($lookups['relationships'] as $gr)
-                                    <option value="{{ $gr->label_en }}">{{ $gr->label($locale) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_client_name_alias') }}</label>
-                            <input type="text" name="client_alias" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.substance') }} *</label>
-                            <input type="text" name="substance_concern" required placeholder="{{ __('shms.ph_substance_example') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.notes') }}</label>
-                        <textarea name="notes" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
-                    </div>
-                    <div class="pt-2 flex justify-end gap-2">
-                        <button type="button" onclick="closeShmsDrawer('newInquiryDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
-                        <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-semibold cursor-pointer">{{ __('shms.rec_save_inquiry') }}</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-    @else
-        {{-- 5-STEP GUIDED INTAKE WIZARD (fomu ya client.pdf) --}}
-        <div class="max-w-4xl mx-auto">
-            @if($selectedInquiry)
-                <div class="mb-3 bg-teal-50 border border-teal-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-teal-900">
-                    <span><strong class="font-mono">{{ $selectedInquiry->ref_code }}</strong> &bull; {{ $selectedInquiry->caller_name }} ({{ $selectedInquiry->substance_concern }})</span>
-                    <a href="{{ route('reception.index', ['tab' => 'intake']) }}" class="font-bold underline">{{ __('shms.rec_clear') }}</a>
                 </div>
             @endif
 
-            {{-- Stepper Bar --}}
-            <div class="bg-white border border-slate-200 rounded-xl p-2 mb-4 grid grid-cols-5 gap-1 text-xs font-semibold">
-                @foreach([
-                    1 => __('shms.rec_1_identity'),
-                    2 => __('shms.rec_2_kin_sponsor'),
-                    3 => __('shms.rec_3_substances'),
-                    4 => __('shms.rec_4_medical_legal'),
-                    5 => __('shms.rec_5_triage_fee'),
-                ] as $sNum => $sLabel)
-                    <button type="button" onclick="goToIntakeStep({{ $sNum }})" id="intake-step-btn-{{ $sNum }}"
-                            class="py-2 px-2 rounded-lg text-center truncate transition cursor-pointer {{ $sNum === 1 ? 'bg-[#0F172A] text-white' : 'text-slate-500 hover:bg-slate-100' }}">
-                        {{ $sLabel }}
-                    </button>
-                @endforeach
-            </div>
+            @if($selectedInquiry)
+                <div class="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900 flex items-center justify-between">
+                    <span>{{ __('shms.rec_converting_inquiry') }}: <strong class="font-mono">{{ $selectedInquiry->ref_code }}</strong> — {{ $selectedInquiry->caller_name }} ({{ $selectedInquiry->substance_concern }})</span>
+                    <a href="{{ route('reception.index', ['tab' => 'arrival']) }}" class="font-bold underline">{{ __('shms.rec_clear') }}</a>
+                </div>
+            @endif
 
-            <form id="intake-form" method="POST" action="{{ route('reception.walk-in') }}" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-xl shadow-2xs p-5 text-xs">
+            @if($resumeIntake)
+                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between">
+                    <span>{{ __('shms.rec_resuming_draft') }}: <strong class="font-mono">{{ $resumeIntake->intake_ref }}</strong> — {{ $resumeIntake->client?->full_name }} ({{ __('shms.rec_no_duplicate_note') }})</span>
+                    <a href="{{ route('reception.intakes.show', $resumeIntake) }}" class="font-bold underline">{{ __('shms.view') }}</a>
+                </div>
+            @elseif($selectedReturningClient)
+                <div class="p-3.5 rounded-xl bg-teal-50 border border-teal-300 text-xs text-[#0F172A] flex items-center justify-between">
+                    <span>{{ __('shms.rec_reusing_client') }}: <strong class="font-mono">{{ $selectedReturningClient->client_code }}</strong> — <strong>{{ $selectedReturningClient->full_name }}</strong> ({{ __('shms.rec_no_duplicate_note') }})</span>
+                    <a href="{{ route('reception.index', ['tab' => 'arrival']) }}" class="font-bold text-[#0D9488] underline">{{ __('shms.rec_clear') }}</a>
+                </div>
+            @endif
+
+            <form method="POST"
+                  action="{{ $resumeIntake ? route('reception.intakes.update', $resumeIntake) : route('reception.intakes.store') }}"
+                  enctype="multipart/form-data"
+                  class="space-y-4 text-xs">
                 @csrf
+                @if($resumeIntake)
+                    @method('PUT')
+                @endif
                 @if($selectedInquiry)
                     <input type="hidden" name="inquiry_id" value="{{ $selectedInquiry->id }}">
                 @endif
+                @if($selectedReturningClient && !$resumeIntake)
+                    <input type="hidden" name="existing_client_id" value="{{ $selectedReturningClient->id }}">
+                @endif
 
-                {{-- STEP 1: PERSONAL IDENTITY --}}
-                <div data-intake-step="1" class="space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                        <h2 class="text-sm font-bold text-slate-900">{{ __('shms.rec_personal_information') }}</h2>
-                        @if($returningClients->isNotEmpty())
-                            <select id="returningClientSelect" name="existing_client_id" onchange="handleReturningClient(this)"
-                                    class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs bg-slate-50 font-medium">
-                                <option value="">{{ __('shms.new_client') }}</option>
-                                @foreach($returningClients as $rc)
-                                    <option value="{{ $rc->id }}"
-                                            data-name="{{ $rc->full_name }}"
-                                            data-first="{{ $rc->first_name }}"
-                                            data-middle="{{ $rc->middle_name }}"
-                                            data-last="{{ $rc->last_name }}"
-                                            data-alias="{{ $rc->alias_name }}"
-                                            data-gender="{{ $rc->gender }}"
-                                            data-dob="{{ $rc->dob?->format('Y-m-d') }}"
-                                            data-phone="{{ $rc->phone }}"
-                                            data-nida="{{ $rc->national_id }}"
-                                            data-guardian="{{ $rc->primaryGuardian?->full_name }}"
-                                            data-gphone="{{ $rc->primaryGuardian?->phone }}"
-                                            @selected((string) old('existing_client_id') === (string) $rc->id)>
-                                        {{ __('shms.rec_returning') }} {{ $rc->client_code }} — {{ $rc->full_name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        @endif
+                {{-- Collapsible Emergency Clinical Alert Panel (Hidden by Default) --}}
+                <div id="emergencyAlertBox" class="{{ old('emergency_notes') ? '' : 'hidden' }} bg-red-50 border border-red-300 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#DC2626]">{{ __('shms.rec_emergency_title') }}</h3>
+                        <span class="text-[11px] font-semibold text-red-700">{{ __('shms.rec_emergency_sub') }}</span>
                     </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
-                            <select name="centre_id" id="intakeCentreSelect" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                @foreach($accessibleCentres as $c)
-                                    <option value="{{ $c->id }}" @selected((int) $prefillCentreId === (int) $c->id)>{{ $c->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_first_name') }}</label>
-                            <input type="text" id="intakeFirstName" name="first_name" value="{{ old('first_name') }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.middle_name') }}</label>
-                            <input type="text" id="intakeMiddleName" name="middle_name" value="{{ old('middle_name') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_last_name') }}</label>
-                            <input type="text" id="intakeLastName" name="last_name" value="{{ old('last_name') }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.alias_name') }}</label>
-                            <input type="text" id="intakeAliasName" name="alias_name" value="{{ $prefillAlias }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_sex') }}</label>
-                            <select id="intakeGender" name="gender" onchange="toggleGenderTests(this.value)" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="Male" @selected(old('gender') === 'Male')>{{ __('shms.male') }}</option>
-                                <option value="Female" @selected(old('gender') === 'Female')>{{ __('shms.female') }}</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">
-                                {{ __('shms.dob') }} <span id="intakeAgeBadge" class="text-teal-700 font-mono"></span>
-                            </label>
-                            <input type="date" name="dob" value="{{ old('dob') }}" onchange="calcIntakeAge(this.value)" class="w-full rounded-lg border border-slate-300 px-2.5 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.nida_id') }}</label>
-                            <input type="text" id="intakeNida" name="national_id" value="{{ old('national_id') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_mobile_1') }}</label>
-                            <input type="text" id="intakeClientPhone" name="phone" value="{{ old('phone') }}" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_mobile_2') }}</label>
-                            <input type="text" name="secondary_phone" value="{{ old('secondary_phone') }}" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.email') }}</label>
-                            <input type="email" name="email" value="{{ old('email') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_religion') }}</label>
-                            <select name="religion" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="">—</option>
-                                @foreach($lookups['religions'] as $rel)
-                                    <option value="{{ $rel->label_en }}" @selected(old('religion') === $rel->label_en)>{{ $rel->label($locale) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.marital_status') }}</label>
-                            <select name="marital_status" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="">—</option>
-                                @foreach($lookups['marital_statuses'] as $ms)
-                                    <option value="{{ $ms->label_en }}" @selected(old('marital_status') === $ms->label_en)>{{ $ms->label($locale) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_children') }}</label>
-                            <input type="number" name="children_count" min="0" max="30" value="{{ old('children_count') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_education') }}</label>
-                            <select name="education_level" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="">—</option>
-                                @foreach($lookups['education_levels'] as $ed)
-                                    <option value="{{ $ed->label_en }}" @selected(old('education_level') === $ed->label_en)>{{ $ed->label($locale) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.profession') }}</label>
-                            <input type="text" name="profession" value="{{ old('profession') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.occupation') }}</label>
-                            <input type="text" name="occupation" value="{{ old('occupation') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.region') }}</label>
-                            <select name="region" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="">—</option>
-                                @foreach($lookups['regions'] as $r)
-                                    <option value="{{ $r->label_en }}" @selected(old('region') === $r->label_en)>{{ $r->label($locale) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.district') }}</label>
-                            <input type="text" name="district_ward" value="{{ old('district_ward') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_street_address') }}</label>
-                            <input type="text" name="home_address" value="{{ old('home_address') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_physical_fitness_disability') }}</label>
-                            <input type="text" name="physical_disability" value="{{ old('physical_disability') }}" placeholder="{{ __('shms.rec_physically_well_or_specify_disabilit') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_client_photo') }}</label>
-                            <input type="file" name="photo" accept="image/*" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-slate-50">
-                        </div>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-100 flex justify-end">
-                        <button type="button" onclick="goToIntakeStep(2)" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">
-                            {{ __('shms.rec_next_kin_sponsor') }} &rarr;
+                    <label class="block font-semibold text-red-900">{{ __('shms.rec_emergency_desc_label') }}</label>
+                    <textarea name="emergency_notes" rows="2" placeholder="{{ __('shms.rec_emergency_desc_ph') }}"
+                              class="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-xs">{{ old('emergency_notes') }}</textarea>
+                    <div class="flex justify-end">
+                        <button type="submit" name="submit_action" value="emergency"
+                                class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white font-bold cursor-pointer">
+                            {{ __('shms.rec_send_emergency_now') }}
                         </button>
                     </div>
                 </div>
 
-                {{-- STEP 2: NEXT OF KIN & SPONSOR (Sections 6 & 7 of fomu ya client.pdf) --}}
-                <div data-intake-step="2" class="hidden space-y-4">
-                    <div class="border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900">{{ __('shms.rec_next_of_kin') }}</h2>
+                {{-- Section 1: Client Identification (Official PIMIFO Personal Info) --}}
+                <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <h2 class="text-sm font-bold text-[#0F172A] border-b border-slate-100 pb-2">1. {{ __('shms.rec_sec_identity') }}</h2>
+                    @if($accessibleCentres->count() === 1)
+                        <input type="hidden" name="centre_id" value="{{ $accessibleCentres->first()->id }}">
+                    @endif
+                    <div class="grid sm:grid-cols-4 gap-3">
+                        @if($accessibleCentres->count() > 1)
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
+                                <select name="centre_id" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white" @disabled((bool) $resumeIntake)>
+                                    @foreach($accessibleCentres as $c)
+                                        <option value="{{ $c->id }}" @selected((int) $centreDefault === (int) $c->id)>{{ $c->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_first_name') }} *</label>
+                            <input type="text" name="first_name" value="{{ old('first_name', $clientPrefill?->first_name) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.middle_name') }}</label>
+                            <input type="text" name="middle_name" value="{{ old('middle_name', $clientPrefill?->middle_name) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_last_name') }} *</label>
+                            <input type="text" name="last_name" value="{{ old('last_name', $clientPrefill?->last_name) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
                     </div>
-
+                    <div class="grid sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.alias_name') }}</label>
+                            <input type="text" name="alias_name" value="{{ old('alias_name', $clientPrefill?->alias_name ?? $selectedInquiry?->client_alias) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_sex') }} *</label>
+                            <select name="gender" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                                <option value="Male" @selected(old('gender', $clientPrefill?->gender) === 'Male')>{{ __('shms.male') }}</option>
+                                <option value="Female" @selected(old('gender', $clientPrefill?->gender) === 'Female')>{{ __('shms.female') }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.dob') }}</label>
+                            <input type="date" name="dob" max="{{ today()->toDateString() }}" value="{{ old('dob', $clientPrefill?->dob?->format('Y-m-d')) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.nida_id') }}</label>
+                            <input type="text" name="national_id" value="{{ old('national_id', $clientPrefill?->national_id) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        </div>
+                    </div>
                     <div class="grid sm:grid-cols-3 gap-3">
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_full_name') }}</label>
-                            <input type="text" id="intakeCallerName" name="caller_name" value="{{ $prefillCallerName }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_mobile_1') }}</label>
+                            <input type="text" name="phone" value="{{ old('phone', $clientPrefill?->phone) }}" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_client_photo') }}</label>
+                            <input type="file" name="photo" accept="image/*" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-slate-50">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_arrival_datetime') }}</label>
+                            <input type="datetime-local" name="arrival_at" value="{{ old('arrival_at', ($resumeIntake?->arrival_at ?? now())->format('Y-m-d\TH:i')) }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-mono">
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Section 2: Arrival Mode & Next of Kin / Guardian --}}
+                <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <h2 class="text-sm font-bold text-[#0F172A] border-b border-slate-100 pb-2">2. {{ __('shms.rec_sec_arrival_guardian') }}</h2>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_arrival_mode') }} *</label>
+                            <select name="arrival_mode" id="arrivalModeSelect" onchange="toggleGuardianBox(this.value)" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                                <option value="with_guardian" @selected($arrivalModeDefault === 'with_guardian')>{{ __('shms.rec_mode_guardian') }}</option>
+                                <option value="adult_self_referral" @selected($arrivalModeDefault === 'adult_self_referral')>{{ __('shms.rec_mode_self') }}</option>
+                                <option value="institutional_referral" @selected($arrivalModeDefault === 'institutional_referral')>{{ __('shms.rec_mode_referral') }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_referring_inst') }}</label>
+                            <input type="text" name="referring_institution" value="{{ old('referring_institution', $resumeIntake?->referring_institution) }}" placeholder="{{ __('shms.rec_referring_inst_ph') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                    </div>
+
+                    <div id="selfReferralBanner" class="{{ $arrivalModeDefault === 'adult_self_referral' ? '' : 'hidden' }} p-3 rounded-xl bg-teal-50 border border-teal-200 text-[#0F172A] text-[11.5px]">
+                        {{ __('shms.rec_self_referral_notice') }}
+                    </div>
+
+                    <div id="guardianFieldsBox" class="{{ $arrivalModeDefault === 'adult_self_referral' ? 'hidden' : '' }} grid sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_guardian_name') }}</label>
+                            <input type="text" name="guardian_name" value="{{ old('guardian_name', $guardianPrefill?->full_name ?? $selectedInquiry?->caller_name) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
                         </div>
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_relationship') }}</label>
-                            <select name="relationship" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                            <select name="guardian_relationship" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
                                 @foreach($lookups['relationships'] as $gr)
-                                    <option value="{{ $gr->label_en }}" @selected($prefillRelation === $gr->label_en)>{{ $gr->label($locale) }}</option>
+                                    <option value="{{ $gr->label_en }}" @selected(old('guardian_relationship', $guardianPrefill?->relationship ?? $selectedInquiry?->relationship) === $gr->label_en)>{{ $gr->label($locale) }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_mobile') }}</label>
-                            <input type="text" id="intakeCallerPhone" name="caller_phone" value="{{ $prefillCallerPhone }}" required placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_guardian_phone') }}</label>
+                            <input type="text" name="guardian_phone" value="{{ old('guardian_phone', $guardianPrefill?->phone ?? $selectedInquiry?->caller_phone) }}" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
                         </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_home_alt_tel') }}</label>
-                            <input type="text" name="kin_alt_phone" value="{{ old('kin_alt_phone') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.email') }}</label>
-                            <input type="email" name="guardian_email" value="{{ old('guardian_email') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_street_ward') }}</label>
-                            <input type="text" name="kin_street" value="{{ old('kin_street') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_district_region') }}</label>
-                            <input type="text" name="kin_district" value="{{ old('kin_district') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    {{-- Separate Sponsor Toggle (Section 7) --}}
-                    <div class="pt-2 border-t border-slate-100">
-                        <label class="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                            <input type="checkbox" name="has_separate_sponsor" value="1" id="separateSponsorToggle"
-                                   onchange="document.getElementById('separateSponsorBox').classList.toggle('hidden', !this.checked)"
-                                   @checked(old('has_separate_sponsor')) class="rounded border-slate-300 text-[#0D9488]">
-                            <span>{{ __('shms.rec_sponsor_is_different_from_next_of_ki') }}</span>
-                        </label>
-
-                        <div id="separateSponsorBox" class="{{ old('has_separate_sponsor') ? '' : 'hidden' }} mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                            <div class="grid sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_sponsor_full_name') }}</label>
-                                    <input type="text" name="sponsor_full_name" value="{{ old('sponsor_full_name') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.relationship') }}</label>
-                                    <input type="text" name="sponsor_relationship" value="{{ old('sponsor_relationship') }}" placeholder="{{ __('shms.ph_relationship_sponsor') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.sponsor_mobile') }}</label>
-                                    <input type="text" name="sponsor_phone" value="{{ old('sponsor_phone') }}" placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-mono">
-                                </div>
-                            </div>
-                            <div class="grid sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.email') }}</label>
-                                    <input type="email" name="sponsor_email" value="{{ old('sponsor_email') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_ward_district') }}</label>
-                                    <input type="text" name="sponsor_district" value="{{ old('sponsor_district') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.region') }}</label>
-                                    <input type="text" name="sponsor_region" value="{{ old('sponsor_region') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-100 flex justify-between">
-                        <button type="button" onclick="goToIntakeStep(1)" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">&larr; {{ __('shms.back') }}</button>
-                        <button type="button" onclick="goToIntakeStep(3)" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.rec_next_substances') }} &rarr;</button>
                     </div>
                 </div>
 
-                {{-- STEP 3: SUBSTANCE USE & TREATMENT HISTORY (Sections 2 & 3) --}}
-                <div data-intake-step="3" class="hidden space-y-4">
-                    <div class="border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900">{{ __('shms.rec_substance_use_prior_treatment') }}</h2>
-                    </div>
-
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        @foreach($lookups['substances'] as $sub)
-                            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:border-[#0D9488] cursor-pointer bg-slate-50/70">
-                                <input type="checkbox"
-                                       class="substance-checkbox rounded border-slate-300 text-[#0D9488]"
-                                       name="substances_used[]"
-                                       value="{{ $sub->label_en }}"
-                                       data-label="{{ $sub->label($locale) }}"
-                                       onchange="syncSubstanceMatrix()"
-                                       @checked(in_array($sub->label_en, $oldSubstances, true) || ($selectedInquiry && str_contains(strtolower($selectedInquiry->substance_concern), strtolower($sub->label_en))))>
-                                <span class="font-medium text-slate-800 truncate">{{ $sub->label($locale) }}</span>
-                            </label>
-                        @endforeach
-                    </div>
-
-                    <div id="substance-matrix" class="space-y-2"></div>
-
-                    <div class="grid sm:grid-cols-3 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_frequency') }}</label>
-                            <input type="text" name="substance_frequency" value="{{ old('substance_frequency') }}" placeholder="{{ __('shms.ph_substance_frequency') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_dosage_amount') }}</label>
-                            <input type="text" name="substance_dosage" value="{{ old('substance_dosage') }}" placeholder="{{ __('shms.ph_substance_dosage') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_last_use_date') }}</label>
-                            <input type="date" name="last_use_date" value="{{ old('last_use_date') }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2">
-                        </div>
-                    </div>
-
-                    {{-- Prior Rehab Treatment Table (Section 3b) --}}
-                    <div class="pt-2 border-t border-slate-100 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="font-semibold text-slate-700">{{ __('shms.rec_prior_rehab_treatment_history') }}</span>
-                            <button type="button" onclick="addPriorTreatmentRow()" class="text-xs font-bold text-[#0D9488] hover:underline cursor-pointer">+ {{ __('shms.rec_add_row') }}</button>
-                        </div>
-                        <div id="priorTreatmentsContainer" class="space-y-2">
-                            <div class="grid grid-cols-12 gap-2">
-                                <input type="text" name="prior_treatments[0][year]" placeholder="{{ __('shms.rec_year') }}" class="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono">
-                                <input type="text" name="prior_treatments[0][place]" placeholder="{{ __('shms.rec_facility_place') }}" class="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5">
-                                <input type="text" name="prior_treatments[0][treatment]" placeholder="{{ __('shms.rec_treatment') }}" class="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5">
-                                <input type="text" name="prior_treatments[0][clean_time]" placeholder="{{ __('shms.clean_time') }}" class="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5">
-                            </div>
-                        </div>
-                    </div>
-
+                {{-- Section 3: Brief Administrative Screening & Handover --}}
+                <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <h2 class="text-sm font-bold text-[#0F172A] border-b border-slate-100 pb-2">3. {{ __('shms.rec_sec_admin_screening') }}</h2>
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_reason_for_relapse') }}</label>
-                            <input type="text" name="relapse_reason" value="{{ old('relapse_reason') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_primary_substance_admin') }} *</label>
+                            <select name="primary_substance" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                                <option value="">—</option>
+                                @foreach($lookups['substances'] as $sub)
+                                    <option value="{{ $sub->label_en }}" @selected(old('primary_substance', $clientPrefill?->primary_substance ?? $selectedInquiry?->substance_concern) === $sub->label_en)>{{ $sub->label($locale) }}</option>
+                                @endforeach
+                            </select>
                         </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_motivation_for_seeking_treatment') }}</label>
-                            <input type="text" name="motivation_notes" value="{{ old('motivation_notes') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-100 flex justify-between">
-                        <button type="button" onclick="goToIntakeStep(2)" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">&larr; {{ __('shms.back') }}</button>
-                        <button type="button" onclick="goToIntakeStep(4)" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.rec_next_medical_legal') }} &rarr;</button>
-                    </div>
-                </div>
-
-                {{-- STEP 4: MEDICAL & CRIMINAL HISTORY (Sections 4 & 5) --}}
-                <div data-intake-step="4" class="hidden space-y-4">
-                    <div class="border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900">{{ __('shms.rec_medical_legal_disclosure') }}</h2>
-                    </div>
-
-                    <div class="grid sm:grid-cols-3 gap-2.5">
-                        @foreach([
-                            'hiv_aids' => __('shms.mc_hiv_aids'),
-                            'hepatitis_bc' => __('shms.mc_hepatitis_bc'),
-                            'diabetes' => __('shms.mc_diabetes'),
-                            'hypertension' => __('shms.mc_hypertension'),
-                            'tb' => __('shms.mc_tb'),
-                            'mental_illness' => __('shms.mc_mental_illness'),
-                        ] as $mKey => $mLabel)
-                            <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                <label class="block font-semibold text-slate-700 mb-1">{{ $mLabel }}</label>
-                                <input type="text" name="medical_conditions_profile[{{ $mKey }}]" value="{{ old("medical_conditions_profile.{$mKey}") }}"
-                                       placeholder="{{ __('shms.rec_no_details') }}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-                            </div>
-                        @endforeach
-                    </div>
-
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.allergies') }}</label>
-                            <input type="text" name="allergies" value="{{ old('allergies') }}" placeholder="{{ __('shms.ph_allergy') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_other_chronic_conditions') }}</label>
-                            <input type="text" name="chronic_conditions" value="{{ old('chronic_conditions') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_referral_source') }}</label>
                             <select name="referral_source" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
                                 <option value="">—</option>
                                 @foreach($lookups['referral_sources'] as $rs)
-                                    <option value="{{ $rs->label_en }}" @selected(old('referral_source') === $rs->label_en)>{{ $rs->label($locale) }}</option>
+                                    <option value="{{ $rs->label_en }}" @selected(old('referral_source', $clientPrefill?->referral_source ?? $selectedInquiry?->referral_source) === $rs->label_en)>{{ $rs->label($locale) }}</option>
                                 @endforeach
                             </select>
                         </div>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_reason_for_rehab') }} *</label>
+                        <textarea name="reason_for_rehab" rows="2" placeholder="{{ __('shms.rec_reason_for_rehab_ph') }}"
+                                  class="w-full rounded-lg border border-slate-300 px-3 py-2">{{ old('reason_for_rehab', $resumeIntake?->reason_for_rehab ?? $selectedInquiry?->notes) }}</textarea>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100 grid sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_legal_status') }}</label>
-                            <select name="legal_status" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-                                <option value="">—</option>
-                                @foreach($lookups['legal_statuses'] as $ls)
-                                    <option value="{{ $ls->label_en }}" @selected(old('legal_status') === $ls->label_en)>{{ $ls->label($locale) }}</option>
-                                @endforeach
-                            </select>
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_doc_label') }}</label>
+                            <input type="text" name="document_labels[0]" value="{{ old('document_labels.0', 'Referral Letter / ID') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2">
                         </div>
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_prior_conviction_detention') }}</label>
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" name="criminal_record_flag" value="1" @checked(old('criminal_record_flag')) class="rounded border-slate-300 text-[#0D9488]">
-                                <input type="text" name="criminal_record_notes" value="{{ old('criminal_record_notes') }}" placeholder="{{ __('shms.rec_specify_if_yes') }}" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-2">
+                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_doc_upload') }}</label>
+                            <input type="file" name="supporting_documents[0]" accept=".pdf,image/*" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-slate-50">
+                        </div>
+                    </div>
+
+                    {{-- Optional Additional Administrative Details (Collapsed by Default, Zero Clinical Fields) --}}
+                    <details class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                        <summary class="cursor-pointer font-bold text-[#0F172A] select-none">
+                            + {{ __('shms.rec_expand_full_admin') }}
+                        </summary>
+                        <div class="mt-4 space-y-3">
+                            <div class="grid sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.region') }}</label>
+                                    <select name="region" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                                        <option value="">—</option>
+                                        @foreach($lookups['regions'] as $r)
+                                            <option value="{{ $r->label_en }}" @selected(old('region', $clientPrefill?->region) === $r->label_en)>{{ $r->label($locale) }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.district') }}</label>
+                                    <input type="text" name="district_ward" value="{{ old('district_ward', $clientPrefill?->district_ward) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_ward') }}</label>
+                                    <input type="text" name="ward" value="{{ old('ward', $clientPrefill?->ward) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_street_address') }}</label>
+                                    <input type="text" name="home_address" value="{{ old('home_address', $clientPrefill?->home_address) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                                </div>
+                            </div>
+                            <div class="grid sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_mobile_2') }}</label>
+                                    <input type="text" name="secondary_phone" value="{{ old('secondary_phone', $clientPrefill?->secondary_phone) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_home_tel') }}</label>
+                                    <input type="text" name="home_phone" value="{{ old('home_phone', $clientPrefill?->home_phone) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.marital_status') }}</label>
+                                    <select name="marital_status" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                                        <option value="">—</option>
+                                        @foreach($lookups['marital_statuses'] as $ms)
+                                            <option value="{{ $ms->label_en }}" @selected(old('marital_status', $clientPrefill?->marital_status) === $ms->label_en)>{{ $ms->label($locale) }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.occupation') }}</label>
+                                    <input type="text" name="occupation" value="{{ old('occupation', $clientPrefill?->occupation) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.notes') }}</label>
+                                <textarea name="administrative_notes" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">{{ old('administrative_notes', $resumeIntake?->administrative_notes) }}</textarea>
                             </div>
                         </div>
-                    </div>
+                    </details>
 
-                    <div class="pt-3 border-t border-slate-100 flex justify-between">
-                        <button type="button" onclick="goToIntakeStep(3)" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">&larr; {{ __('shms.back') }}</button>
-                        <button type="button" onclick="goToIntakeStep(5)" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-semibold cursor-pointer">{{ __('shms.rec_next_triage_fee') }} &rarr;</button>
-                    </div>
-                </div>
-
-                {{-- STEP 5: TRIAGE, SCREENING & FEE --}}
-                <div data-intake-step="5" class="hidden space-y-4">
-                    <div class="border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900">{{ __('shms.rec_triage_fee_consent') }}</h2>
-                    </div>
-
-                    @if($sameDayTests->isNotEmpty())
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1.5">{{ __('shms.rec_rapid_screening_today') }}</label>
-                            <div class="grid sm:grid-cols-3 gap-2">
-                                @foreach($sameDayTests as $test)
-                                    <div data-gender-scope="{{ $test->meta['gender'] ?? 'all' }}" class="p-2 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                                        <span class="font-medium text-slate-700 truncate">{{ $test->label($locale) }}</span>
-                                        <select name="same_day_tests[{{ $test->code }}]" class="rounded border border-slate-300 px-1.5 py-1 bg-white text-[11px]">
-                                            <option value="pending">{{ __('shms.status_pending') }}</option>
-                                            <option value="negative">{{ __('shms.status_negative') }}</option>
-                                            <option value="positive">{{ __('shms.status_positive') }}</option>
-                                            <option value="declined">{{ __('shms.screening_declined') }}</option>
-                                        </select>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endif
-
-                    <div class="grid sm:grid-cols-3 gap-3">
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_recommended_months') }}</label>
-                            <input type="number" name="recommended_program_months" min="1" max="24" value="{{ old('recommended_program_months', $defaultMonths) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_intake_consult_fee_tzs') }}</label>
-                            <input type="number" name="consultation_fee_amount" min="0" step="1000" value="{{ old('consultation_fee_amount', $defaultConsultFee) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
-                        </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_payment_method') }}</label>
-                            <div class="flex items-center gap-2">
-                                <label class="inline-flex items-center gap-1.5 font-semibold text-emerald-800 shrink-0 cursor-pointer">
-                                    <input type="checkbox" name="collect_fee_now" value="1" @checked(old('collect_fee_now')) class="rounded border-slate-300 text-emerald-600">
-                                    <span>{{ __('shms.rec_paid_now') }}</span>
-                                </label>
-                                <select name="payment_method" class="flex-1 rounded-lg border border-slate-300 px-2 py-2 bg-white">
-                                    <option value="cash">{{ __('shms.pay_cash') }}</option>
-                                    <option value="mpesa">{{ __('shms.pay_mpesa') }}</option>
-                                    <option value="mixx">{{ __('shms.pay_mixx') }}</option>
-                                    <option value="airtel">{{ __('shms.pay_airtel') }}</option>
-                                    <option value="bank">{{ __('shms.pay_bank') }}</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                            <label class="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                                <input type="checkbox" name="push_to_doctor" value="1" @checked(old('push_to_doctor', true)) class="rounded border-slate-300 text-[#0D9488]">
-                                <span>{{ __('shms.rec_queue_for_doctor_medical_clearance') }}</span>
-                            </label>
-                            <input type="text" name="doctor_push_reason" value="{{ old('doctor_push_reason') }}" placeholder="{{ __('shms.rec_clinical_note_for_doctor_optional') }}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-                        </div>
-
-                        <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                            <label class="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                                <input type="checkbox" name="consent_signed" value="1" @checked(old('consent_signed', true)) class="rounded border-slate-300 text-[#0D9488]">
-                                <span>{{ __('shms.rec_intake_consent_signed') }}</span>
-                            </label>
-                            <input type="text" name="notes" value="{{ $prefillNotes }}" placeholder="{{ __('shms.rec_triage_notes_optional') }}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-                        </div>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <button type="button" onclick="goToIntakeStep(4)" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">&larr; {{ __('shms.back') }}</button>
-                        <div class="flex items-center gap-2">
-                            <button type="submit" name="submit_action" value="queue" class="px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold cursor-pointer">
-                                {{ __('shms.rec_save_to_queue') }}
+                    <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <a href="{{ route('reception.index') }}" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
+                            &larr; {{ __('shms.back') }}
+                        </a>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="submit" name="submit_action" value="draft"
+                                    class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">
+                                {{ __('shms.rec_save_draft') }}
                             </button>
-                            <button type="submit" name="submit_action" value="admit_now" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold cursor-pointer">
-                                {{ __('shms.rec_save_assign_bed') }} &rarr;
+                            <button type="submit" name="submit_action" value="handover"
+                                    class="px-5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                                {{ __('shms.rec_handover_clinical') }} &rarr;
                             </button>
                         </div>
                     </div>
                 </div>
             </form>
         </div>
+
+    @else
+        {{-- C. INQUIRIES: Simple General Inquiries Area (No Premature Client / Admission Creation) --}}
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap gap-1.5">
+                @foreach(['all' => __('shms.all_stages'), 'new' => __('shms.inq_status_new'), 'follow_up' => __('shms.rec_inq_follow_up'), 'converted' => __('shms.rec_inq_converted'), 'closed' => __('shms.closed')] as $stKey => $stLbl)
+                    <a href="{{ route('reception.index', ['tab' => 'inquiries', 'inq_status' => $stKey]) }}"
+                       class="px-3 py-1.5 rounded-lg border font-semibold {{ $inquiryStatusFilter === $stKey ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
+                        {{ $stLbl }}
+                    </a>
+                @endforeach
+            </div>
+            <button type="button" onclick="openShmsDrawer('newInquiryDrawer')"
+                    class="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                + {{ __('shms.rec_log_phone_inquiry') }}
+            </button>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-slate-50 border-b border-slate-200 uppercase text-[11px] text-slate-500 font-semibold">
+                        <tr>
+                            <th class="px-4 py-3">{{ __('shms.ref_short') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.rec_caller') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.rec_client_concern') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.rec_follow_up_date') }}</th>
+                            <th class="px-3 py-3">{{ __('shms.status') }}</th>
+                            <th class="px-4 py-3 text-right">{{ __('shms.actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($inquiries as $inq)
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="px-4 py-3 font-mono font-bold text-[#0F172A]">
+                                    {{ $inq->ref_code }}
+                                    <div class="text-[10px] font-normal text-slate-400">{{ $inq->centre?->code }} &middot; {{ strtoupper((string) ($inq->channel ?: 'phone')) }}</div>
+                                </td>
+                                <td class="px-3 py-3">
+                                    <div class="font-semibold text-slate-900">{{ $inq->caller_name }} <span class="text-slate-400 font-normal">({{ $inq->relationship }})</span></div>
+                                    <div class="font-mono text-[11px] text-[#0D9488]">{{ $inq->caller_phone }}</div>
+                                </td>
+                                <td class="px-3 py-3">
+                                    <div class="font-medium text-slate-800">{{ $inq->substance_concern }}</div>
+                                    @if($inq->client_alias)<div class="text-[11px] text-slate-500">{{ $inq->client_alias }}</div>@endif
+                                    @if($inq->notes)<div class="text-[11px] text-slate-400 truncate max-w-xs">{{ $inq->notes }}</div>@endif
+                                </td>
+                                <td class="px-3 py-3 font-mono text-slate-600">{{ $inq->follow_up_at?->format('d M Y') ?? '—' }}</td>
+                                <td class="px-3 py-3">
+                                    <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold {{ $inq->status === 'converted' ? 'bg-emerald-50 text-emerald-700' : ($inq->status === 'closed' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-[#D97706]') }}">
+                                        {{ ucfirst(str_replace('_', ' ', (string) $inq->status)) }}
+                                    </span>
+                                    @if($inq->convertedIntake)
+                                        <a href="{{ route('reception.intakes.show', $inq->convertedIntake) }}" class="block font-mono text-[10px] text-[#0D9488] hover:underline mt-0.5">{{ $inq->convertedIntake->intake_ref }}</a>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    @if(in_array($inq->status, ['new', 'follow_up'], true))
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <a href="{{ route('reception.index', ['tab' => 'arrival', 'inquiry_id' => $inq->id]) }}"
+                                               class="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold">
+                                                {{ __('shms.rec_convert_arrival') }} &rarr;
+                                            </a>
+                                            <button type="button"
+                                                    onclick="openFollowUpDrawer({{ $inq->id }}, @js($inq->ref_code), @js($inq->status), @js($inq->follow_up_at?->format('Y-m-d')), @js($inq->notes))"
+                                                    class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer">
+                                                {{ __('shms.edit') }}
+                                            </button>
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">{{ __('shms.no_data') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="px-4 py-3 border-t border-slate-100">{{ $inquiries->links() }}</div>
+        </div>
     @endif
 </div>
 
-@if($tab === 'intake')
-<script>
-const substanceRouteOptions = @json($lookups['substance_routes']->map(fn ($r) => ['val' => $r->label_en, 'label' => $r->label($locale)])->values());
-const oldSubstanceDetails = @json(old('substance_details', []));
-const oldPrimaryChoice = @json(old('primary_substance_choice'));
-const labelPrimary = @json(__('shms.rec_primary'));
-const labelOnset = @json(__('shms.rec_onset_age'));
-const labelDuration = @json(__('shms.rec_duration'));
-const phPriorYear = @json(__('shms.rec_year'));
-const phPriorPlace = @json(__('shms.rec_facility_place'));
-const phPriorTreatment = @json(__('shms.rec_treatment'));
-const phCleanTime = @json(__('shms.clean_time'));
-let priorRowIdx = 1;
+{{-- Drawer: Log New Inquiry --}}
+<div id="newInquiryDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    <div onclick="closeShmsDrawer('newInquiryDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+        <div class="h-14 px-5 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-[#0F172A]">{{ __('shms.rec_log_phone_inquiry') }}</h2>
+            <button type="button" onclick="closeShmsDrawer('newInquiryDrawer')" class="text-slate-500 hover:text-slate-900 cursor-pointer">&#10005;</button>
+        </div>
+        <form method="POST" action="{{ route('reception.inquiries.store') }}" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+            @csrf
+            @if($accessibleCentres->count() === 1)
+                <input type="hidden" name="centre_id" value="{{ $accessibleCentres->first()->id }}">
+            @else
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.centre') }} *</label>
+                    <select name="centre_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                        @foreach($accessibleCentres as $c)
+                            <option value="{{ $c->id }}">{{ $c->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_caller_name') }} *</label>
+                    <input type="text" name="caller_name" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_phone') }} *</label>
+                    <input type="text" name="caller_phone" required placeholder="+255..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_relation') }} *</label>
+                    <select name="relationship" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                        @foreach($lookups['relationships'] as $gr)
+                            <option value="{{ $gr->label_en }}">{{ $gr->label($locale) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_channel') }}</label>
+                    <select name="channel" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+                        <option value="phone">{{ __('shms.rec_ch_phone') }}</option>
+                        <option value="family">{{ __('shms.rec_ch_family') }}</option>
+                        <option value="walk_in">{{ __('shms.rec_ch_walkin') }}</option>
+                        <option value="referral">{{ __('shms.rec_ch_referral') }}</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_client_name_alias') }}</label>
+                    <input type="text" name="client_alias" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.substance') }} *</label>
+                    <input type="text" name="substance_concern" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                </div>
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_follow_up_date') }}</label>
+                <input type="date" name="follow_up_at" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.notes') }}</label>
+                <textarea name="notes" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('newInquiryDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">{{ __('shms.rec_save_inquiry') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-function goToIntakeStep(step) {
-    document.querySelectorAll('[data-intake-step]').forEach(el => {
-        el.classList.toggle('hidden', Number(el.dataset.intakeStep) !== step);
-    });
-    for (let i = 1; i <= 5; i++) {
-        const btn = document.getElementById('intake-step-btn-' + i);
-        if (btn) {
-            btn.className = i === step
-                ? 'py-2 px-2 rounded-lg text-center truncate transition cursor-pointer bg-[#0F172A] text-white'
-                : 'py-2 px-2 rounded-lg text-center truncate transition cursor-pointer text-slate-500 hover:bg-slate-100';
-        }
-    }
-}
-
-function addPriorTreatmentRow() {
-    const c = document.getElementById('priorTreatmentsContainer');
-    if (!c) return;
-    const row = document.createElement('div');
-    row.className = 'grid grid-cols-12 gap-2';
-    row.innerHTML = `
-        <input type="text" name="prior_treatments[${priorRowIdx}][year]" placeholder="${phPriorYear}" class="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono">
-        <input type="text" name="prior_treatments[${priorRowIdx}][place]" placeholder="${phPriorPlace}" class="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5">
-        <input type="text" name="prior_treatments[${priorRowIdx}][treatment]" placeholder="${phPriorTreatment}" class="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5">
-        <input type="text" name="prior_treatments[${priorRowIdx}][clean_time]" placeholder="${phCleanTime}" class="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5">
-    `;
-    c.appendChild(row);
-    priorRowIdx++;
-}
-
-function syncSubstanceMatrix() {
-    const container = document.getElementById('substance-matrix');
-    if (!container) return;
-
-    const existingValues = {};
-    container.querySelectorAll('[data-sub-row]').forEach(row => {
-        const key = row.getAttribute('data-sub-row');
-        existingValues[key] = {
-            route: row.querySelector('select')?.value || '',
-            onset_age: row.querySelector('[data-onset]')?.value || '',
-            duration: row.querySelector('[data-duration]')?.value || '',
-            checkedPrimary: row.querySelector('input[type="radio"]')?.checked || false,
-        };
-    });
-
-    const checked = Array.from(document.querySelectorAll('.substance-checkbox:checked'));
-    container.innerHTML = '';
-
-    if (checked.length === 0) {
-        container.innerHTML = `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">{{ __('shms.rec_select_at_least_one_substance_above') }}</div>`;
-        return;
-    }
-
-    let hasPrimary = checked.some(cb => existingValues[cb.value]?.checkedPrimary || oldPrimaryChoice === cb.value);
-
-    checked.forEach((cb, idx) => {
-        const subKey = cb.value;
-        const subLabel = cb.dataset.label || subKey;
-        const prev = existingValues[subKey] || oldSubstanceDetails[subKey] || {};
-        const isPrim = existingValues[subKey]?.checkedPrimary ?? (oldPrimaryChoice ? oldPrimaryChoice === subKey : (!hasPrimary && idx === 0));
-
-        const row = document.createElement('div');
-        row.setAttribute('data-sub-row', subKey);
-        row.className = 'grid sm:grid-cols-12 gap-2 items-center p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs';
-
-        const routeOpts = substanceRouteOptions.map(o =>
-            `<option value="${o.val}" ${prev.route === o.val ? 'selected' : ''}>${o.label}</option>`
-        ).join('');
-
-        row.innerHTML = `
-            <div class="sm:col-span-3 font-bold text-slate-900 truncate">${subLabel}</div>
-            <label class="sm:col-span-2 inline-flex items-center gap-1.5 cursor-pointer text-slate-700 font-semibold">
-                <input type="radio" name="primary_substance_choice" value="${subKey}" ${isPrim ? 'checked' : ''} class="text-[#0D9488]">
-                <span>${labelPrimary}</span>
-            </label>
-            <div class="sm:col-span-3">
-                <select name="substance_details[${subKey}][route]" class="w-full rounded border border-slate-300 px-2 py-1.5 bg-white text-xs">
-                    ${routeOpts}
+{{-- Drawer: Update Inquiry Follow-Up or Close with Reason --}}
+<div id="editInquiryDrawer" data-shms-drawer class="fixed inset-0 z-50 hidden no-print" role="dialog" aria-modal="true">
+    <div onclick="closeShmsDrawer('editInquiryDrawer')" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 right-0 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+        <div class="h-14 px-5 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-[#0F172A]">{{ __('shms.edit') }} — <span id="editInqRef" class="font-mono"></span></h2>
+            <button type="button" onclick="closeShmsDrawer('editInquiryDrawer')" class="text-slate-500 hover:text-slate-900 cursor-pointer">&#10005;</button>
+        </div>
+        <form id="editInquiryForm" method="POST" action="#" class="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+            @csrf
+            @method('PUT')
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.status') }} *</label>
+                <select name="status" id="editInqStatus" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                    <option value="new">{{ __('shms.inq_status_new') }}</option>
+                    <option value="follow_up">{{ __('shms.rec_inq_follow_up') }}</option>
+                    <option value="closed">{{ __('shms.closed') }}</option>
                 </select>
             </div>
-            <div class="sm:col-span-2">
-                <input type="text" data-onset name="substance_details[${subKey}][onset_age]" value="${prev.onset_age || ''}" placeholder="${labelOnset}" class="w-full rounded border border-slate-300 px-2 py-1.5 bg-white text-xs">
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.rec_follow_up_date') }}</label>
+                <input type="date" name="follow_up_at" id="editInqFollowUp" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
             </div>
-            <div class="sm:col-span-2">
-                <input type="text" data-duration name="substance_details[${subKey}][duration]" value="${prev.duration || ''}" placeholder="${labelDuration}" class="w-full rounded border border-slate-300 px-2 py-1.5 bg-white text-xs">
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.notes') }}</label>
+                <textarea name="notes" id="editInqNotes" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
             </div>
-        `;
-        container.appendChild(row);
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">{{ __('shms.reason') }} ({{ __('shms.closed') }})</label>
+                <input type="text" name="closed_reason" placeholder="Reason if closing inquiry" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+                <button type="button" onclick="closeShmsDrawer('editInquiryDrawer')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">{{ __('shms.close') }}</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-[#0F172A] text-white font-bold cursor-pointer">{{ __('shms.save') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function toggleGuardianBox(mode) {
+    const banner = document.getElementById('selfReferralBanner');
+    const gBox = document.getElementById('guardianFieldsBox');
+    if (banner) banner.classList.toggle('hidden', mode !== 'adult_self_referral');
+    if (gBox) gBox.classList.toggle('hidden', mode === 'adult_self_referral');
+}
+
+function openFollowUpDrawer(id, refCode, status, followUp, notes) {
+    const form = document.getElementById('editInquiryForm');
+    form.action = @json(url('/reception/inquiries')) + '/' + id;
+    document.getElementById('editInqRef').textContent = refCode;
+    document.getElementById('editInqStatus').value = status || 'new';
+    document.getElementById('editInqFollowUp').value = followUp || '';
+    document.getElementById('editInqNotes').value = notes || '';
+    openShmsDrawer('editInquiryDrawer');
+}
+
+(function initDuplicateSearch() {
+    const input = document.getElementById('arrivalDuplicateSearch');
+    const resultsBox = document.getElementById('arrivalDuplicateResults');
+    if (!input || !resultsBox) return;
+
+    let timer = null;
+    const searchUrl = @json(route('reception.search-clients'));
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = input.value.trim();
+        if (q.length < 2) {
+            resultsBox.classList.add('hidden');
+            resultsBox.textContent = '';
+            return;
+        }
+        timer = setTimeout(async () => {
+            try {
+                const resp = await fetch(`${searchUrl}?q=${encodeURIComponent(q)}`, { headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) return;
+                const rows = await resp.json();
+                resultsBox.textContent = '';
+                if (!rows.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'p-3 text-xs text-slate-500';
+                    empty.textContent = @json(__('shms.rec_no_matches_create_new'));
+                    resultsBox.appendChild(empty);
+                } else {
+                    rows.forEach(item => {
+                        const row = document.createElement('div');
+                        row.className = 'p-3 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs';
+                        const left = document.createElement('div');
+                        const title = document.createElement('div');
+                        title.className = 'font-bold text-slate-900';
+                        title.textContent = `${item.full_name} (${item.client_code})`;
+                        const meta = document.createElement('div');
+                        meta.className = 'text-[11px] text-slate-500';
+                        meta.textContent = [item.phone, item.guardian_name ? `Guardian: ${item.guardian_name}` : null].filter(Boolean).join(' · ');
+                        left.append(title, meta);
+
+                        const right = document.createElement('div');
+                        if (item.has_active_admission) {
+                            const badge = document.createElement('span');
+                            badge.className = 'px-2 py-1 rounded bg-amber-100 text-[#D97706] text-[10.5px] font-bold';
+                            badge.textContent = `Active (${item.active_centre || 'Admitted'})`;
+                            right.appendChild(badge);
+                        } else {
+                            const link = document.createElement('a');
+                            link.href = item.select_url;
+                            link.className = 'px-2.5 py-1 rounded-lg bg-[#0D9488] text-white font-semibold';
+                            link.textContent = @json(__('shms.rec_reuse_identity'));
+                            right.appendChild(link);
+                        }
+                        row.append(left, right);
+                        resultsBox.appendChild(row);
+                    });
+                }
+                resultsBox.classList.remove('hidden');
+            } catch (e) {}
+        }, 250);
     });
-}
 
-function toggleGenderTests(gender) {
-    document.querySelectorAll('[data-gender-scope]').forEach(el => {
-        const scope = el.getAttribute('data-gender-scope');
-        const hide = scope === 'female' && gender !== 'Female';
-        el.classList.toggle('hidden', hide);
-        el.querySelectorAll('select, input').forEach(inp => inp.disabled = hide);
+    document.addEventListener('click', (e) => {
+        if (!resultsBox.contains(e.target) && e.target !== input) {
+            resultsBox.classList.add('hidden');
+        }
     });
-}
-
-function calcIntakeAge(dobVal) {
-    const badge = document.getElementById('intakeAgeBadge');
-    if (!badge) return;
-    if (!dobVal) { badge.textContent = ''; return; }
-    const dob = new Date(dobVal);
-    const today = new Date();
-    let age = today.getFullYear() - dob.getFullYear();
-    const m = today.getMonth() - dob.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
-    badge.textContent = age >= 0 ? `(${age}y)` : '';
-}
-
-function handleReturningClient(select) {
-    const opt = select.options[select.selectedIndex];
-    const firstInp = document.getElementById('intakeFirstName');
-    const midInp = document.getElementById('intakeMiddleName');
-    const lastInp = document.getElementById('intakeLastName');
-    const callerName = document.getElementById('intakeCallerName');
-    const callerPhone = document.getElementById('intakeCallerPhone');
-
-    if (!opt || !opt.value) {
-        if (firstInp) firstInp.required = true;
-        if (lastInp) lastInp.required = true;
-        if (callerName) callerName.required = true;
-        if (callerPhone) callerPhone.required = true;
-        return;
-    }
-
-    const parts = (opt.dataset.name || '').split(/\s+/);
-    if (firstInp) { firstInp.value = opt.dataset.first || parts[0] || ''; firstInp.required = false; }
-    if (midInp) { midInp.value = opt.dataset.middle || ''; }
-    if (lastInp) { lastInp.value = opt.dataset.last || parts.slice(1).join(' ') || ''; lastInp.required = false; }
-
-    const aliasInput = document.getElementById('intakeAliasName');
-    if (aliasInput && opt.dataset.alias) aliasInput.value = opt.dataset.alias;
-    const gSel = document.getElementById('intakeGender');
-    if (gSel && opt.dataset.gender) { gSel.value = opt.dataset.gender; toggleGenderTests(opt.dataset.gender); }
-    const dobInp = document.querySelector('input[name="dob"]');
-    if (dobInp && opt.dataset.dob) { dobInp.value = opt.dataset.dob; calcIntakeAge(opt.dataset.dob); }
-    const pInp = document.getElementById('intakeClientPhone');
-    if (pInp && opt.dataset.phone) pInp.value = opt.dataset.phone;
-    const nInp = document.getElementById('intakeNida');
-    if (nInp && opt.dataset.nida) nInp.value = opt.dataset.nida;
-    if (callerName) { if (opt.dataset.guardian) callerName.value = opt.dataset.guardian; callerName.required = false; }
-    if (callerPhone) { if (opt.dataset.gphone) callerPhone.value = opt.dataset.gphone; callerPhone.required = false; }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    syncSubstanceMatrix();
-    const g = document.getElementById('intakeGender');
-    if (g) toggleGenderTests(g.value);
-    const dob = document.querySelector('input[name="dob"]');
-    if (dob && dob.value) calcIntakeAge(dob.value);
-    const retSel = document.getElementById('returningClientSelect');
-    if (retSel && retSel.value) handleReturningClient(retSel);
-});
+})();
 </script>
-@endif
 @endsection
