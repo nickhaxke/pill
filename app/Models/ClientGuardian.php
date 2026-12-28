@@ -7,6 +7,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ClientGuardian extends Model
 {
+    protected static function booted(): void
+    {
+        static::deleting(function (ClientGuardian $guardian): bool {
+            if (ReportDispatchLog::where('guardian_id', $guardian->id)->exists()) {
+                throw new \RuntimeException('Cannot delete a guardian with historical report dispatch logs.');
+            }
+
+            return true;
+        });
+    }
+
     protected $fillable = [
         'client_id',
         'role_type',

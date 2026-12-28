@@ -25,15 +25,15 @@ class ShmsPhaseTwoClientIntakeTest extends TestCase
         $sup = User::where('email', 'sup.kigmen@shms.local')->firstOrFail();
         $centre = Centre::where('code', 'KIG-ME')->firstOrFail();
 
-        // Default /reception opens Queue-First view (no giant intake form dumped)
+        // Default /reception opens Residential Workspace (no arrival intake form dumped)
         $this->actingAs($sup)->get(route('reception.index'))
             ->assertOk()
-            ->assertDontSee('data-intake-step="1"', false);
+            ->assertDontSee('name="reason_for_rehab"', false);
 
-        // ?tab=intake opens the 5-step guided wizard
+        // ?tab=intake maps cleanly to Screen B (New Residential Arrival)
         $this->actingAs($sup)->get(route('reception.index', ['tab' => 'intake']))
             ->assertOk()
-            ->assertSee('data-intake-step="1"', false);
+            ->assertSee('name="reason_for_rehab"', false);
 
         // Submit full Pillimissanah 5-step intake payload
         $this->actingAs($sup)->post(route('reception.walk-in'), [
@@ -81,7 +81,8 @@ class ShmsPhaseTwoClientIntakeTest extends TestCase
                 'hiv_aids' => 'Negative (2025)',
                 'hypertension' => 'Mild',
             ],
-            'consultation_fee_amount' => 0,
+            'consultation_fee_amount' => 50000,
+            'collect_fee_now' => '1',
             'consent_signed' => '1',
         ])->assertRedirect(route('reception.index'));
 
@@ -144,11 +145,14 @@ class ShmsPhaseTwoClientIntakeTest extends TestCase
         $this->assertTrue($admission->medical_certificate_submitted);
         $this->assertEquals('Ibrahim T.', $admission->contract_signatures['witness']);
 
-        // Caution money line item exists on client invoice
-        $this->assertDatabaseHas('client_bill_items', [
+        // Refundable caution money is strictly a separate liability in client_caution_deposits (NEVER mixed into invoice revenue)
+        $this->assertDatabaseHas('client_caution_deposits', [
+            'client_id' => $client->id,
+            'required_amount' => 150000,
+        ]);
+        $this->assertDatabaseMissing('client_bill_items', [
             'client_id' => $client->id,
             'source_type' => 'caution_money',
-            'unit_price' => 150000,
         ]);
 
         // Probation filter on Client Directory finds the resident cleanly

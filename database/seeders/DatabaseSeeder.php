@@ -541,6 +541,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             SettingsSeeder::class,
             PhaseTwoSeeder::class,
+            OrganizationSeeder::class,
         ]);
     }
 }

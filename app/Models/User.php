@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Services\AuthorizationService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -27,6 +29,11 @@ class User extends Authenticatable
         'password',
         'role_key',
         'scope_mode',
+        'department_id',
+        'position_id',
+        'reports_to_user_id',
+        'employment_type',
+        'base_salary',
         'preferred_lang',
         'is_active',
         'last_login_at',
@@ -58,6 +65,60 @@ class User extends Authenticatable
     public function systemNotifications(): HasMany
     {
         return $this->hasMany(SystemNotification::class);
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function position(): BelongsTo
+    {
+        return $this->belongsTo(Position::class);
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reports_to_user_id');
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_role')
+            ->withPivot(['centre_id', 'is_primary', 'assigned_by'])
+            ->withTimestamps();
+    }
+
+    public function orgAssignments(): HasMany
+    {
+        return $this->hasMany(UserOrgAssignment::class);
+    }
+
+    public function hasPermission(string $permissionSlug): bool
+    {
+        return app(AuthorizationService::class)->hasPermission($this, $permissionSlug);
+    }
+
+    /**
+     * @param  array<int, string>  $permissionSlugs
+     */
+    public function hasAnyPermission(array $permissionSlugs): bool
+    {
+        return app(AuthorizationService::class)->hasAnyPermission($this, $permissionSlugs);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function allRoleSlugs(): array
+    {
+        $slugs = [$this->roleEnum()->value];
+        if ($this->exists) {
+            $dbSlugs = $this->roles()->where('roles.is_active', true)->pluck('roles.slug')->all();
+            $slugs = array_values(array_unique(array_merge($slugs, $dbSlugs)));
+        }
+
+        return $slugs;
     }
 
     public function roleEnum(): UserRole

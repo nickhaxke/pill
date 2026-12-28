@@ -67,25 +67,41 @@ class InventoryService
                     ]);
                 }
 
-                // Rule 6.1: Expiry lock on clinical/expiry-tracked items when issuing normally
-                if ($lockedItem->tracks_expiry && $movementType !== 'expired_writeoff') {
-                    $validBatch = InventoryBatch::query()
+                // Rule 6.1: Multi-batch FIFO deduction & expiry lock on expiry-tracked items
+                if ($lockedItem->tracks_expiry) {
+                    $batches = InventoryBatch::query()
                         ->where('inventory_item_id', $lockedItem->id)
                         ->where('qty_remaining', '>', 0)
                         ->orderBy('expiry_date')
-                        ->first();
+                        ->lockForUpdate()
+                        ->get();
 
-                    if ($validBatch && $validBatch->isExpired()) {
-                        $validBatch->update(['is_expired_locked' => true]);
-                        throw ValidationException::withMessages([
-                            'quantity' => "EXPIRY LOCK: Batch {$validBatch->batch_no} expired on {$validBatch->expiry_date?->format('Y-m-d')}. Run an Expired Write-Off instead of issuing.",
-                        ]);
+                    if ($movementType !== 'expired_writeoff') {
+                        $oldest = $batches->first();
+                        if ($oldest && $oldest->isExpired()) {
+                            $oldest->update(['is_expired_locked' => true]);
+                            throw ValidationException::withMessages([
+                                'quantity' => "EXPIRY LOCK: Batch {$oldest->batch_no} expired on {$oldest->expiry_date?->format('Y-m-d')}. Run an Expired Write-Off instead of issuing.",
+                            ]);
+                        }
                     }
 
-                    if ($validBatch) {
-                        $deduct = min((float) $validBatch->qty_remaining, $quantity);
-                        $validBatch->decrement('qty_remaining', $deduct);
-                        $batch = $validBatch;
+                    $remainingToDeduct = $quantity;
+                    foreach ($batches as $candidate) {
+                        if ($remainingToDeduct <= 0) {
+                            break;
+                        }
+                        if ($movementType !== 'expired_writeoff' && $candidate->isExpired()) {
+                            $candidate->update(['is_expired_locked' => true]);
+
+                            continue;
+                        }
+                        $deduct = min((float) $candidate->qty_remaining, $remainingToDeduct);
+                        if ($deduct > 0) {
+                            $candidate->decrement('qty_remaining', $deduct);
+                            $remainingToDeduct = round($remainingToDeduct - $deduct, 2);
+                            $batch ??= $candidate;
+                        }
                     }
                 }
 

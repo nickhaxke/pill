@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureRoleMiddleware;
+use App\Http\Middleware\EnsureUserIsActiveMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => EnsureRoleMiddleware::class,
+            'active' => EnsureUserIsActiveMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

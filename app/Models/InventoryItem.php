@@ -8,6 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class InventoryItem extends Model
 {
+    protected static function booted(): void
+    {
+        static::deleting(function (InventoryItem $item): bool {
+            if ($item->movements()->exists()) {
+                throw new \RuntimeException('Cannot delete an inventory item with movement history. Deactivate it instead.');
+            }
+
+            return true;
+        });
+    }
+
     protected $fillable = [
         'sku',
         'centre_id',

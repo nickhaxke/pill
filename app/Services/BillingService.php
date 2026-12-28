@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Admission;
+use App\Models\AdmissionIntake;
 use App\Models\AppSetting;
 use App\Models\CashierShift;
 use App\Models\Client;
@@ -296,6 +297,13 @@ class BillingService
                     if ($recalculated->balanceDue() <= 0 && $recalculated->agreement) {
                         $recalculated->agreement->update(['financial_clearance_status' => 'cleared']);
                     }
+                }
+            }
+
+            if ($targetInvoice->agreement_id) {
+                $linkedIntake = AdmissionIntake::where('billing_agreement_id', $targetInvoice->agreement_id)->first();
+                if ($linkedIntake) {
+                    app(ResidentialIntakeService::class)->recomputeFinancialClearance($linkedIntake);
                 }
             }
 

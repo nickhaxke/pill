@@ -8,6 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Centre extends Model
 {
+    protected static function booted(): void
+    {
+        static::deleting(function (Centre $centre): bool {
+            if ($centre->admissions()->exists() || $centre->beds()->exists()) {
+                throw new \RuntimeException('Cannot delete a centre that has historical admissions or beds. Deactivate it instead.');
+            }
+
+            return true;
+        });
+    }
+
     protected $fillable = [
         'code',
         'name',

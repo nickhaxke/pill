@@ -151,8 +151,15 @@ class ShmsPhaseOneTest extends TestCase
             'screening_tb_general' => 'pending',
         ])->assertSessionHasErrors('bed_id');
 
-        // Discharging releases bed & returns belongings
+        // Approved Authorization Matrix: Assistant Supervisor lacks admissions.approve (403); Head Supervisor (own centre) approves & releases bed
         $admission = Admission::where('bed_id', $availableBed->id)->where('admission_status', 'active')->first();
+        $asstSup = User::where('role_key', 'assistant_supervisor')->firstOrFail();
+
+        $this->actingAs($asstSup)->post("/admissions/{$admission->id}/discharge", [
+            'discharge_type' => 'graduated',
+            'reason' => 'Assistant supervisor lacks admissions.approve',
+        ])->assertForbidden();
+
         $this->actingAs($supKigMen)->post("/admissions/{$admission->id}/discharge", [
             'discharge_type' => 'graduated',
             'reason' => 'Completed 3 months cleanly',

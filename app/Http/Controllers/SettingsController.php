@@ -20,7 +20,7 @@ class SettingsController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        $this->authorizeLegacySettings($user);
 
         $tab = $request->input('tab', 'lookups');
         $groups = SystemLookup::groups();
@@ -65,7 +65,7 @@ class SettingsController extends Controller
     public function storeLookup(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        $this->authorizeLegacySettings($user);
 
         $data = $request->validate([
             'group_key' => ['required', 'in:'.implode(',', array_keys(SystemLookup::groups()))],
@@ -114,7 +114,7 @@ class SettingsController extends Controller
 
     public function toggleLookup(Request $request, SystemLookup $lookup): RedirectResponse
     {
-        abort_unless($request->user()->roleEnum()->canManageGovernance(), 403);
+        $this->authorizeLegacySettings($request->user());
 
         $lookup->update(['is_active' => ! $lookup->is_active]);
 
@@ -130,7 +130,7 @@ class SettingsController extends Controller
 
     public function storeCentre(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->roleEnum()->canManageGovernance(), 403);
+        abort_unless($request->user()->hasPermission('settings.centres'), 403);
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'unique:centres,code'],
@@ -167,7 +167,7 @@ class SettingsController extends Controller
 
     public function storeBed(Request $request, Centre $centre): RedirectResponse
     {
-        abort_unless($request->user()->roleEnum()->canManageGovernance(), 403);
+        abort_unless($request->user()->hasPermission('settings.centres'), 403);
 
         $data = $request->validate([
             'room_name' => ['required', 'string', 'max:60'],
@@ -191,7 +191,7 @@ class SettingsController extends Controller
 
     public function toggleBedStatus(Request $request, RoomBed $bed): RedirectResponse
     {
-        abort_unless($request->user()->roleEnum()->canManageGovernance(), 403);
+        abort_unless($request->user()->hasPermission('settings.centres'), 403);
 
         if ($bed->status === 'occupied') {
             return redirect()
@@ -213,7 +213,7 @@ class SettingsController extends Controller
     public function updatePolicies(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->roleEnum()->canManageGovernance(), 403);
+        $this->authorizeLegacySettings($user);
 
         $data = $request->validate([
             'policies' => ['nullable', 'array'],
@@ -258,5 +258,35 @@ class SettingsController extends Controller
         return redirect()
             ->route('settings.index', ['tab' => 'policies'])
             ->with('success', 'Settings & Tariffs updated.');
+    }
+
+    public function generatePassword(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('settings.security') || $user->hasPermission('settings.users'), 403);
+
+        $chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*';
+        $password = '';
+        for ($i = 0; $i < 12; $i++) {
+            $password .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+
+        // Flash once in session for retrieval in the view
+        $request->session()->flash('generated_password', $password);
+
+        return redirect()
+            ->route('settings.index')
+            ->with('success', 'Password generated successfully.')
+            ->with('password_generated', true);
+    }
+
+    private function authorizeLegacySettings(User $user): void
+    {
+        abort_unless(
+            $user->hasPermission('settings.general')
+            || $user->hasPermission('settings.centres')
+            || $user->hasPermission('settings.finance'),
+            403
+        );
     }
 }

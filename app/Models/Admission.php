@@ -19,6 +19,7 @@ class Admission extends Model
         'bed_id',
         'inquiry_id',
         'opd_consultation_id',
+        'admission_intake_id',
         'admitted_at',
         'probation_ends_at',
         'planned_months',
@@ -37,6 +38,8 @@ class Admission extends Model
         'contract_signed_at',
         'contract_signatures',
         'admitted_by',
+        'onboarded_at',
+        'onboarded_by',
     ];
 
     protected function casts(): array
@@ -47,6 +50,7 @@ class Admission extends Model
             'expected_discharge_at' => 'date',
             'actual_discharge_at' => 'date',
             'contract_signed_at' => 'date',
+            'onboarded_at' => 'datetime',
             'planned_months' => 'integer',
             'caution_money_amount' => 'decimal:2',
             'medical_certificate_submitted' => 'boolean',
