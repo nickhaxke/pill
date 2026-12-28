@@ -67,6 +67,11 @@ class User extends Authenticatable
         return $this->hasMany(SystemNotification::class);
     }
 
+    public function mobileDeviceTokens(): HasMany
+    {
+        return $this->hasMany(MobileDeviceToken::class);
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

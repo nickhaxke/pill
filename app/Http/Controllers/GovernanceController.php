@@ -109,7 +109,7 @@ class GovernanceController extends Controller
             $newUser->centres()->sync($pivot);
         }
 
-        $dbRole = \App\Models\Role::where('slug', $role->value)->where('is_active', true)->first();
+        $dbRole = Role::where('slug', $role->value)->where('is_active', true)->first();
         if ($dbRole) {
             $newUser->roles()->syncWithoutDetaching([
                 $dbRole->id => [
@@ -142,12 +142,13 @@ class GovernanceController extends Controller
         $role = $staffMember->roleEnum();
         $centreIds = array_values(array_unique(array_map('intval', $data['centre_ids'] ?? [])));
         $hasClinicalRole = $authz->canViewClinicalChart($staffMember);
+        $hasActiveCentres = Centre::where('is_active', true)->exists();
 
-        if ($role->scopeMode() === 'single' && count($centreIds) !== 1) {
+        if ($hasActiveCentres && $role->scopeMode() === 'single' && count($centreIds) !== 1) {
             return back()->withErrors(['centre_ids' => "{$staffMember->name} has a single-centre role and requires exactly 1 centre."]);
         }
 
-        if ($role->scopeMode() === 'multi' && count($centreIds) < 1) {
+        if ($hasActiveCentres && $role->scopeMode() === 'multi' && count($centreIds) < 1) {
             return back()->withErrors(['centre_ids' => "{$staffMember->name} requires at least 1 assigned centre."]);
         }
 
@@ -160,6 +161,10 @@ class GovernanceController extends Controller
                 $pivot[$cid] = ['is_primary' => $idx === 0];
             }
             $staffMember->centres()->sync($pivot);
+
+            DB::table('user_org_assignments')
+                ->where('user_id', $staffMember->id)
+                ->update(['centre_id' => $centreIds[0] ?? null, 'updated_at' => now()]);
 
             // Keep clinical user_role.centre_id aligned when centres are removed from a user with clinical roles
             if ($hasClinicalRole) {

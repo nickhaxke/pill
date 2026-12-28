@@ -37,7 +37,7 @@ class AlertService
         $recipientIds = $hqUsers->merge($centreHeadUsers)->unique()->values();
 
         foreach ($recipientIds as $recipientId) {
-            SystemNotification::create([
+            $notification = SystemNotification::create([
                 'user_id' => $recipientId,
                 'centre_id' => $centreId,
                 'severity' => $severity,
@@ -46,6 +46,7 @@ class AlertService
                 'message' => $message,
                 'action_url' => $actionUrl,
             ]);
+            PushNotificationService::dispatchForSystemNotification($notification);
         }
     }
 
@@ -74,7 +75,7 @@ class AlertService
             ->pluck('id');
 
         foreach ($doctors->unique() as $recipientId) {
-            SystemNotification::create([
+            $notification = SystemNotification::create([
                 'user_id' => $recipientId,
                 'centre_id' => $centreId,
                 'severity' => 'warning',
@@ -83,6 +84,7 @@ class AlertService
                 'message' => $message,
                 'action_url' => $actionUrl,
             ]);
+            PushNotificationService::dispatchForSystemNotification($notification);
         }
     }
 
@@ -120,7 +122,7 @@ class AlertService
             ->pluck('id');
 
         foreach ($recipients->unique() as $recipientId) {
-            SystemNotification::create([
+            $notification = SystemNotification::create([
                 'user_id' => $recipientId,
                 'centre_id' => $centreId,
                 'severity' => $severity,
@@ -129,6 +131,7 @@ class AlertService
                 'message' => $message,
                 'action_url' => $actionUrl,
             ]);
+            PushNotificationService::dispatchForSystemNotification($notification);
         }
     }
 }

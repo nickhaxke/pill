@@ -6,7 +6,7 @@
     'class' => null,
 ])
 
-<div {{ $attributes->merge(['class' => 'flex flex-col items-center justify-center gap-3 py-12 text-center sm:py-16 ' . ($class ?? '')) }}>
+<div {{ $attributes->merge(['class' => 'flex flex-col items-center justify-center gap-3 py-12 text-center sm:py-16 ' . ($class ?? '')]) }}>
     @if($icon)
         <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
             {{ $icon }}

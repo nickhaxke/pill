@@ -26,36 +26,50 @@
 
     {{-- 0. Company Profile Official Logo & Live Letterhead Preview --}}
     @if($category === 'company_profile' && !empty($companyProfile))
+        @php $sw = app()->getLocale() === 'sw'; @endphp
         <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs">
             <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-sm font-bold text-[#0F172A]">Company Logo &amp; Letterhead</h2>
+                <h2 class="text-sm font-bold text-[#0F172A]">{{ $sw ? 'Logo ya Taasisi & Muonekano wa Nyaraka' : 'Institution Logo & Official Letterhead' }}</h2>
+                <span class="text-[11px] font-mono text-slate-500">Sidebar &middot; Login &middot; Invoices &middot; PDFs</span>
             </div>
             <div class="p-5 grid lg:grid-cols-12 gap-5 items-center">
-                <div class="lg:col-span-5 flex items-center gap-4">
-                    <div class="w-20 h-20 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                <div class="lg:col-span-5 flex items-start gap-4">
+                    <label for="companyLogoInput"
+                           class="w-22 h-22 rounded-2xl border-2 border-dashed border-slate-300 hover:border-[#0D9488] bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer transition"
+                           title="{{ $sw ? 'Bonyeza kuchagua picha ya logo' : 'Click to pick logo image' }}">
                         @if(!empty($companyProfile['logo_url']))
-                            <img src="{{ $companyProfile['logo_url'] }}" alt="Company Logo" class="max-w-full max-h-full object-contain p-1.5">
+                            <img id="companyLogoPreviewImg" src="{{ $companyProfile['logo_url'] }}" alt="Company Logo" class="max-w-full max-h-full object-contain p-1.5">
                         @else
-                            <div class="w-12 h-12 rounded-xl bg-[#0F172A] text-white font-extrabold text-xl flex items-center justify-center">
+                            <img id="companyLogoPreviewImg" src="" alt="Company Logo Preview" class="hidden max-w-full max-h-full object-contain p-1.5">
+                            <div id="companyLogoPlaceholder" class="w-12 h-12 rounded-xl bg-[#0F172A] text-white font-extrabold text-xl flex items-center justify-center">
                                 {{ strtoupper(substr((string) ($companyProfile['name'] ?? 'P'), 0, 1)) }}
                             </div>
                         @endif
-                    </div>
-                    <div class="space-y-2 flex-1">
+                    </label>
+                    <div class="space-y-2 flex-1 min-w-0">
                         <form method="POST" action="{{ route('settings.center.company-profile.logo') }}" enctype="multipart/form-data" class="space-y-2">
                             @csrf
-                            <input type="file" name="company_logo" accept=".png,.jpg,.jpeg,.webp" required
+                            <input id="companyLogoInput" type="file" name="company_logo" accept="image/png,image/jpeg,image/webp,image/gif" required
+                                   onchange="previewInstitutionLogo(this)"
                                    class="block w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#0F172A] file:text-white file:font-semibold hover:file:bg-slate-800 cursor-pointer">
-                            <div class="flex items-center gap-2">
-                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Upload Logo</button>
-                                <span class="text-[10.5px] text-slate-400">PNG / JPG / WEBP (Max 2MB)</span>
+                            <div id="companyLogoFileMeta" class="hidden text-[11px] font-mono text-[#0F766E] truncate"></div>
+                            @error('company_logo')
+                                <div class="text-[11px] font-semibold text-[#DC2626]">{{ $message }}</div>
+                            @enderror
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">
+                                    {{ $sw ? 'Pakia & Hifadhi Logo' : 'Upload & Save Logo' }}
+                                </button>
+                                <span class="text-[10.5px] text-slate-400">PNG, JPG, WEBP, GIF (Max 5MB)</span>
                             </div>
                         </form>
                         @if(!empty($companyProfile['logo_url']))
                             <form method="POST" action="{{ route('settings.center.company-profile.logo') }}" class="inline">
                                 @csrf
                                 <input type="hidden" name="remove_logo" value="1">
-                                <button type="submit" class="text-[11px] font-semibold text-[#DC2626] hover:underline cursor-pointer">Remove Logo</button>
+                                <button type="submit" class="text-[11px] font-semibold text-[#DC2626] hover:underline cursor-pointer">
+                                    {{ $sw ? 'Ondoa Logo' : 'Remove Logo' }}
+                                </button>
                             </form>
                         @endif
                     </div>
@@ -67,9 +81,10 @@
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex items-center gap-3">
                             @if(!empty($companyProfile['logo_url']))
-                                <img src="{{ $companyProfile['logo_url'] }}" alt="Logo preview" class="w-11 h-11 object-contain rounded-lg border border-slate-200 bg-white p-1">
+                                <img id="letterheadLogoPreview" src="{{ $companyProfile['logo_url'] }}" alt="Logo preview" class="w-11 h-11 object-contain rounded-lg border border-slate-200 bg-white p-1">
                             @else
-                                <span class="w-10 h-10 rounded-lg bg-[#0F172A] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                                <img id="letterheadLogoPreview" src="" alt="Logo preview" class="hidden w-11 h-11 object-contain rounded-lg border border-slate-200 bg-white p-1">
+                                <span id="letterheadLogoFallback" class="w-10 h-10 rounded-lg bg-[#0F172A] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
                                     {{ strtoupper(substr((string) ($companyProfile['name'] ?? 'P'), 0, 1)) }}
                                 </span>
                             @endif
@@ -96,11 +111,35 @@
                 </div>
             </div>
         </div>
+        <script>
+        function previewInstitutionLogo(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const meta = document.getElementById('companyLogoFileMeta');
+            if (meta) {
+                meta.textContent = file.name + ' (' + (file.size / 1024).toFixed(0) + ' KB)';
+                meta.classList.remove('hidden');
+            }
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const src = e.target.result;
+                const img1 = document.getElementById('companyLogoPreviewImg');
+                const ph1 = document.getElementById('companyLogoPlaceholder');
+                if (img1) { img1.src = src; img1.classList.remove('hidden'); }
+                if (ph1) ph1.classList.add('hidden');
+                const img2 = document.getElementById('letterheadLogoPreview');
+                const ph2 = document.getElementById('letterheadLogoFallback');
+                if (img2) { img2.src = src; img2.classList.remove('hidden'); }
+                if (ph2) ph2.classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+        </script>
     @endif
 
     {{-- 1. Key-Value Configuration Form (General, Company Profile, Finance, Clinical, HR, Inventory, Notifications, Security, System) --}}
     @if(!empty($fields))
-        <form method="POST" action="{{ route('settings.center.update', $category) }}" class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <form method="POST" action="{{ route('settings.center.update', $category) }}" @if($category === 'company_profile') enctype="multipart/form-data" @endif class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             @csrf
             @if($selectedCentreId)
                 <input type="hidden" name="centre_id" value="{{ $selectedCentreId }}">
@@ -146,6 +185,30 @@
 
     {{-- 2. Specialized Category Panels --}}
     @if($category === 'organization')
+        @if(!empty($orgData))
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-[#0F172A] text-teal-400 flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v4.5m0 0H7.5m4.5 0h4.5M7.5 9v4.5m9-4.5v4.5M4.5 13.5h6v6h-6v-6zm9 0h6v6h-6v-6zM9 2.25h6v3h-6v-3z"/></svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-[#0F172A]">Live Organization Structure (Organogram)</h2>
+                            <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 font-mono text-[10.5px] font-bold text-[#0F766E]">
+                                {{ $orgData['summary']['total_staff'] }} Staff &middot; {{ $orgData['summary']['depth_levels'] }} Levels
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            View who reports to whom in real time, filter by department or centre, and update reporting lines directly.
+                        </p>
+                    </div>
+                </div>
+                <a href="{{ route('organization.structure') }}"
+                   class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition">
+                    Open Live Organogram &rarr;
+                </a>
+            </div>
+        @endif
         <div class="grid lg:grid-cols-2 gap-5">
             <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
                 <h2 class="text-sm font-bold text-slate-900">Departments ({{ $departments->count() }})</h2>
@@ -247,9 +310,15 @@
         </div>
     @elseif($category === 'centres')
         <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-            <div class="flex items-center justify-between">
-                <h2 class="text-sm font-bold text-slate-900">Registered Centres &amp; Accommodation ({{ $centres->count() }})</h2>
-                <a href="{{ route('settings.index', ['tab' => 'centres']) }}" class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] text-white text-xs font-bold">Manage Rooms &amp; Beds &rarr;</a>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-[#0F172A]">Registered Centres &amp; Accommodation ({{ $centres->count() }})</h2>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="document.getElementById('createCentreModal').classList.remove('hidden')"
+                            class="px-3.5 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer">
+                        + New Centre
+                    </button>
+                    <a href="{{ route('settings.index', ['tab' => 'centres']) }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">Rooms &amp; Beds &rarr;</a>
+                </div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
@@ -261,22 +330,128 @@
                             <th scope="col" class="px-3 py-2.5">Region</th>
                             <th scope="col" class="px-3 py-2.5 text-center">Beds</th>
                             <th scope="col" class="px-3 py-2.5">Status</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($centres as $c)
+                        @forelse($centres as $c)
                             <tr>
-                                <td class="px-4 py-2.5 font-bold text-slate-900">{{ $c->name }} <span class="font-mono text-[11px] text-slate-500">({{ $c->code }})</span></td>
+                                <td class="px-4 py-2.5 font-bold text-[#0F172A]">{{ $c->name }} <span class="font-mono text-[11px] text-slate-500">({{ $c->code }})</span></td>
                                 <td class="px-3 py-2.5 uppercase text-[11px]">{{ $c->tier }}</td>
                                 <td class="px-3 py-2.5">{{ $c->region }}</td>
                                 <td class="px-3 py-2.5 text-center font-mono font-bold">{{ $c->beds_count }} / {{ $c->bed_capacity }}</td>
                                 <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded text-[10.5px] font-bold {{ $c->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700' }}">{{ $c->is_active ? 'ACTIVE' : 'INACTIVE' }}</span></td>
+                                <td class="px-4 py-2.5 text-right">
+                                    <button type="button"
+                                            onclick="openAddBedCenterModal(@js(route('settings.beds.store', $c)), @js($c->name))"
+                                            class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-[11px] font-semibold cursor-pointer">
+                                        + Add Bed
+                                    </button>
+                                </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-4 py-8 text-center text-slate-500">
+                                    No centres registered yet. Click <strong>+ New Centre</strong> above to create your first centre.
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
         </div>
+
+        {{-- Centered Pop-Up Modal: Create New Centre --}}
+        <div id="createCentreModal" class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div onclick="document.getElementById('createCentreModal').classList.add('hidden')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+            <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+                <div class="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
+                    <h3 class="text-sm font-bold">Create New Centre</h3>
+                    <button type="button" onclick="document.getElementById('createCentreModal').classList.add('hidden')" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer">&times;</button>
+                </div>
+                <form method="POST" action="{{ route('settings.centres.store') }}" class="p-5 space-y-3.5 text-xs">
+                    @csrf
+                    <input type="hidden" name="_redirect_to" value="settings_center">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Centre Code *</label>
+                            <input type="text" name="code" required maxlength="20" placeholder="e.g. KIG-ME" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono uppercase">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Region *</label>
+                            <input type="text" name="region" required maxlength="80" placeholder="e.g. Dar es Salaam" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Centre Name *</label>
+                        <input type="text" name="name" required maxlength="191" placeholder="e.g. Kigamboni Men's Centre" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Physical Address</label>
+                            <input type="text" name="address" maxlength="191" placeholder="e.g. Kigamboni, Dar es Salaam" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Phone</label>
+                            <input type="text" name="phone" maxlength="40" placeholder="+255 7XX XXX XXX" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Tier *</label>
+                            <select name="tier" required class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+                                <option value="standard_men">Standard Men</option>
+                                <option value="standard_women">Standard Women</option>
+                                <option value="vip">VIP</option>
+                                <option value="mixed">Mixed</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Bed Capacity *</label>
+                            <input type="number" name="bed_capacity" value="30" min="1" max="500" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+                        </div>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                        <button type="button" onclick="document.getElementById('createCentreModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Create Centre</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {{-- Centered Pop-Up Modal: Add Bed to Centre --}}
+        <div id="addBedCenterModal" class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div onclick="document.getElementById('addBedCenterModal').classList.add('hidden')" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"></div>
+            <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+                <div class="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
+                    <h3 id="addBedCenterTitle" class="text-sm font-bold">Add Room &amp; Bed</h3>
+                    <button type="button" onclick="document.getElementById('addBedCenterModal').classList.add('hidden')" class="w-8 h-8 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center cursor-pointer">&times;</button>
+                </div>
+                <form id="addBedCenterForm" method="POST" action="" class="p-5 space-y-3.5 text-xs">
+                    @csrf
+                    <input type="hidden" name="_redirect_to" value="settings_center">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Room Name *</label>
+                        <input type="text" name="room_name" required placeholder="e.g. Room 1" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Bed Label *</label>
+                        <input type="text" name="bed_label" required placeholder="e.g. Bed A" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                        <button type="button" onclick="document.getElementById('addBedCenterModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold cursor-pointer">Add Bed</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script>
+        function openAddBedCenterModal(url, name) {
+            document.getElementById('addBedCenterForm').action = url;
+            document.getElementById('addBedCenterTitle').textContent = 'Add Bed — ' + name;
+            document.getElementById('addBedCenterModal').classList.remove('hidden');
+        }
+        </script>
     @elseif($category === 'users')
         <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -313,14 +488,32 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="lg:col-span-4 flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1 rounded-lg border border-slate-200/70 bg-white/60">
-                            <input type="hidden" name="role_ids_submitted" value="1">
-                            @foreach($roles as $r)
-                                <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px]">
-                                    <input type="checkbox" name="role_ids[]" value="{{ $r->id }}" @checked(in_array($r->id, $memberRoleIds, true))>
-                                    <span>{{ $r->name }}</span>
-                                </label>
-                            @endforeach
+                        <div class="lg:col-span-4 space-y-2">
+                            <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 rounded-lg border border-slate-200/70 bg-white/60">
+                                <input type="hidden" name="role_ids_submitted" value="1">
+                                @foreach($roles as $r)
+                                    <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px]">
+                                        <input type="checkbox" name="role_ids[]" value="{{ $r->id }}" @checked(in_array($r->id, $memberRoleIds, true))>
+                                        <span>{{ $r->name }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-lg border border-slate-200/70 bg-slate-50">
+                                <input type="hidden" name="centre_ids_submitted" value="1">
+                                <span class="text-[10px] font-bold uppercase text-slate-500 px-1">Centres:</span>
+                                @if($member->isGlobalRole())
+                                    <span class="px-1.5 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold">HQ ALL</span>
+                                @else
+                                    @forelse($centres as $c)
+                                        <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px] font-mono">
+                                            <input type="checkbox" name="centre_ids[]" value="{{ $c->id }}" @checked($member->centres->contains('id', $c->id))>
+                                            <span>{{ $c->code }}</span>
+                                        </label>
+                                    @empty
+                                        <span class="text-[10.5px] text-amber-700">No centres yet — <a href="{{ route('settings.center.show', 'centres') }}" class="underline font-semibold">create one</a></span>
+                                    @endforelse
+                                @endif
+                            </div>
                         </div>
                         <div class="lg:col-span-1 text-right">
                             <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#0D9488] text-white font-bold cursor-pointer">Save</button>

@@ -9,6 +9,7 @@
         <h1 class="text-lg sm:text-xl font-extrabold text-[#0F172A] tracking-tight">{{ __('shms.nav_settings_center') }}</h1>
         <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-2.5 py-1 rounded-md bg-white border border-slate-200 font-mono text-[11px] text-slate-700">{{ $summary['centres'] }} Centres &middot; {{ $summary['departments'] }} Depts &middot; {{ $summary['roles'] }} Roles &middot; {{ $summary['active_users'] }} Staff</span>
+            <a href="{{ route('organization.structure') }}" class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold">Live Org Chart</a>
             <a href="{{ route('settings.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700">Master Lookups</a>
             <a href="{{ route('admin.audit') }}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold">Audit Log</a>
         </div>

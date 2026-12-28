@@ -3,6 +3,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0F172A">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="{{ route('pwa.manifest') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     <title>{{ __('shms.sign_in') }} — {{ __('shms.app_name') }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +21,7 @@
 <body class="min-h-screen bg-slate-100 font-sans antialiased text-slate-900">
 @php
     $locale = app()->getLocale();
+    $brandSummary = app(\App\Services\CompanyProfileService::class)->brandSummary();
     $tierByRole = [
         'top_director' => 'hq', 'manager' => 'hq', 'program_manager' => 'hq', 'assistant_manager' => 'hq', 'accountant' => 'hq',
         'head_supervisor' => 'centre', 'assistant_supervisor' => 'centre', 'cook' => 'centre',
@@ -27,7 +33,11 @@
 
 <header class="fixed top-0 inset-x-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-3">
     <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-lg bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-base" aria-hidden="true">+</div>
+        @if(!empty($brandSummary['logo_url']))
+            <img src="{{ $brandSummary['logo_url'] }}" alt="{{ $brandSummary['name'] }}" class="w-9 h-9 rounded-lg bg-white border border-slate-200 p-0.5 object-contain shadow-xs">
+        @else
+            <div class="w-9 h-9 rounded-lg bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-base" aria-hidden="true">+</div>
+        @endif
         <div>
             <div class="text-sm font-extrabold text-slate-900 leading-none">{{ __('shms.app_name') }}</div>
             <div class="text-[11px] text-slate-500 mt-0.5">{{ __('shms.app_subtitle') }}</div>

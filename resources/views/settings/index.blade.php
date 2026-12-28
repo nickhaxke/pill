@@ -474,6 +474,16 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
+                    <label for="centreAddress" class="block font-semibold text-slate-600 mb-1">{{ app()->getLocale() === 'sw' ? 'Anuani' : 'Address' }}</label>
+                    <input id="centreAddress" type="text" name="address" maxlength="191" placeholder="e.g. Kigamboni, Dar es Salaam" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px]">
+                </div>
+                <div>
+                    <label for="centrePhone" class="block font-semibold text-slate-600 mb-1">{{ app()->getLocale() === 'sw' ? 'Simu' : 'Phone' }}</label>
+                    <input id="centrePhone" type="text" name="phone" maxlength="40" placeholder="+255 7XX XXX XXX" class="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[40px] font-mono">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
                     <label for="centreTier" class="block font-semibold text-slate-600 mb-1">{{ __('shms.set_tier') }} *</label>
                     <select id="centreTier" name="tier" required class="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[40px] bg-white">
                         <option value="standard_men">{{ __('shms.set_tier_standard_men') }}</option>

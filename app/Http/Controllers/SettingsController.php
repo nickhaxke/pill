@@ -136,6 +136,8 @@ class SettingsController extends Controller
             'code' => ['required', 'string', 'max:20', 'unique:centres,code'],
             'name' => ['required', 'string', 'max:191'],
             'region' => ['required', 'string', 'max:80'],
+            'address' => ['nullable', 'string', 'max:191'],
+            'phone' => ['nullable', 'string', 'max:40'],
             'tier' => ['nullable', 'in:vip,standard_men,standard_women,mixed'],
             'tier_type' => ['nullable', 'in:standard,vip'],
             'gender_restriction' => ['nullable', 'in:male,female,coed'],
@@ -149,16 +151,26 @@ class SettingsController extends Controller
             default => 'standard_men',
         };
 
+        $address = trim((string) ($data['address'] ?? ''));
+
         $centre = Centre::create([
-            'code' => $data['code'],
-            'name' => $data['name'],
-            'region' => $data['region'],
+            'code' => strtoupper(trim($data['code'])),
+            'name' => trim($data['name']),
+            'region' => trim($data['region']),
+            'address' => $address !== '' ? $address : trim($data['region']),
+            'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
             'tier' => $tier,
             'bed_capacity' => $data['bed_capacity'],
             'is_active' => true,
         ]);
 
         AuditLogger::record('settings.centre_created', $centre, $centre->id);
+
+        if ($request->input('_redirect_to') === 'settings_center') {
+            return redirect()
+                ->route('settings.center.show', 'centres')
+                ->with('success', "Centre {$centre->name} created.");
+        }
 
         return redirect()
             ->route('settings.index', ['tab' => 'centres'])
@@ -183,6 +195,12 @@ class SettingsController extends Controller
         ]);
 
         AuditLogger::record('settings.bed_created', $bed, $centre->id);
+
+        if ($request->input('_redirect_to') === 'settings_center') {
+            return redirect()
+                ->route('settings.center.show', 'centres')
+                ->with('success', "Bed {$bed->bed_label} added to {$centre->name}.");
+        }
 
         return redirect()
             ->route('settings.index', ['tab' => 'centres'])

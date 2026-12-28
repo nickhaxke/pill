@@ -3,10 +3,45 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class CompanyProfileService
 {
+    public const BRAND_CACHE_KEY = 'shms.brand_summary';
+
+    /**
+     * Lightweight cached institution name & logo URL for sidebar, header, and login branding.
+     *
+     * @return array{name: string, logo_url: ?string}
+     */
+    public function brandSummary(): array
+    {
+        return Cache::remember(self::BRAND_CACHE_KEY, 300, function (): array {
+            $rows = AppSetting::whereIn('key', ['institution_name', 'institution_logo_path'])
+                ->pluck('value', 'key');
+
+            $name = trim((string) ($rows['institution_name'] ?? ''));
+            $logoPath = (string) ($rows['institution_logo_path'] ?? '');
+            $logoUrl = null;
+
+            if ($logoPath !== '' && Storage::disk('public')->exists($logoPath)) {
+                $fullPath = Storage::disk('public')->path($logoPath);
+                $logoUrl = route('branding.logo', ['v' => @filemtime($fullPath) ?: 1]);
+            }
+
+            return [
+                'name' => $name !== '' ? $name : 'SHMS',
+                'logo_url' => $logoUrl,
+            ];
+        });
+    }
+
+    public static function clearBrandCache(): void
+    {
+        Cache::forget(self::BRAND_CACHE_KEY);
+    }
+
     /**
      * Load the complete institutional Company Profile used across Invoices, Receipts, and PDFs.
      *

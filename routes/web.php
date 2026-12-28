@@ -15,7 +15,9 @@ use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\InventoryAndKitchenController;
 use App\Http\Controllers\MaintenanceAndExpenseController;
+use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\OperationsController;
+use App\Http\Controllers\OrgStructureController;
 use App\Http\Controllers\ParentReportController;
 use App\Http\Controllers\ReceptionController;
 use App\Http\Controllers\ReportHubController;
@@ -27,6 +29,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
 
 Route::post('/context/locale', [ContextController::class, 'switchLocale'])->name('context.locale');
+Route::get('/branding/logo', [SettingsCenterController::class, 'serveLogo'])->name('branding.logo');
+Route::get('/manifest.webmanifest', [MobileAppController::class, 'manifest'])->name('pwa.manifest');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -49,6 +53,13 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/notifications/{notification}/read', [DashboardController::class, 'markNotificationRead'])->name('notifications.read');
+
+    // Mobile PWA & Flutter Android App Endpoints (Ping, Alerts Poll, Device Tokens & Offline Sync)
+    Route::get('/mobile/ping', [MobileAppController::class, 'ping'])->name('mobile.ping');
+    Route::get('/mobile/notifications/poll', [MobileAppController::class, 'pollNotifications'])->name('mobile.notifications.poll');
+    Route::post('/mobile/device-tokens', [MobileAppController::class, 'registerDeviceToken'])->name('mobile.device-tokens.store');
+    Route::delete('/mobile/device-tokens', [MobileAppController::class, 'unregisterDeviceToken'])->name('mobile.device-tokens.destroy');
+    Route::post('/mobile/offline-sync', [MobileAppController::class, 'offlineSync'])->name('mobile.offline-sync');
 
     // Residential Reception & Intake Management (Screens A, B, C, D + Reports)
     Route::get('/reception', [ReceptionController::class, 'index'])->name('reception.index');
@@ -243,8 +254,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/hr/payroll/generate', [HrController::class, 'generatePayroll'])->name('hr.payroll.generate');
     Route::post('/hr/payroll/{payrollRun}/approve', [HrController::class, 'approvePayroll'])->name('hr.payroll.approve');
     Route::get('/hr/payroll/pdf', [HrController::class, 'exportPayrollPdf'])->name('hr.payroll.pdf');
+    // Live Organization Structure (Organogram & Reporting Lines)
+    Route::get('/organization/structure', [OrgStructureController::class, 'index'])->name('organization.structure');
+    Route::post('/organization/structure/{staffMember}/reporting', [OrgStructureController::class, 'updateReporting'])->name('organization.structure.reporting');
+
     // Enterprise Settings Center
-    Route::get('/branding/logo', [SettingsCenterController::class, 'serveLogo'])->name('branding.logo');
     Route::get('/settings/center', [SettingsCenterController::class, 'index'])->name('settings.center');
     Route::post('/settings/center/company-profile/logo', [SettingsCenterController::class, 'updateCompanyLogo'])->name('settings.center.company-profile.logo');
     Route::post('/settings/center/departments', [SettingsCenterController::class, 'storeDepartment'])->name('settings.center.departments.store');

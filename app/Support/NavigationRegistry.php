@@ -392,6 +392,15 @@ class NavigationRegistry
                         'allowed' => $has('hr.manage'),
                         'active' => $req->routeIs('hr.*') && $hrTab === 'payroll',
                     ],
+                    [
+                        'key' => 'hr_org_structure',
+                        'label' => app()->getLocale() === 'sw' ? 'Muundo wa Taasisi' : 'Live Org Chart',
+                        'url' => route('organization.structure'),
+                        'route' => 'organization.structure',
+                        'permission' => 'hr.view',
+                        'allowed' => $has('hr.view'),
+                        'active' => $req->routeIs('organization.*'),
+                    ],
                 ],
             ],
             [

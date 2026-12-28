@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\CompanyProfileService;
+use App\Services\OrgStructureService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -330,6 +331,10 @@ class SettingsCenterController extends Controller
             ? app(CompanyProfileService::class)->get()
             : null;
 
+        $orgData = $category === 'organization'
+            ? app(OrgStructureService::class)->buildTree(null, $selectedCentreId, false)
+            : null;
+
         return view('settings.category', compact(
             'category',
             'meta',
@@ -347,6 +352,7 @@ class SettingsCenterController extends Controller
             'activeSessions',
             'systemHealth',
             'companyProfile',
+            'orgData',
         ));
     }
 
@@ -370,8 +376,11 @@ class SettingsCenterController extends Controller
                 'number' => ['required', 'numeric', 'min:0'],
                 'email' => ['nullable', 'email', 'max:191'],
                 'bool' => ['nullable'],
-                default => ['nullable', 'string', 'max:255'],
+                default => ['nullable', 'string', 'max:600'],
             };
+        }
+        if ($category === 'company_profile' && $request->hasFile('company_logo')) {
+            $rules['company_logo'] = ['file', 'mimes:png,jpg,jpeg,webp,gif', 'max:5120'];
         }
         $data = $request->validate($rules);
 
@@ -394,6 +403,14 @@ class SettingsCenterController extends Controller
                 );
             }
             $changed[$k] = $val;
+        }
+
+        if ($category === 'company_profile' && $request->hasFile('company_logo')) {
+            $changed['institution_logo_path'] = $this->storeUploadedLogo($request, $user);
+        }
+
+        if (in_array($category, ['company_profile', 'general'], true)) {
+            CompanyProfileService::clearBrandCache();
         }
 
         AuditLogger::record("settings.{$category}_updated", AppSetting::class, $selectedCentreId, null, $changed);
@@ -642,14 +659,25 @@ class SettingsCenterController extends Controller
             'role_ids_submitted' => ['nullable', 'boolean'],
             'role_ids' => ['nullable', 'array'],
             'role_ids.*' => ['integer', 'exists:roles,id'],
+            'centre_ids_submitted' => ['nullable', 'boolean'],
+            'centre_ids' => ['nullable', 'array'],
+            'centre_ids.*' => ['integer', 'exists:centres,id'],
         ]);
 
         $shouldSyncRoles = $request->boolean('role_ids_submitted') || $request->has('role_ids');
+        $shouldSyncCentres = $request->boolean('centre_ids_submitted') || $request->has('centre_ids');
         $roleIds = array_values(array_unique(array_map('intval', $data['role_ids'] ?? [])));
+        $centreIds = array_values(array_unique(array_map('intval', $data['centre_ids'] ?? [])));
 
         if ($shouldSyncRoles && (int) $staffMember->id === (int) $user->id && empty($roleIds)) {
             return redirect()->route('settings.center.show', 'users')
                 ->withErrors(['role_ids' => 'You cannot remove all roles from your own account.']);
+        }
+
+        $roleEnum = $staffMember->roleEnum();
+        if ($shouldSyncCentres && ! $roleEnum->isGlobal() && $roleEnum->scopeMode() === 'single' && count($centreIds) > 1) {
+            return redirect()->route('settings.center.show', 'users')
+                ->withErrors(['centre_ids' => "{$staffMember->name} has a single-centre role and can be assigned to at most 1 centre."]);
         }
 
         // Option A Governance Enforcement: Top Director account must NEVER be assigned a clinical role
@@ -669,12 +697,30 @@ class SettingsCenterController extends Controller
             ? (int) $data['reports_to_user_id']
             : null;
 
+        if ($reportsTo !== null && app(OrgStructureService::class)->wouldCreateCycle($staffMember->id, $reportsTo)) {
+            return redirect()->route('settings.center.show', 'users')
+                ->withErrors(['reports_to_user_id' => 'Circular reporting line detected: cannot report to a subordinate.']);
+        }
+
         $staffMember->update([
             'department_id' => $data['department_id'] ?? $staffMember->department_id,
             'position_id' => $data['position_id'] ?? $staffMember->position_id,
             'reports_to_user_id' => $reportsTo,
             'base_salary' => isset($data['base_salary']) ? (float) $data['base_salary'] : $staffMember->base_salary,
         ]);
+
+        $canAttachCentres = ! $roleEnum->isGlobal() || $authz->canViewClinicalChart($staffMember);
+        if ($shouldSyncCentres && $canAttachCentres) {
+            $pivotCentres = [];
+            foreach ($centreIds as $idx => $cid) {
+                $pivotCentres[$cid] = ['is_primary' => $idx === 0];
+            }
+            $staffMember->centres()->sync($pivotCentres);
+
+            DB::table('user_org_assignments')
+                ->where('user_id', $staffMember->id)
+                ->update(['centre_id' => $centreIds[0] ?? null, 'updated_at' => now()]);
+        }
 
         if ($shouldSyncRoles) {
             $existingPivots = DB::table('user_role')
@@ -685,20 +731,33 @@ class SettingsCenterController extends Controller
 
             $pivot = [];
             foreach ($roleIds as $idx => $rid) {
+                $existingCid = $existingPivots[$rid] ?? null;
+                $resolvedCid = ($existingCid !== null && (! $shouldSyncCentres || in_array((int) $existingCid, $centreIds, true)))
+                    ? (int) $existingCid
+                    : ($explicitCentreId !== null ? (int) $explicitCentreId : null);
                 $pivot[$rid] = [
-                    'centre_id' => array_key_exists($rid, $existingPivots)
-                        ? $existingPivots[$rid]
-                        : ($explicitCentreId !== null ? (int) $explicitCentreId : null),
+                    'centre_id' => $resolvedCid,
                     'is_primary' => $idx === 0,
                     'assigned_by' => $user->id,
                 ];
             }
             $staffMember->roles()->sync($pivot);
+        } elseif ($shouldSyncCentres && $canAttachCentres) {
+            $primaryCid = $centreIds[0] ?? null;
+            DB::table('user_role')
+                ->where('user_id', $staffMember->id)
+                ->when(
+                    ! empty($centreIds),
+                    fn ($q) => $q->where(fn ($in) => $in->whereNull('centre_id')->orWhereNotIn('centre_id', $centreIds)),
+                    fn ($q) => $q->whereNotNull('centre_id')
+                )
+                ->update(['centre_id' => $primaryCid]);
         }
 
         AuditLogger::record('settings.user_org_roles_updated', $staffMember, null, null, [
             'department_id' => $staffMember->department_id,
             'role_ids' => $shouldSyncRoles ? $roleIds : $staffMember->roles()->pluck('roles.id')->all(),
+            'centre_ids' => $shouldSyncCentres ? $centreIds : $staffMember->centres()->pluck('centres.id')->all(),
         ]);
 
         return redirect()->route('settings.center.show', 'users')->with('success', "Updated organization & roles for {$staffMember->name}.");
@@ -740,32 +799,42 @@ class SettingsCenterController extends Controller
                 ['key' => 'institution_logo_path'],
                 ['value' => '', 'value_type' => 'text', 'label' => 'Official Company Logo Path', 'updated_by' => $user->id]
             );
+            CompanyProfileService::clearBrandCache();
             AuditLogger::record('settings.company_logo_removed', AppSetting::class);
 
             return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Company logo removed.');
         }
 
         $request->validate([
-            'company_logo' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'company_logo' => ['required', 'file', 'mimes:png,jpg,jpeg,webp,gif', 'max:5120'],
         ]);
 
+        $storedPath = $this->storeUploadedLogo($request, $user);
+        CompanyProfileService::clearBrandCache();
+
+        AuditLogger::record('settings.company_logo_updated', AppSetting::class, null, null, ['path' => $storedPath]);
+
+        return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Official Company Logo updated across System, Invoices & Receipts.');
+    }
+
+    private function storeUploadedLogo(Request $request, User $user): string
+    {
         $oldPath = (string) AppSetting::getVal('institution_logo_path', '');
         if ($oldPath !== '' && Storage::disk('public')->exists($oldPath)) {
             Storage::disk('public')->delete($oldPath);
         }
 
+        Storage::disk('public')->makeDirectory('branding');
         $file = $request->file('company_logo');
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
-        $storedPath = $file->storeAs('branding', 'company-logo.'.$ext, 'public');
+        $ext = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?: 'png'));
+        $storedPath = $file->storeAs('branding', 'company-logo-'.time().'.'.$ext, 'public');
 
         AppSetting::updateOrCreate(
             ['key' => 'institution_logo_path'],
             ['value' => $storedPath, 'value_type' => 'text', 'label' => 'Official Company Logo Path', 'updated_by' => $user->id]
         );
 
-        AuditLogger::record('settings.company_logo_updated', AppSetting::class, null, null, ['path' => $storedPath]);
-
-        return redirect()->route('settings.center.show', 'company_profile')->with('success', 'Official Company Logo updated for all Invoices & Receipts.');
+        return $storedPath;
     }
 
     public function serveLogo(): Response
@@ -773,7 +842,7 @@ class SettingsCenterController extends Controller
         $path = (string) AppSetting::getVal('institution_logo_path', '');
         abort_if($path === '' || ! Storage::disk('public')->exists($path), 404);
 
-        return Storage::disk('public')->response($path, null, [
+        return response()->file(Storage::disk('public')->path($path), [
             'Cache-Control' => 'public, max-age=86400',
         ]);
     }

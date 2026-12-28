@@ -4,6 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#0F172A">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="{{ route('pwa.manifest') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     <title>@yield('title', __('shms.app_name') . ' — ' . __('shms.app_subtitle'))</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -54,6 +60,7 @@
     $latestNotifications = $authUser ? $authUser->systemNotifications()->latest()->limit(5)->get() : collect();
     $unreadCount = $authUser ? $authUser->systemNotifications()->whereNull('read_at')->count() : 0;
     $locale = app()->getLocale();
+    $brandSummary = app(\App\Services\CompanyProfileService::class)->brandSummary();
     $navTree = $authUser ? app(\App\Support\NavigationRegistry::class)->forUser($authUser, request()) : null;
     $canSearchClients = $navTree ? isset($navTree['effective_permissions']['clients.view']) : false;
     $navLink = fn (bool $active) => 'relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ' . ($active ? 'bg-[#0D9488] text-white font-semibold shadow-2xs before:content-[""] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-white' : 'text-slate-300 hover:bg-white/8 hover:text-white font-medium');
@@ -64,11 +71,15 @@
     {{-- Fixed Software Left Sidebar --}}
     <aside class="hidden lg:flex lg:w-56 xl:w-60 lg:flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0">
         <div class="h-13 px-4 bg-[#09101F] border-b border-white/8 flex items-center justify-between shrink-0">
-            <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm" aria-hidden="true">+</div>
-                <span class="font-bold text-sm text-white tracking-tight">{{ __('shms.app_name') }}</span>
+            <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 min-w-0">
+                @if(!empty($brandSummary['logo_url']))
+                    <img src="{{ $brandSummary['logo_url'] }}" alt="{{ $brandSummary['name'] }}" class="w-8 h-8 rounded-md bg-white p-0.5 object-contain shrink-0">
+                @else
+                    <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm shrink-0" aria-hidden="true">+</div>
+                @endif
+                <span class="font-bold text-sm text-white tracking-tight truncate">{{ __('shms.app_name') }}</span>
             </a>
-            <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white/8 text-teal-400">{{ __('shms.emr_badge') }}</span>
+            <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white/8 text-teal-400 shrink-0">{{ __('shms.emr_badge') }}</span>
         </div>
 
         <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label="{{ __('shms.navigation') }}">
@@ -236,11 +247,15 @@
     <button type="button" onclick="toggleShmsMobileDrawer(false)" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] cursor-default" aria-label="{{ __('shms.close') }}" tabindex="-1"></button>
     <aside class="relative w-72 max-w-[85vw] h-full bg-[#0F172A] text-slate-200 flex flex-col shadow-2xl">
         <div class="h-13 px-4 bg-[#09101F] border-b border-white/8 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-2">
-                <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm" aria-hidden="true">+</div>
-                <div>
-                    <div class="font-bold text-white text-xs leading-none">{{ __('shms.app_name') }}</div>
-                    <div class="text-[10px] text-teal-400 mt-0.5">{{ $authUser->roleLabel($locale) }}</div>
+            <div class="flex items-center gap-2 min-w-0">
+                @if(!empty($brandSummary['logo_url']))
+                    <img src="{{ $brandSummary['logo_url'] }}" alt="{{ $brandSummary['name'] }}" class="w-8 h-8 rounded-md bg-white p-0.5 object-contain shrink-0">
+                @else
+                    <div class="w-7 h-7 rounded-md bg-[#0D9488] text-white font-extrabold flex items-center justify-center text-sm shrink-0" aria-hidden="true">+</div>
+                @endif
+                <div class="min-w-0">
+                    <div class="font-bold text-white text-xs leading-none truncate">{{ __('shms.app_name') }}</div>
+                    <div class="text-[10px] text-teal-400 mt-0.5 truncate">{{ $authUser->roleLabel($locale) }}</div>
                 </div>
             </div>
             <button type="button" onclick="toggleShmsMobileDrawer(false)" aria-label="{{ __('shms.close') }}" class="w-9 h-9 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
@@ -716,5 +731,6 @@
 </script>
 
 @stack('scripts')
+<script src="{{ asset('js/shms-offline-sync.js') }}" defer></script>
 </body>
 </html>

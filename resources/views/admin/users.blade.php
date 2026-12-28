@@ -147,12 +147,17 @@
                                         @if($s->isGlobalRole())
                                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium whitespace-nowrap">{{ __('shms.all_centres') }}</span>
                                         @else
-                                            @foreach($centres as $c)
+                                            @forelse($centres as $c)
                                                 <label class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1.5 rounded cursor-pointer hover:border-teal-300 whitespace-nowrap min-h-[32px]">
                                                     <input type="checkbox" name="centre_ids[]" value="{{ $c->id }}" class="w-3.5 h-3.5 rounded border-slate-300 accent-[#0D9488]" @checked($s->centres->contains('id', $c->id))>
                                                     <span class="font-mono text-[10.5px] leading-none">{{ $c->code }}</span>
                                                 </label>
-                                            @endforeach
+                                            @empty
+                                                <span class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded whitespace-nowrap">
+                                                    {{ $sw ? 'Hakuna vituo bado' : 'No centres yet' }} &mdash;
+                                                    <a href="{{ route('settings.center.show', 'centres') }}" class="underline font-bold">{{ $sw ? 'Tengeneza Kituo' : 'Create Centre' }}</a>
+                                                </span>
+                                            @endforelse
                                         @endif
 
                                         @if($s->id !== auth()->id())

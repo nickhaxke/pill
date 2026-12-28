@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0F172A">
+    <title>Offline — SHMS</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0F172A; color: #F8FAFC; font-family: system-ui, -apple-system, sans-serif; padding: 24px; }
+        .card { max-width: 420px; width: 100%; background: #FFFFFF; color: #0F172A; border-radius: 18px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.35); text-align: center; }
+        .badge { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; background: #0D9488; color: #fff; font-weight: 800; font-size: 22px; margin-bottom: 14px; }
+        h1 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+        p { margin: 0 0 18px; font-size: 13px; line-height: 1.55; color: #475569; }
+        .btn { display: inline-block; padding: 11px 22px; border-radius: 10px; background: #0D9488; color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; border: 0; cursor: pointer; }
+        .hint { margin-top: 14px; font-size: 11.5px; color: #64748B; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="badge">+</div>
+        <h1>Mtandao Umekatika / You're Offline</h1>
+        <p>SHMS haijaweza kufikia seva kwa sasa. Kazi ulizohifadhi offline (Roll Call &amp; Nursing Vitals) ziko salama na zitajituma otomatiki mara tu mtandao utakaporudi.</p>
+        <button class="btn" onclick="window.location.reload()">Jaribu Tena / Retry</button>
+        <div class="hint">Sober House Management System (SHMS Mobile)</div>
+    </div>
+</body>
+</html>
