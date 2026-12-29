@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Admission;
 use App\Models\AdmissionIntake;
 use App\Models\AuditLog;
+use App\Models\Centre;
 use App\Models\Client;
+use App\Models\ClientBillingAgreement;
 use App\Models\Inquiry;
 use App\Models\RoomBed;
+use App\Models\ServiceTariff;
 use App\Models\SystemLookup;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
+use App\Services\BillingService;
 use App\Services\CentreScopeService;
 use App\Services\ResidentialIntakeService;
 use Illuminate\Http\JsonResponse;
@@ -615,6 +619,47 @@ class ReceptionApiController extends Controller
                 'intake_stage' => AdmissionIntake::STAGE_ADMITTED,
                 'updated_by' => $user->id,
             ]);
+
+            // Match Web AdmissionController: auto-generate initial Kit + Month 1 invoice if Cashier hasn't billed yet
+            if ($intake->billing_agreement_id === null) {
+                $centre = Centre::findOrFail($intake->centre_id);
+                $stayResolved = ServiceTariff::resolveForCentre(
+                    $centre->monthlyTariffCode(),
+                    $centre->id,
+                    $centre->monthlyFallbackFee()
+                );
+                $kitResolved = ServiceTariff::resolveForCentre('TRF-KIT01', $centre->id, 100000);
+                $billingSvc = app(BillingService::class);
+                $agreement = ClientBillingAgreement::create([
+                    'admission_intake_id' => $intake->id,
+                    'client_id' => $intake->client_id,
+                    'payer_mode' => 'family',
+                    'monthly_agreed_fee' => $stayResolved['price'],
+                    'sponsor_monthly_share' => 0,
+                    'family_monthly_share' => $stayResolved['price'],
+                    'billing_cycle_day' => now()->day,
+                    'financial_clearance_status' => 'unpaid',
+                    'created_by' => $user->id,
+                ]);
+                $period = now()->format('Y-m');
+                if ($kitResolved['tariff'] && $kitResolved['price'] > 0) {
+                    $kitInv = $billingSvc->getOrCreateOpenInvoice($intake->client, $centre->id, $agreement->id, 'family', $period);
+                    $billingSvc->postBillItem(
+                        $intake->client,
+                        $centre->id,
+                        $kitResolved['tariff']->name,
+                        1,
+                        $kitResolved['price'],
+                        'admission_kit',
+                        $intake->id,
+                        $kitResolved['tariff'],
+                        $kitInv,
+                        $agreement->id
+                    );
+                }
+                $billingSvc->postSplitMonthlyCharge($adm, $agreement, $period, $stayResolved['tariff']);
+                $intake->update(['billing_agreement_id' => $agreement->id]);
+            }
 
             AuditLogger::record('api.admission.bed_assigned', $adm, (int) $intake->centre_id);
 

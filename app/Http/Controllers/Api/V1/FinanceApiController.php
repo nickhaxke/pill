@@ -103,12 +103,20 @@ class FinanceApiController extends Controller
                 'receipt_url' => url("/cashier/payments/{$p->id}/receipt"),
             ])->values();
 
+        // Match Web CashierController: show ALL active/registered intakes that are not yet invoiced or unpaid
         $pendingFinanceIntakes = AdmissionIntake::with(['client:id,client_code,full_name', 'centre:id,code,name,tier'])
             ->whereIn('centre_id', $centreIds)
-            ->whereNull('admission_id')
-            ->where('intake_stage', AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE)
-            ->latest('decided_at')
-            ->limit(30)
+            ->whereNotIn('intake_stage', [
+                AdmissionIntake::STAGE_EXTERNAL_REFERRAL,
+                AdmissionIntake::STAGE_NOT_APPROVED,
+                AdmissionIntake::STAGE_WITHDRAWN,
+            ])
+            ->where(function ($q) {
+                $q->whereNull('billing_agreement_id')
+                    ->orWhereIn('financial_clearance_status', ['unpaid', 'partially_paid']);
+            })
+            ->latest('id')
+            ->limit(40)
             ->get()
             ->map(fn (AdmissionIntake $i) => [
                 'id' => (int) $i->id,
@@ -117,6 +125,7 @@ class FinanceApiController extends Controller
                 'client_code' => (string) ($i->client?->client_code ?? ''),
                 'centre_code' => (string) ($i->centre?->code ?? '—'),
                 'centre_name' => (string) ($i->centre?->name ?? '—'),
+                'stage_label' => ucwords(str_replace('_', ' ', (string) $i->intake_stage)),
                 'default_monthly_fee' => (float) ($i->centre?->monthlyFallbackFee() ?? 600000),
                 'financial_clearance_status' => (string) ($i->financial_clearance_status ?? 'unpaid'),
                 'has_agreement' => $i->billing_agreement_id !== null,
