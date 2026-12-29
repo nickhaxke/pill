@@ -8,6 +8,8 @@ use App\Models\BehaviorIncident;
 use App\Models\DailyCentreHandover;
 use App\Models\DailyMealLog;
 use App\Models\DailyRollCall;
+use App\Models\ProgramSession;
+use App\Models\SessionAttendance;
 use App\Services\AlertService;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
@@ -345,5 +347,125 @@ class OperationsApiController extends Controller
         AuditLogger::record('api.operations.incident_reported', $incident, $centreId);
 
         return response()->json(['ok' => true, 'id' => $incident->id], 201);
+    }
+
+    public function sessionsIndex(Request $request, CentreScopeService $scope): JsonResponse
+    {
+        $user = $request->user();
+        $centres = $scope->accessibleCentres($user);
+        $centreIds = $centres->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $sessions = empty($centreIds)
+            ? collect()
+            : ProgramSession::with(['centre:id,code,name', 'facilitator:id,name', 'logger:id,name'])
+                ->withCount(['attendances as attended_count' => fn ($q) => $q->where('attended', true)])
+                ->whereIn('centre_id', $centreIds)
+                ->latest('session_date')
+                ->latest('id')
+                ->limit(40)
+                ->get()
+                ->map(fn (ProgramSession $s) => [
+                    'id' => (int) $s->id,
+                    'centre_id' => (int) $s->centre_id,
+                    'centre_code' => (string) ($s->centre?->code ?? '—'),
+                    'centre_name' => (string) ($s->centre?->name ?? '—'),
+                    'session_date' => $s->session_date?->format('d M Y') ?? '',
+                    'start_time' => (string) ($s->start_time ?? ''),
+                    'end_time' => (string) ($s->end_time ?? ''),
+                    'session_type' => (string) ($s->session_type ?? 'founder_talk'),
+                    'type_label' => ucwords(str_replace('_', ' ', (string) ($s->session_type ?? 'founder_talk'))),
+                    'topic' => (string) $s->topic,
+                    'facilitator_name' => (string) ($s->facilitator_name ?: ($s->facilitator?->name ?? $s->logger?->name ?? 'Facilitator')),
+                    'summary_notes' => (string) ($s->summary_notes ?? ''),
+                    'attended_count' => (int) ($s->attended_count ?? 0),
+                ])->values();
+
+        $residents = empty($centreIds)
+            ? collect()
+            : Admission::with('client:id,client_code,full_name')
+                ->whereIn('centre_id', $centreIds)
+                ->where('admission_status', 'active')
+                ->orderBy('id')
+                ->limit(80)
+                ->get()
+                ->map(fn (Admission $a) => [
+                    'admission_id' => (int) $a->id,
+                    'client_id' => (int) $a->client_id,
+                    'centre_id' => (int) $a->centre_id,
+                    'full_name' => (string) ($a->client?->full_name ?? 'Resident'),
+                ])->values();
+
+        return response()->json([
+            'ok' => true,
+            'centres' => $centres->map(fn ($c) => ['id' => (int) $c->id, 'code' => (string) $c->code, 'name' => (string) $c->name])->values(),
+            'sessions' => $sessions,
+            'residents' => $residents,
+        ]);
+    }
+
+    public function sessionsStore(Request $request, CentreScopeService $scope): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'centre_id' => ['nullable', 'integer', 'exists:centres,id'],
+            'session_date' => ['nullable', 'date'],
+            'start_time' => ['nullable', 'string', 'max:10'],
+            'end_time' => ['nullable', 'string', 'max:10'],
+            'session_type' => ['required', 'string', 'max:60'],
+            'topic' => ['required', 'string', 'max:191'],
+            'facilitator_name' => ['nullable', 'string', 'max:191'],
+            'summary_notes' => ['required', 'string', 'max:4000'],
+            'attended_admission_ids' => ['nullable', 'array'],
+            'attended_admission_ids.*' => ['integer', 'exists:admissions,id'],
+        ]);
+
+        $centreId = $scope->activeFormCentreId($user, isset($data['centre_id']) ? (int) $data['centre_id'] : null);
+
+        $session = DB::transaction(function () use ($data, $centreId, $user) {
+            $ps = ProgramSession::create([
+                'centre_id' => $centreId,
+                'session_date' => $data['session_date'] ?? today()->toDateString(),
+                'start_time' => $data['start_time'] ?? now()->format('H:i'),
+                'end_time' => $data['end_time'] ?? now()->addHour()->format('H:i'),
+                'session_type' => $data['session_type'],
+                'topic' => trim($data['topic']),
+                'facilitator_user_id' => $user->id,
+                'facilitator_name' => trim((string) ($data['facilitator_name'] ?? '')) ?: $user->name,
+                'summary_notes' => trim($data['summary_notes']),
+                'logged_by' => $user->id,
+            ]);
+
+            $attendedIds = $data['attended_admission_ids'] ?? [];
+            if (! empty($attendedIds)) {
+                $admissions = Admission::whereIn('id', $attendedIds)->get();
+                foreach ($admissions as $adm) {
+                    SessionAttendance::create([
+                        'program_session_id' => $ps->id,
+                        'admission_id' => $adm->id,
+                        'client_id' => $adm->client_id,
+                        'attended' => true,
+                        'participation_level' => 'active',
+                    ]);
+                }
+            }
+
+            return $ps;
+        });
+
+        AlertService::notifyLeadershipAndCentreHead(
+            $centreId,
+            'info',
+            'recovery_session',
+            'New Recovery Lesson: '.$session->topic,
+            "Published by {$session->facilitator_name}."
+        );
+
+        AuditLogger::record('api.operations.session_created', $session, $centreId);
+
+        return response()->json([
+            'ok' => true,
+            'id' => (int) $session->id,
+            'message' => "Recovery session '{$session->topic}' published.",
+        ], 201);
     }
 }

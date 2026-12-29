@@ -53,6 +53,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/operations/meals', [OperationsApiController::class, 'mealsIndex']);
         Route::post('/operations/meals', [OperationsApiController::class, 'mealsStore']);
         Route::post('/operations/incidents', [OperationsApiController::class, 'incidentsStore']);
+        Route::get('/operations/sessions', [OperationsApiController::class, 'sessionsIndex']);
+        Route::post('/operations/sessions', [OperationsApiController::class, 'sessionsStore']);
 
         // Phase 3: Clinical & Nursing Vitals, MAR, Consultations & Aftercare (Option A PHI Protected)
         Route::get('/clinical/overview', [ClinicalApiController::class, 'overview']);

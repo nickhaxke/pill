@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\HrAttendance;
 use App\Models\HrLeaveRequest;
 use App\Models\HrPayrollRun;
+use App\Services\AlertService;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
@@ -196,6 +197,16 @@ class HrApiController extends Controller
         ]);
 
         AuditLogger::record('api.hr.leave_requested', $leave, $centreId);
+
+        if ($centreId !== null) {
+            AlertService::notifyLeadershipAndCentreHead(
+                (int) $centreId,
+                'info',
+                'approval',
+                'New Leave Request',
+                "{$user->name} ({$user->roleLabel('en')}) requested {$days} day(s) of {$data['leave_type']} leave."
+            );
+        }
 
         return response()->json([
             'ok' => true,

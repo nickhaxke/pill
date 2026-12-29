@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
+import '../../core/security_lock_service.dart';
 import '../../core/theme.dart';
 import '../shell/main_shell.dart';
 import 'login_screen.dart';
+import 'security_lock_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -40,10 +42,14 @@ class _SplashScreenState extends State<SplashScreen>
         final data = resp.data;
         if (data is Map<String, dynamic> && data['ok'] == true && mounted) {
           final user = Map<String, dynamic>.from(data['user'] as Map);
+          final lockEnabled = await SecurityLockService.instance.isLockEnabled();
+          if (!mounted) return;
           Navigator.of(context).pushReplacement(
             PageRouteBuilder<void>(
               transitionDuration: const Duration(milliseconds: 300),
-              pageBuilder: (_, __, ___) => MainShell(user: user),
+              pageBuilder: (_, __, ___) => lockEnabled
+                  ? SecurityLockScreen(user: user)
+                  : MainShell(user: user),
               transitionsBuilder: (_, anim, __, child) =>
                   FadeTransition(opacity: anim, child: child),
             ),

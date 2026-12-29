@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/local_alerts_service.dart';
 import '../../core/theme.dart';
 import '../approvals/approvals_screen.dart';
 import '../clients/clients_screen.dart';
@@ -28,6 +29,15 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _checkUpdatesSilently();
+    LocalAlertsService.instance.init().then((_) {
+      LocalAlertsService.instance.startPolling();
+    });
+  }
+
+  @override
+  void dispose() {
+    LocalAlertsService.instance.stopPolling();
+    super.dispose();
   }
 
   Future<void> _checkUpdatesSilently() async {

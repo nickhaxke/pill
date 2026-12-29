@@ -18,7 +18,7 @@ class ApprovalsApiController extends Controller
         $user = $request->user();
         $canFinanceApprove = $authz->hasPermission($user, 'finance.approve');
         $canHrManage = $authz->hasPermission($user, 'hr.manage');
-        abort_unless($canFinanceApprove || $canHrManage, 403, 'Unauthorized to access Approvals Inbox.');
+        $canApprove = $canFinanceApprove || $canHrManage;
 
         $centreIds = $user->accessibleCentreIds();
         $items = [];
@@ -42,6 +42,8 @@ class ApprovalsApiController extends Controller
                     'amount' => (float) $r->estimated_total,
                     'amount_label' => 'TZS '.number_format((float) $r->estimated_total, 0),
                     'requester' => (string) ($r->requester?->name ?? 'Staff'),
+                    'requester_role' => $r->requester ? $r->requester->roleLabel('en') : 'Staff',
+                    'pending_with' => 'Manager / Director',
                     'centre' => (string) ($r->centre?->code ?? 'HQ'),
                     'created_at' => $r->created_at?->diffForHumans() ?? '',
                 ];
@@ -65,6 +67,8 @@ class ApprovalsApiController extends Controller
                     'amount' => (float) $rf->amount,
                     'amount_label' => 'TZS '.number_format((float) $rf->amount, 0),
                     'requester' => (string) ($rf->requester?->name ?? 'Cashier'),
+                    'requester_role' => $rf->requester ? $rf->requester->roleLabel('en') : 'Cashier',
+                    'pending_with' => 'Manager / Director',
                     'centre' => (string) ($rf->centre?->code ?? 'HQ'),
                     'created_at' => $rf->created_at?->diffForHumans() ?? '',
                 ];
@@ -89,16 +93,63 @@ class ApprovalsApiController extends Controller
                     'amount' => (float) $lv->days_count,
                     'amount_label' => $lv->days_count.' Days',
                     'requester' => (string) ($lv->user?->name ?? 'Staff'),
+                    'requester_role' => $lv->user ? $lv->user->roleLabel('en') : 'Staff',
+                    'pending_with' => 'HR / Management',
                     'centre' => (string) ($lv->centre?->code ?? 'HQ'),
                     'created_at' => $lv->created_at?->diffForHumans() ?? '',
                 ];
             }
         }
 
+        $myRequests = [];
+        $ownReqs = ExpenseRequisition::with(['centre:id,code', 'approver:id,name'])
+            ->where('requested_by', $user->id)
+            ->latest('id')
+            ->limit(20)
+            ->get();
+        foreach ($ownReqs as $r) {
+            $myRequests[] = [
+                'code' => (string) $r->req_no,
+                'category' => ucfirst(str_replace('_', ' ', (string) $r->category)),
+                'title' => (string) $r->title,
+                'amount_label' => 'TZS '.number_format((float) $r->estimated_total, 0),
+                'status' => (string) $r->status,
+                'tracker_note' => match ((string) $r->status) {
+                    'approved', 'disbursed' => 'Approved by '.($r->approver?->name ?? 'Management'),
+                    'rejected' => 'Rejected'.($r->rejection_reason ? ': '.$r->rejection_reason : ''),
+                    default => 'Waiting for Manager / Director Approval',
+                },
+                'created_at' => $r->created_at?->diffForHumans() ?? '',
+            ];
+        }
+
+        $ownLeaves = HrLeaveRequest::with('approver:id,name')
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->limit(15)
+            ->get();
+        foreach ($ownLeaves as $lv) {
+            $myRequests[] = [
+                'code' => 'LV-'.$lv->id,
+                'category' => ucfirst((string) $lv->leave_type).' Leave',
+                'title' => $lv->days_count.' day(s) — '.($lv->start_date?->format('d M') ?? ''),
+                'amount_label' => $lv->days_count.' Days',
+                'status' => (string) $lv->status,
+                'tracker_note' => match ((string) $lv->status) {
+                    'approved' => 'Approved by '.($lv->approver?->name ?? 'Management'),
+                    'rejected' => 'Rejected'.($lv->decision_notes ? ': '.$lv->decision_notes : ''),
+                    default => 'Waiting for HR / Management Approval',
+                },
+                'created_at' => $lv->created_at?->diffForHumans() ?? '',
+            ];
+        }
+
         return response()->json([
             'ok' => true,
+            'can_approve' => $canApprove,
             'count' => count($items),
             'items' => $items,
+            'my_requests' => $myRequests,
         ]);
     }
 

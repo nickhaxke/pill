@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+import '../../core/security_lock_service.dart';
 import '../../core/theme.dart';
 import '../shell/main_shell.dart';
 
@@ -19,6 +20,25 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   bool _submitting = false;
   String? _error;
+  List<Map<String, String>> _savedAccounts = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedAccounts();
+  }
+
+  Future<void> _loadSavedAccounts() async {
+    final list = await SecurityLockService.instance.getSavedAccounts();
+    if (mounted) {
+      setState(() {
+        _savedAccounts = list;
+        if (_emailCtrl.text.isEmpty && list.isNotEmpty) {
+          _emailCtrl.text = list.first['identifier'] ?? '';
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -54,6 +74,11 @@ class _LoginScreenState extends State<LoginScreen> {
       if (data is Map<String, dynamic> && data['ok'] == true) {
         await ShmsApiClient.instance.setToken('${data['token']}');
         final user = Map<String, dynamic>.from(data['user'] as Map);
+        await SecurityLockService.instance.rememberAccount(
+          identifier: email,
+          name: '${user['name'] ?? 'Staff'}',
+          roleLabel: '${user['role_label'] ?? ''}',
+        );
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => MainShell(user: user)),
@@ -205,10 +230,40 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_savedAccounts.isNotEmpty) ...[
+                            const Text(
+                              'Quick Select Account',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ShmsColors.textMuted),
+                            ),
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: _savedAccounts.map((acc) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ActionChip(
+                                      avatar: const Icon(Icons.person_outline, size: 16, color: ShmsColors.pimifoBlue),
+                                      label: Text(
+                                        '${acc['name']} (${acc['role']})',
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _emailCtrl.text = acc['identifier'] ?? '';
+                                        });
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
                           const Text(
-                            'Work Email',
+                            'Work Email or Phone Number',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: ShmsColors.textPrimary,
                             ),
@@ -216,12 +271,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 6),
                           TextField(
                             controller: _emailCtrl,
-                            keyboardType: TextInputType.emailAddress,
+                            keyboardType: TextInputType.text,
                             autocorrect: false,
                             textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
-                              hintText: 'director@shms.local',
-                              prefixIcon: Icon(Icons.mail_outline, size: 19),
+                              hintText: '0712... or director@shms.local',
+                              prefixIcon: Icon(Icons.person_outline, size: 19),
                             ),
                           ),
                           const SizedBox(height: 16),

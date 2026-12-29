@@ -91,9 +91,16 @@ class MobileApiPhaseOneTest extends TestCase
             'requested_by' => $supervisor->id,
         ]);
 
-        // Cook cannot access approvals inbox (403)
+        // Cook sees My Requests only (can_approve = false, items = []) and cannot decide (403)
         $cookToken = $cook->createToken('cook-test')->plainTextToken;
-        $this->withToken($cookToken)->getJson('/api/v1/approvals')->assertForbidden();
+        $this->withToken($cookToken)
+            ->getJson('/api/v1/approvals')
+            ->assertOk()
+            ->assertJsonPath('can_approve', false)
+            ->assertJsonCount(0, 'items');
+        $this->withToken($cookToken)
+            ->postJson("/api/v1/approvals/requisition/{$req->id}/decide", ['decision' => 'approve'])
+            ->assertForbidden();
         app('auth')->forgetGuards();
 
         // Director sees and approves requisition via 1-tap API

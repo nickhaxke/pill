@@ -133,5 +133,39 @@ class MobileApiPhaseFourTest extends TestCase
             ])
             ->assertCreated()
             ->assertJsonPath('ok', true);
+
+        // Cook sees their own request in /approvals (my_requests) instead of 403!
+        $this->withToken($cookToken)
+            ->getJson('/api/v1/approvals')
+            ->assertOk()
+            ->assertJsonPath('can_approve', false)
+            ->assertJsonCount(1, 'my_requests');
+
+        // Phone-number login works!
+        $cookUser->update(['phone' => '0712888999']);
+        app('auth')->forgetGuards();
+        $this->postJson('/api/v1/auth/login', [
+            'email' => '0712888999',
+            'password' => 'Pimifo@2026',
+        ])->assertOk()->assertJsonPath('ok', true);
+
+        // Recovery Sessions / Bi. Pill's Lessons API
+        app('auth')->forgetGuards();
+        $this->withToken($token)
+            ->postJson('/api/v1/operations/sessions', [
+                'centre_id' => $centreId,
+                'session_type' => 'founder_talk',
+                'topic' => 'Forgiveness & Rebuilding Trust with Family',
+                'facilitator_name' => 'Bi. Pill (Founder)',
+                'summary_notes' => 'Recovery begins with honesty, discipline, and daily gratitude.',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('ok', true);
+
+        $sessResp = $this->withToken($token)
+            ->getJson('/api/v1/operations/sessions')
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+        $this->assertGreaterThanOrEqual(1, count($sessResp->json('sessions')));
     }
 }

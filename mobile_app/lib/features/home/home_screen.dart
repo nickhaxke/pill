@@ -5,7 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
+import '../cashier/cashier_screen.dart';
+import '../clients/reception_inquiries_screen.dart';
+import '../clinical/clinical_screen.dart';
+import '../hr/hr_screen.dart';
+import '../inventory/inventory_screen.dart';
 import '../modules/notifications_screen.dart';
+import '../reports/reports_screen.dart';
+import '../sessions/recovery_sessions_screen.dart';
 import '../updater/update_service.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -460,6 +467,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 14),
                     ],
 
+                    // Role-Specific Quick Action Cards (1-Tap Bi. Pill Friendly Shortcuts)
+                    _buildRoleQuickActions(context),
+                    const SizedBox(height: 16),
+
                     // Financial Snapshot Row
                     if (finance['visible'] == true) ...[
                       Row(
@@ -642,6 +653,126 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRoleQuickActions(BuildContext context) {
+    final role = '${widget.user['role_key'] ?? ''}';
+    final canClinical = widget.user['can_view_clinical'] == true;
+    final isCook = role == 'cook';
+    final isAccountant = role == 'accountant';
+    final isExec = role == 'top_director' || role == 'manager' || role == 'assistant_manager';
+
+    final actions = <(String, IconData, Color, VoidCallback)>[];
+    if (isCook) {
+      actions.addAll([
+        ('Log Meals', Icons.restaurant_rounded, ShmsColors.pimifoBlue, () => widget.onNavigateTab(2)),
+        ('Request Food', Icons.shopping_basket_outlined, ShmsColors.warning, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InventoryScreen(user: widget.user)));
+        }),
+        ('My Requests', Icons.fact_check_outlined, ShmsColors.success, () => widget.onNavigateTab(3)),
+        ('Clock In / Out', Icons.access_time_rounded, ShmsColors.navy, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HrScreen(user: widget.user)));
+        }),
+      ]);
+    } else if (canClinical) {
+      actions.addAll([
+        ('Incoming Arrivals', Icons.medical_services_outlined, ShmsColors.danger, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ClinicalScreen(user: widget.user)));
+        }),
+        ('Record Vitals', Icons.monitor_heart_outlined, ShmsColors.pimifoBlue, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ClinicalScreen(user: widget.user)));
+        }),
+        ('Recovery Lessons', Icons.menu_book_rounded, ShmsColors.success, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecoverySessionsScreen(user: widget.user)));
+        }),
+        ('Clock In / Out', Icons.access_time_rounded, ShmsColors.navy, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HrScreen(user: widget.user)));
+        }),
+      ]);
+    } else if (isAccountant) {
+      actions.addAll([
+        ('Cashier & Billing', Icons.payments_outlined, ShmsColors.success, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CashierScreen(user: widget.user)));
+        }),
+        ('Reports Hub', Icons.bar_chart_rounded, ShmsColors.navy, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportsScreen(user: widget.user)));
+        }),
+        ('Approvals', Icons.verified_outlined, ShmsColors.warning, () => widget.onNavigateTab(3)),
+        ('Clock In / Out', Icons.access_time_rounded, ShmsColors.pimifoBlue, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HrScreen(user: widget.user)));
+        }),
+      ]);
+    } else if (isExec) {
+      actions.addAll([
+        ('Approve Requests', Icons.verified_outlined, ShmsColors.warning, () => widget.onNavigateTab(3)),
+        ('Money & Billing', Icons.payments_outlined, ShmsColors.success, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CashierScreen(user: widget.user)));
+        }),
+        ('Recovery Lessons', Icons.menu_book_rounded, ShmsColors.pimifoBlue, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecoverySessionsScreen(user: widget.user)));
+        }),
+        ('Receive Client', Icons.how_to_reg_outlined, ShmsColors.navy, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReceptionInquiriesScreen(user: widget.user)));
+        }),
+      ]);
+    } else {
+      actions.addAll([
+        ('Daily Roll Call', Icons.checklist_rounded, ShmsColors.pimifoBlue, () => widget.onNavigateTab(2)),
+        ('Receive Client', Icons.how_to_reg_outlined, ShmsColors.navy, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReceptionInquiriesScreen(user: widget.user)));
+        }),
+        ('Recovery Lessons', Icons.menu_book_rounded, ShmsColors.success, () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecoverySessionsScreen(user: widget.user)));
+        }),
+        ('My Requests', Icons.fact_check_outlined, ShmsColors.warning, () => widget.onNavigateTab(3)),
+      ]);
+    }
+
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 2.35,
+      children: actions.map((a) {
+        return Card(
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              HapticFeedback.lightImpact();
+              a.$4();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: a.$3.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(a.$2, color: a.$3, size: 21),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      a.$1,
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 

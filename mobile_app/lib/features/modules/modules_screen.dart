@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../auth/login_screen.dart';
+import '../auth/security_lock_screen.dart';
 import '../cashier/cashier_screen.dart';
 import '../clients/reception_inquiries_screen.dart';
 import '../clinical/clinical_screen.dart';
@@ -10,6 +11,7 @@ import '../hr/hr_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../maintenance/maintenance_screen.dart';
 import '../reports/reports_screen.dart';
+import '../sessions/recovery_sessions_screen.dart';
 import '../settings/settings_screen.dart';
 import '../updater/update_service.dart';
 import 'notifications_screen.dart';
@@ -104,6 +106,16 @@ class ModulesScreen extends StatelessWidget {
           color: ShmsColors.warning,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => MaintenanceScreen(user: user)),
+          ),
+        ),
+      if (!isCook)
+        _ModuleCard(
+          title: 'Recovery Lessons',
+          subtitle: 'Bi. Pill talks & sessions',
+          icon: Icons.menu_book_rounded,
+          color: ShmsColors.pimifoBlue,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => RecoverySessionsScreen(user: user)),
           ),
         ),
       _ModuleCard(
@@ -218,6 +230,15 @@ class ModulesScreen extends StatelessWidget {
                 color: ShmsColors.navy,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+                ),
+              ),
+              _ModuleCard(
+                title: 'PIN & Fingerprint',
+                subtitle: 'Fast secure app unlock',
+                icon: Icons.fingerprint_rounded,
+                color: ShmsColors.success,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const SecuritySettingsScreen()),
                 ),
               ),
               _ModuleCard(

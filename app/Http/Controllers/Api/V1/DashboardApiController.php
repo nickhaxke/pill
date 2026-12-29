@@ -46,7 +46,9 @@ class DashboardApiController extends Controller
 
         $today = now()->toDateString();
         $currency = (string) (AppSetting::getVal('default_currency', 'TZS') ?: 'TZS');
-        $canViewFinance = $authz->hasAnyPermission($user, ['finance.billing', 'finance.approve', 'reports.executive']);
+        // Executive revenue strictly limited to HQ Finance / Management roles (never Doctor, Nurse, Cook, or Supervisors)
+        $canViewFinance = in_array($user->roleEnum()->value, ['top_director', 'manager', 'assistant_manager', 'accountant'], true)
+            || $authz->hasAnyPermission($user, ['finance.approve', 'reports.executive']);
         $canViewClinical = $authz->canViewClinicalChart($user);
         $canApprove = $authz->hasAnyPermission($user, ['finance.approve', 'hr.manage', 'admissions.approve']);
 

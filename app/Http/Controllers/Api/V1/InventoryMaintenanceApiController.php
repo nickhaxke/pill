@@ -7,6 +7,7 @@ use App\Models\ExpenseRequisition;
 use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
 use App\Models\MaintenanceTicket;
+use App\Services\AlertService;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
@@ -289,6 +290,14 @@ class InventoryMaintenanceApiController extends Controller
         ]);
 
         AuditLogger::record('api.requisition.created', $req, $centreId);
+
+        AlertService::notifyLeadershipAndCentreHead(
+            $centreId,
+            'info',
+            'approval',
+            'New '.ucfirst($data['category']).' Request',
+            "{$user->name} ({$user->roleLabel('en')}) requested TZS ".number_format((float) $req->estimated_total, 0)." — {$req->title}."
+        );
 
         return response()->json([
             'ok' => true,

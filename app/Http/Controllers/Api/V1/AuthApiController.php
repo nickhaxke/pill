@@ -21,17 +21,26 @@ class AuthApiController extends Controller
         CompanyProfileService $companyProfile
     ): JsonResponse {
         $data = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string', 'max:191'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $user = User::where('email', strtolower(trim($data['email'])))->first();
+        $identifier = strtolower(trim($data['email']));
+        $digitsOnly = preg_replace('/\D+/', '', $identifier);
+
+        $user = User::where('email', $identifier)->first();
+        if (! $user && $digitsOnly !== '' && strlen($digitsOnly) >= 7) {
+            $tail = substr($digitsOnly, -9);
+            $user = User::where('phone', $identifier)
+                ->orWhere('phone', 'like', "%{$tail}")
+                ->first();
+        }
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             return response()->json([
                 'ok' => false,
-                'message' => 'Invalid email or password.',
+                'message' => 'Invalid email/phone or password.',
             ], 401);
         }
 
