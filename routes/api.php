@@ -3,7 +3,10 @@
 use App\Http\Controllers\Api\V1\ApprovalsApiController;
 use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\ClientsApiController;
+use App\Http\Controllers\Api\V1\ClinicalApiController;
 use App\Http\Controllers\Api\V1\DashboardApiController;
+use App\Http\Controllers\Api\V1\FinanceApiController;
+use App\Http\Controllers\Api\V1\InventoryMaintenanceApiController;
 use App\Http\Controllers\Api\V1\OperationsApiController;
 use App\Http\Controllers\Api\V1\OrgAndAppApiController;
 use App\Http\Controllers\Api\V1\ReceptionApiController;
@@ -45,6 +48,25 @@ Route::prefix('v1')->group(function () {
         Route::get('/operations/meals', [OperationsApiController::class, 'mealsIndex']);
         Route::post('/operations/meals', [OperationsApiController::class, 'mealsStore']);
         Route::post('/operations/incidents', [OperationsApiController::class, 'incidentsStore']);
+
+        // Phase 3: Clinical & Nursing Vitals, MAR, Consultations & Aftercare (Option A PHI Protected)
+        Route::get('/clinical/overview', [ClinicalApiController::class, 'overview']);
+        Route::post('/clinical/vitals', [ClinicalApiController::class, 'storeVital']);
+        Route::post('/clinical/mar', [ClinicalApiController::class, 'storeMar']);
+        Route::post('/clinical/consultations', [ClinicalApiController::class, 'storeConsultation']);
+        Route::post('/clinical/aftercare', [ClinicalApiController::class, 'storeAftercare']);
+
+        // Phase 3: Cashier & Billing
+        Route::get('/cashier/overview', [FinanceApiController::class, 'overview']);
+        Route::post('/cashier/payments', [FinanceApiController::class, 'storePayment']);
+
+        // Phase 3: 4-Store Inventory, Maintenance Tickets (Photo Upload) & Expense Requisitions
+        Route::get('/inventory/overview', [InventoryMaintenanceApiController::class, 'inventoryOverview']);
+        Route::post('/inventory/movements', [InventoryMaintenanceApiController::class, 'storeMovement']);
+        Route::get('/maintenance/overview', [InventoryMaintenanceApiController::class, 'maintenanceOverview']);
+        Route::post('/maintenance/tickets', [InventoryMaintenanceApiController::class, 'storeTicket']);
+        Route::post('/maintenance/tickets/{ticket}/resolve', [InventoryMaintenanceApiController::class, 'resolveTicket']);
+        Route::post('/requisitions', [InventoryMaintenanceApiController::class, 'storeRequisition']);
 
         Route::get('/approvals', [ApprovalsApiController::class, 'index']);
         Route::post('/approvals/{type}/{id}/decide', [ApprovalsApiController::class, 'decide'])
