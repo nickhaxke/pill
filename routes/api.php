@@ -85,6 +85,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/settings/overview', [SettingsApiController::class, 'overview']);
         Route::post('/settings/centres', [SettingsApiController::class, 'storeCentre']);
         Route::post('/settings/centres/{centre}/beds', [SettingsApiController::class, 'storeBeds']);
+        Route::post('/settings/users', [SettingsApiController::class, 'storeUser']);
+        Route::post('/settings/users/{staffUser}/toggle-active', [SettingsApiController::class, 'toggleUserActive']);
         Route::post('/settings/users/{staffUser}/centres', [SettingsApiController::class, 'syncUserCentres']);
         Route::post('/settings/company/logo', [SettingsApiController::class, 'uploadLogo']);
 

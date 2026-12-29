@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\Centre;
+use App\Models\Role;
 use App\Models\RoomBed;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -14,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class SettingsApiController extends Controller
 {
@@ -46,7 +49,7 @@ class SettingsApiController extends Controller
             ])->values();
 
         $users = User::with('centres:id,code,name')
-            ->where('is_active', true)
+            ->orderByDesc('is_active')
             ->orderBy('name')
             ->limit(100)
             ->get()
@@ -54,17 +57,27 @@ class SettingsApiController extends Controller
                 'id' => (int) $u->id,
                 'name' => (string) $u->name,
                 'email' => (string) $u->email,
+                'phone' => (string) ($u->phone ?? ''),
+                'role_key' => $u->roleEnum()->value,
                 'role_label' => $u->roleLabel('en'),
+                'is_active' => (bool) $u->is_active,
                 'is_global' => $u->isGlobalRole(),
                 'centre_ids' => $u->centres->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
                 'centre_codes' => $u->centres->pluck('code')->values()->all(),
             ])->values();
 
+        $availableRoles = collect(UserRole::cases())->map(fn (UserRole $r) => [
+            'key' => $r->value,
+            'label' => $r->label('en'),
+        ])->values();
+
         return response()->json([
             'ok' => true,
             'can_manage_settings' => $authz->hasAnyPermission($user, ['settings.centres', 'settings.general']),
+            'can_manage_users' => $authz->hasAnyPermission($user, ['settings.users', 'settings.security']),
             'centres' => $centres,
             'users' => $users,
+            'available_roles' => $availableRoles,
             'company' => $companyProfile->brandSummary(),
         ]);
     }
@@ -193,6 +206,75 @@ class SettingsApiController extends Controller
             'ok' => true,
             'company' => $companyProfile->brandSummary(),
             'message' => 'Institution logo updated successfully.',
+        ]);
+    }
+
+    public function storeUser(Request $request, AuthorizationService $authz): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasAnyPermission($user, ['settings.users', 'settings.security']), 403, 'Unauthorized to create staff users.');
+
+        $validRoleKeys = collect(UserRole::cases())->map(fn (UserRole $r) => $r->value)->all();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:191'],
+            'email' => ['required', 'email', 'max:191', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'role_key' => ['required', 'in:'.implode(',', $validRoleKeys)],
+            'password' => ['required', 'string', 'min:6', 'max:100'],
+            'centre_ids' => ['nullable', 'array'],
+            'centre_ids.*' => ['integer', 'exists:centres,id'],
+        ]);
+
+        $staff = DB::transaction(function () use ($data, $user) {
+            $newStaff = User::create([
+                'name' => trim($data['name']),
+                'email' => strtolower(trim($data['email'])),
+                'phone' => $data['phone'] ?? null,
+                'role_key' => $data['role_key'],
+                'password' => Hash::make($data['password']),
+                'is_active' => true,
+            ]);
+
+            $role = Role::where('slug', $data['role_key'])->first();
+            if ($role) {
+                $newStaff->roles()->sync([$role->id => ['is_primary' => true, 'assigned_by' => $user->id]]);
+            }
+
+            if (! empty($data['centre_ids'])) {
+                $sync = [];
+                foreach (array_values(array_unique($data['centre_ids'])) as $idx => $cid) {
+                    $sync[(int) $cid] = ['is_primary' => $idx === 0];
+                }
+                $newStaff->centres()->sync($sync);
+            }
+
+            return $newStaff;
+        });
+
+        AuditLogger::record('api.settings.user_created', $staff, null, null, ['role_key' => $staff->role_key]);
+
+        return response()->json([
+            'ok' => true,
+            'id' => (int) $staff->id,
+            'message' => "Staff account created for {$staff->name}.",
+        ], 201);
+    }
+
+    public function toggleUserActive(Request $request, User $staffUser, AuthorizationService $authz): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasAnyPermission($user, ['settings.users', 'settings.security']), 403);
+        if ((int) $staffUser->id === (int) $user->id) {
+            return response()->json(['ok' => false, 'message' => 'You cannot deactivate your own account.'], 422);
+        }
+
+        $staffUser->update(['is_active' => ! $staffUser->is_active]);
+        AuditLogger::record('api.settings.user_toggled', $staffUser, null, null, ['is_active' => $staffUser->is_active]);
+
+        return response()->json([
+            'ok' => true,
+            'is_active' => (bool) $staffUser->is_active,
+            'message' => $staffUser->is_active ? "{$staffUser->name} activated." : "{$staffUser->name} deactivated.",
         ]);
     }
 }

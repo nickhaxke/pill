@@ -19,9 +19,11 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   bool _loading = true;
   bool _restricted = false;
   bool _canManageSettings = false;
+  bool _canManageUsers = false;
 
   List<Map<String, dynamic>> _centres = [];
   List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _roles = [];
   Map<String, dynamic> _company = {};
 
   @override
@@ -51,8 +53,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       if (data is Map<String, dynamic> && data['ok'] == true && mounted) {
         setState(() {
           _canManageSettings = data['can_manage_settings'] == true;
+          _canManageUsers = data['can_manage_users'] == true;
           _centres = (data['centres'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
           _users = (data['users'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          _roles = (data['available_roles'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
           _company = Map<String, dynamic>.from((data['company'] as Map?) ?? {});
           _loading = false;
         });
@@ -314,6 +318,121 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     }
   }
 
+  Future<void> _openCreateUserModal() async {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: 'Pimifo@2026');
+    String roleKey = _roles.isNotEmpty ? '${_roles.first['key']}' : 'assistant_supervisor';
+    final selectedCentres = <int>{};
+    bool saving = false;
+
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setM) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Create Staff Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name *')),
+                const SizedBox(height: 10),
+                TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email Address *')),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone'))),
+                    const SizedBox(width: 10),
+                    Expanded(child: TextField(controller: passCtrl, decoration: const InputDecoration(labelText: 'Password *'))),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_roles.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    initialValue: roleKey,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Role *'),
+                    items: _roles
+                        .map((r) => DropdownMenuItem<String>(value: '${r['key']}', child: Text('${r['label']}')))
+                        .toList(),
+                    onChanged: (v) => setM(() => roleKey = v ?? roleKey),
+                  ),
+                if (_centres.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Assign Centres', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ShmsColors.textMuted)),
+                  ..._centres.map((c) {
+                    final cid = (c['id'] as num).toInt();
+                    return CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${c['code']} — ${c['name']}', style: const TextStyle(fontSize: 13)),
+                      value: selectedCentres.contains(cid),
+                      onChanged: (v) => setM(() {
+                        if (v == true) {
+                          selectedCentres.add(cid);
+                        } else {
+                          selectedCentres.remove(cid);
+                        }
+                      }),
+                    );
+                  }),
+                ],
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (nameCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty || passCtrl.text.trim().length < 6) return;
+                          setM(() => saving = true);
+                          try {
+                            await ShmsApiClient.instance.dio.post('/settings/users', data: {
+                              'name': nameCtrl.text.trim(),
+                              'email': emailCtrl.text.trim(),
+                              if (phoneCtrl.text.trim().isNotEmpty) 'phone': phoneCtrl.text.trim(),
+                              'role_key': roleKey,
+                              'password': passCtrl.text.trim(),
+                              'centre_ids': selectedCentres.toList(),
+                            });
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } catch (_) {
+                            setM(() => saving = false);
+                          }
+                        },
+                  child: const Text('Create Staff User'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: ShmsColors.success, content: Text('Staff user account created.')),
+      );
+      _load();
+    }
+  }
+
+  Future<void> _toggleUserActive(Map<String, dynamic> staff) async {
+    try {
+      final resp = await ShmsApiClient.instance.dio.post('/settings/users/${staff['id']}/toggle-active');
+      final msg = (resp.data is Map ? resp.data['message'] : null)?.toString() ?? 'Status updated.';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: ShmsColors.success, content: Text(msg)));
+        _load();
+      }
+    } catch (_) {}
+  }
+
   Future<void> _uploadLogo() async {
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
@@ -376,7 +495,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
               icon: const Icon(Icons.add_business_outlined),
               label: const Text('New Centre', style: TextStyle(fontWeight: FontWeight.w700)),
             )
-          : null,
+          : (_tabCtrl.index == 1 && _canManageUsers)
+              ? FloatingActionButton.extended(
+                  onPressed: _openCreateUserModal,
+                  backgroundColor: ShmsColors.pimifoBlue,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text('New Staff', style: TextStyle(fontWeight: FontWeight.w700)),
+                )
+              : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: ShmsColors.pimifoBlue))
           : TabBarView(
@@ -435,27 +562,55 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         ),
                 ),
 
-                // TAB 2: Staff Centre Assignment
+                // TAB 2: Staff Management & Centre Assignment
                 RefreshIndicator(
                   color: ShmsColors.pimifoBlue,
                   onRefresh: _load,
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                     itemCount: _users.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (_, idx) {
                       final u = _users[idx];
                       final codes = (u['centre_codes'] as List? ?? []).join(', ');
+                      final active = u['is_active'] != false;
                       return Card(
                         child: ListTile(
-                          title: Text('${u['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text('${u['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                              ),
+                              if (!active)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: ShmsColors.dangerBg, borderRadius: BorderRadius.circular(4)),
+                                  child: const Text('INACTIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: ShmsColors.danger)),
+                                ),
+                            ],
+                          ),
                           subtitle: Text(
                             '${u['role_label']} • ${codes.isEmpty ? 'No centre assigned' : codes}',
                             style: const TextStyle(fontSize: 11.5, color: ShmsColors.textMuted),
                           ),
-                          trailing: TextButton(
-                            onPressed: () => _openAssignCentresModal(u),
-                            child: const Text('Assign', style: TextStyle(fontWeight: FontWeight.w800)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                onPressed: () => _openAssignCentresModal(u),
+                                child: const Text('Assign', style: TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                              if (_canManageUsers)
+                                IconButton(
+                                  tooltip: active ? 'Deactivate' : 'Activate',
+                                  icon: Icon(
+                                    active ? Icons.person_off_outlined : Icons.person_add_outlined,
+                                    size: 19,
+                                    color: active ? ShmsColors.danger : ShmsColors.success,
+                                  ),
+                                  onPressed: () => _toggleUserActive(u),
+                                ),
+                            ],
                           ),
                         ),
                       );

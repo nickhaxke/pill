@@ -42,6 +42,100 @@ class ModulesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasUpdate = updateInfo != null && updateInfo!.hasUpdate;
+    final perms = (user['permissions'] as List? ?? []).map((e) => '$e').toSet();
+    final roleKey = '${user['role_key'] ?? ''}';
+    final isCook = roleKey == 'cook';
+    final canClinical = user['can_view_clinical'] == true;
+    final canReception = perms.contains('reception.manage') || perms.contains('admissions.manage');
+    final canCashier = perms.contains('finance.billing') || perms.contains('finance.approve') || perms.contains('reports.executive');
+    final canInventory = isCook || perms.contains('inventory.manage') || perms.contains('inventory.view') || perms.contains('operations.write') || perms.contains('kitchen.meals') || perms.contains('reports.executive');
+    final canMaintenance = !isCook && (perms.contains('maintenance.manage') || perms.contains('operations.write') || perms.contains('finance.approve') || perms.contains('reports.executive'));
+    final canReports = !isCook && (perms.contains('reports.executive') || perms.contains('finance.approve') || perms.contains('finance.billing') || perms.contains('admissions.manage') || canClinical);
+    final canSettings = perms.contains('settings.centres') || perms.contains('settings.users') || perms.contains('settings.general') || perms.contains('admissions.manage');
+
+    final suiteCards = <Widget>[
+      if (canReception)
+        _ModuleCard(
+          title: 'Reception & Intake',
+          subtitle: 'Inquiries, arrivals & beds',
+          icon: Icons.how_to_reg_outlined,
+          color: ShmsColors.pimifoBlue,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ReceptionInquiriesScreen(user: user),
+            ),
+          ),
+        ),
+      if (canClinical)
+        _ModuleCard(
+          title: 'Clinical & MAR',
+          subtitle: 'Arrivals, Vitals & Doctor',
+          icon: Icons.medical_services_outlined,
+          color: ShmsColors.danger,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => ClinicalScreen(user: user)),
+          ),
+        ),
+      if (canCashier)
+        _ModuleCard(
+          title: 'Cashier & Billing',
+          subtitle: 'Invoices, receipts & PDF',
+          icon: Icons.payments_outlined,
+          color: ShmsColors.success,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => CashierScreen(user: user)),
+          ),
+        ),
+      if (canInventory)
+        _ModuleCard(
+          title: isCook ? 'Kitchen & Food Req' : 'Inventory & Kitchen',
+          subtitle: isCook ? 'Kitchen stock & food requests' : '4-Store stock & requests',
+          icon: Icons.inventory_2_outlined,
+          color: ShmsColors.warning,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => InventoryScreen(user: user)),
+          ),
+        ),
+      if (canMaintenance)
+        _ModuleCard(
+          title: 'Maintenance',
+          subtitle: 'Assets & photo tickets',
+          icon: Icons.build_outlined,
+          color: ShmsColors.warning,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => MaintenanceScreen(user: user)),
+          ),
+        ),
+      _ModuleCard(
+        title: 'HR & Payroll',
+        subtitle: 'Clock-in, leave & payslips',
+        icon: Icons.badge_outlined,
+        color: ShmsColors.pimifoBlue,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => HrScreen(user: user)),
+        ),
+      ),
+      if (canReports)
+        _ModuleCard(
+          title: 'Reports Hub (20)',
+          subtitle: 'Executive PDF & CSV',
+          icon: Icons.bar_chart_rounded,
+          color: ShmsColors.navy,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => ReportsScreen(user: user)),
+          ),
+        ),
+      if (canSettings)
+        _ModuleCard(
+          title: 'Settings & Centres',
+          subtitle: 'Centres, beds, staff & logo',
+          icon: Icons.tune_rounded,
+          color: ShmsColors.navy,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SettingsScreen(user: user)),
+          ),
+        ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -85,7 +179,20 @@ class ModulesScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
 
-          const _SectionHeader('LIVE NOW (PHASE 1)'),
+          const _SectionHeader('YOUR WORKSPACE MODULES'),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.38,
+            children: suiteCards,
+          ),
+
+          const SizedBox(height: 20),
+          const _SectionHeader('ORGANIZATION & ACCOUNT'),
           const SizedBox(height: 10),
           GridView.count(
             crossAxisCount: 2,
@@ -126,94 +233,6 @@ class ModulesScreen extends StatelessWidget {
                 icon: Icons.logout_rounded,
                 color: ShmsColors.danger,
                 onTap: () => _signOut(context),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-          const _SectionHeader('CARE, FINANCE & OPERATIONS SUITE'),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.38,
-            children: [
-              _ModuleCard(
-                title: 'Reception & Intake',
-                subtitle: 'Inquiries & admissions',
-                icon: Icons.how_to_reg_outlined,
-                color: ShmsColors.pimifoBlue,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReceptionInquiriesScreen(user: user),
-                  ),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Clinical & MAR',
-                subtitle: 'Doctor, Vitals & Therapy',
-                icon: Icons.medical_services_outlined,
-                color: ShmsColors.danger,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => ClinicalScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Cashier & Billing',
-                subtitle: 'Invoices, receipts & PDF',
-                icon: Icons.payments_outlined,
-                color: ShmsColors.success,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => CashierScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Inventory & Kitchen',
-                subtitle: '4-Store stock & meals',
-                icon: Icons.inventory_2_outlined,
-                color: ShmsColors.warning,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => InventoryScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Maintenance',
-                subtitle: 'Assets & photo tickets',
-                icon: Icons.build_outlined,
-                color: ShmsColors.warning,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => MaintenanceScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'HR & Payroll',
-                subtitle: 'Attendance, leave & PDF',
-                icon: Icons.badge_outlined,
-                color: ShmsColors.pimifoBlue,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => HrScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Reports Hub (20)',
-                subtitle: 'Executive PDF & CSV',
-                icon: Icons.bar_chart_rounded,
-                color: ShmsColors.navy,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => ReportsScreen(user: user)),
-                ),
-              ),
-              _ModuleCard(
-                title: 'Settings & Centres',
-                subtitle: 'Centres, beds & users',
-                icon: Icons.tune_rounded,
-                color: ShmsColors.navy,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => SettingsScreen(user: user)),
-                ),
               ),
             ],
           ),

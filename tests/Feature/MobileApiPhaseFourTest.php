@@ -102,5 +102,36 @@ class MobileApiPhaseFourTest extends TestCase
             ->assertJsonPath('ok', true);
 
         $this->assertTrue($staff->fresh()->centres()->where('centres.id', $centreId)->exists());
+
+        // Create a brand new Staff User (Cook) and verify Cook can view Kitchen & submit Food Requisition
+        $newStaff = $this->withToken($token)
+            ->postJson('/api/v1/settings/users', [
+                'name' => 'Mama Mwajuma Cook',
+                'email' => 'mwajuma.cook@pimifo.test',
+                'role_key' => 'cook',
+                'password' => 'Pimifo@2026',
+                'centre_ids' => [$centreId],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('ok', true);
+        $cookUser = User::findOrFail((int) $newStaff->json('id'));
+
+        app('auth')->forgetGuards();
+
+        $cookToken = $cookUser->createToken('cook-test')->plainTextToken;
+        $this->withToken($cookToken)
+            ->getJson('/api/v1/inventory/overview')
+            ->assertOk()
+            ->assertJsonPath('is_cook', true);
+
+        $this->withToken($cookToken)
+            ->postJson('/api/v1/requisitions', [
+                'category' => 'kitchen',
+                'title' => 'Rice 50kg & Beans 25kg',
+                'justification' => 'Weekly resident meal plan.',
+                'estimated_total' => 185000,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('ok', true);
     }
 }

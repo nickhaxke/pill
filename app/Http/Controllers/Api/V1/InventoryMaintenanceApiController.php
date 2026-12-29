@@ -20,10 +20,14 @@ class InventoryMaintenanceApiController extends Controller
     public function inventoryOverview(Request $request, AuthorizationService $authz): JsonResponse
     {
         $user = $request->user();
-        abort_unless($authz->hasAnyPermission($user, ['inventory.manage', 'inventory.view', 'operations.write', 'reports.executive']), 403);
+        $isCook = $user->roleEnum()->value === 'cook';
+        abort_unless(
+            $isCook || $authz->hasAnyPermission($user, ['inventory.manage', 'inventory.view', 'operations.write', 'kitchen.meals', 'reports.executive']),
+            403
+        );
 
         $centreIds = $user->accessibleCentreIds();
-        $store = trim((string) $request->query('store', 'all'));
+        $store = $isCook ? 'kitchen' : trim((string) $request->query('store', 'all'));
 
         $items = empty($centreIds)
             ? collect()
@@ -51,22 +55,45 @@ class InventoryMaintenanceApiController extends Controller
             'is_low_stock' => $i->isLowStock(),
         ])->values();
 
+        $requisitions = empty($centreIds)
+            ? collect()
+            : ExpenseRequisition::with(['centre:id,code,name', 'requester:id,name'])
+                ->whereIn('centre_id', $centreIds)
+                ->when($isCook, fn ($q) => $q->where('category', 'kitchen'))
+                ->latest('id')
+                ->limit(25)
+                ->get()
+                ->map(fn (ExpenseRequisition $r) => [
+                    'id' => (int) $r->id,
+                    'req_no' => (string) $r->req_no,
+                    'centre_code' => (string) ($r->centre?->code ?? '—'),
+                    'category' => (string) ($r->category ?? 'kitchen'),
+                    'title' => (string) $r->title,
+                    'estimated_total' => round((float) $r->estimated_total, 2),
+                    'status' => (string) $r->status,
+                    'requester' => (string) ($r->requester?->name ?? 'Staff'),
+                    'created_at' => $r->created_at?->format('d M Y') ?? '',
+                ])->values();
+
         return response()->json([
             'ok' => true,
-            'can_manage' => $authz->hasPermission($user, 'inventory.manage'),
+            'is_cook' => $isCook,
+            'can_manage' => $isCook || $authz->hasAnyPermission($user, ['inventory.manage', 'operations.write']),
             'kpis' => [
                 'total_items' => $items->count(),
                 'low_stock_count' => $lowCount,
                 'total_value' => $totalVal,
             ],
             'items' => $serialized,
+            'requisitions' => $requisitions,
         ]);
     }
 
     public function storeMovement(Request $request, CentreScopeService $scope, AuthorizationService $authz): JsonResponse
     {
         $user = $request->user();
-        abort_unless($authz->hasAnyPermission($user, ['inventory.manage', 'operations.write']), 403, 'Unauthorized to update inventory stock.');
+        $isCook = $user->roleEnum()->value === 'cook';
+        abort_unless($isCook || $authz->hasAnyPermission($user, ['inventory.manage', 'operations.write']), 403, 'Unauthorized to update inventory stock.');
 
         $data = $request->validate([
             'inventory_item_id' => ['required', 'integer', 'exists:inventory_items,id'],
@@ -234,7 +261,11 @@ class InventoryMaintenanceApiController extends Controller
     public function storeRequisition(Request $request, CentreScopeService $scope, AuthorizationService $authz): JsonResponse
     {
         $user = $request->user();
-        abort_unless($authz->hasAnyPermission($user, ['maintenance.manage', 'operations.write', 'finance.billing', 'finance.approve']), 403);
+        $isCook = $user->roleEnum()->value === 'cook';
+        abort_unless(
+            $isCook || $authz->hasAnyPermission($user, ['maintenance.manage', 'operations.write', 'inventory.manage', 'kitchen.meals', 'finance.billing', 'finance.approve']),
+            403
+        );
 
         $data = $request->validate([
             'centre_id' => ['nullable', 'integer', 'exists:centres,id'],
