@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
@@ -7,8 +6,11 @@ import '../auth/login_screen.dart';
 import '../cashier/cashier_screen.dart';
 import '../clients/reception_inquiries_screen.dart';
 import '../clinical/clinical_screen.dart';
+import '../hr/hr_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../maintenance/maintenance_screen.dart';
+import '../reports/reports_screen.dart';
+import '../settings/settings_screen.dart';
 import '../updater/update_service.dart';
 import 'notifications_screen.dart';
 import 'org_chart_screen.dart';
@@ -34,15 +36,6 @@ class ModulesScreen extends StatelessWidget {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (_) => false,
-    );
-  }
-
-  void _showUpcomingModule(BuildContext context, String name, String phase) {
-    HapticFeedback.selectionClick();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$name — scheduled in $phase (delivered via 1-Click App Update).'),
-      ),
     );
   }
 
@@ -200,21 +193,27 @@ class ModulesScreen extends StatelessWidget {
                 subtitle: 'Attendance, leave & PDF',
                 icon: Icons.badge_outlined,
                 color: ShmsColors.pimifoBlue,
-                onTap: () => _showUpcomingModule(context, 'HR & Payroll', 'Phase 4'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => HrScreen(user: user)),
+                ),
               ),
               _ModuleCard(
                 title: 'Reports Hub (20)',
                 subtitle: 'Executive PDF & CSV',
                 icon: Icons.bar_chart_rounded,
                 color: ShmsColors.navy,
-                onTap: () => _showUpcomingModule(context, 'Reports Hub', 'Phase 4'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => ReportsScreen(user: user)),
+                ),
               ),
               _ModuleCard(
                 title: 'Settings & Centres',
                 subtitle: 'Centres, beds & users',
                 icon: Icons.tune_rounded,
                 color: ShmsColors.navy,
-                onTap: () => _showUpcomingModule(context, 'Settings & Centres', 'Phase 4'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => SettingsScreen(user: user)),
+                ),
               ),
             ],
           ),

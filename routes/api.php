@@ -6,10 +6,13 @@ use App\Http\Controllers\Api\V1\ClientsApiController;
 use App\Http\Controllers\Api\V1\ClinicalApiController;
 use App\Http\Controllers\Api\V1\DashboardApiController;
 use App\Http\Controllers\Api\V1\FinanceApiController;
+use App\Http\Controllers\Api\V1\HrApiController;
 use App\Http\Controllers\Api\V1\InventoryMaintenanceApiController;
 use App\Http\Controllers\Api\V1\OperationsApiController;
 use App\Http\Controllers\Api\V1\OrgAndAppApiController;
 use App\Http\Controllers\Api\V1\ReceptionApiController;
+use App\Http\Controllers\Api\V1\ReportsApiController;
+use App\Http\Controllers\Api\V1\SettingsApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -71,6 +74,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/maintenance/tickets', [InventoryMaintenanceApiController::class, 'storeTicket']);
         Route::post('/maintenance/tickets/{ticket}/resolve', [InventoryMaintenanceApiController::class, 'resolveTicket']);
         Route::post('/requisitions', [InventoryMaintenanceApiController::class, 'storeRequisition']);
+
+        // Phase 4: HR & Payroll, Reports Hub (20), and Settings & Centres Management
+        Route::get('/hr/overview', [HrApiController::class, 'overview']);
+        Route::post('/hr/attendance/clock', [HrApiController::class, 'clock']);
+        Route::post('/hr/leave', [HrApiController::class, 'storeLeave']);
+
+        Route::get('/reports/hub', [ReportsApiController::class, 'hub']);
+
+        Route::get('/settings/overview', [SettingsApiController::class, 'overview']);
+        Route::post('/settings/centres', [SettingsApiController::class, 'storeCentre']);
+        Route::post('/settings/centres/{centre}/beds', [SettingsApiController::class, 'storeBeds']);
+        Route::post('/settings/users/{staffUser}/centres', [SettingsApiController::class, 'syncUserCentres']);
+        Route::post('/settings/company/logo', [SettingsApiController::class, 'uploadLogo']);
 
         Route::get('/approvals', [ApprovalsApiController::class, 'index']);
         Route::post('/approvals/{type}/{id}/decide', [ApprovalsApiController::class, 'decide'])

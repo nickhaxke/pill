@@ -51,6 +51,105 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     await launchUrl(uri);
   }
 
+  Future<void> _openAssignBedDirect(Map latestIntake) async {
+    try {
+      final resp = await ShmsApiClient.instance.dio.get('/admissions/ready');
+      final data = resp.data;
+      if (data is! Map<String, dynamic> || data['ok'] != true || !mounted) return;
+      final beds = (data['available_beds'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (beds.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: ShmsColors.warning,
+            content: Text('No available beds found. Go to Modules -> Settings & Centres -> Add Room & Beds first.'),
+          ),
+        );
+        return;
+      }
+
+      int bedId = (beds.first['id'] as num).toInt();
+      int months = 3;
+      bool saving = false;
+
+      final msg = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setM) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Assign Bed — ${_client?['full_name'] ?? ''}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: bedId,
+                    decoration: const InputDecoration(labelText: 'Select Available Bed *'),
+                    items: beds
+                        .map((b) => DropdownMenuItem<int>(
+                              value: (b['id'] as num).toInt(),
+                              child: Text('${b['label']}'),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setM(() => bedId = v ?? bedId),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    initialValue: months,
+                    decoration: const InputDecoration(labelText: 'Planned Program Duration'),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('1 Month')),
+                      DropdownMenuItem(value: 3, child: Text('3 Months (90 Days)')),
+                      DropdownMenuItem(value: 6, child: Text('6 Months')),
+                      DropdownMenuItem(value: 12, child: Text('12 Months')),
+                    ],
+                    onChanged: (v) => setM(() => months = v ?? 3),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: ShmsColors.success),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setM(() => saving = true);
+                            try {
+                              final r = await ShmsApiClient.instance.dio.post('/admissions/assign-bed', data: {
+                                'admission_intake_id': latestIntake['id'],
+                                'bed_id': bedId,
+                                'planned_months': months,
+                              });
+                              final m = (r.data is Map ? r.data['message'] : null)?.toString() ?? 'Client admitted.';
+                              if (ctx.mounted) Navigator.of(ctx).pop(m);
+                            } catch (_) {
+                              setM(() => saving = false);
+                            }
+                          },
+                    child: const Text('Confirm Bed & Admit Client'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      if (msg != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: ShmsColors.success, content: Text(msg)));
+        _load();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(backgroundColor: ShmsColors.danger, content: Text('Only authorized Admissions staff can assign beds.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _client;
@@ -115,6 +214,18 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                               _row('Admitted On', adm != null ? '${adm['admitted_at'] ?? '—'}' : '—'),
                               _row('Expected Discharge', adm != null ? '${adm['expected_discharge_at'] ?? '—'}' : '—'),
                               _row('Phone', '${c['phone'] ?? '—'}'),
+                              if (adm == null && latestIntake != null && '${latestIntake['intake_stage']}' == 'ready_for_bed') ...[
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(backgroundColor: ShmsColors.success),
+                                    onPressed: () => _openAssignBedDirect(latestIntake),
+                                    icon: const Icon(Icons.bed_outlined, size: 18),
+                                    label: const Text('Assign Bed & Admit Now'),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
