@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../auth/login_screen.dart';
+import '../clients/reception_inquiries_screen.dart';
 import '../updater/update_service.dart';
 import 'notifications_screen.dart';
 import 'org_chart_screen.dart';
@@ -148,7 +149,11 @@ class ModulesScreen extends StatelessWidget {
                 subtitle: 'Inquiries & admissions',
                 icon: Icons.how_to_reg_outlined,
                 color: ShmsColors.pimifoBlue,
-                onTap: () => _showUpcomingModule(context, 'Reception & Intake', 'Phase 2'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReceptionInquiriesScreen(user: user),
+                  ),
+                ),
               ),
               _ModuleCard(
                 title: 'Clinical & MAR',

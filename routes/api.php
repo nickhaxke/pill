@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Api\V1\ApprovalsApiController;
 use App\Http\Controllers\Api\V1\AuthApiController;
+use App\Http\Controllers\Api\V1\ClientsApiController;
 use App\Http\Controllers\Api\V1\DashboardApiController;
+use App\Http\Controllers\Api\V1\OperationsApiController;
 use App\Http\Controllers\Api\V1\OrgAndAppApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +19,21 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [AuthApiController::class, 'logout']);
 
         Route::get('/dashboard', [DashboardApiController::class, 'index']);
+
+        // Phase 2: Clients, Client 360 & Reception
+        Route::get('/clients', [ClientsApiController::class, 'index']);
+        Route::get('/clients/{client}', [ClientsApiController::class, 'show']);
+        Route::get('/reception/inquiries', [ClientsApiController::class, 'inquiries']);
+        Route::post('/reception/inquiries', [ClientsApiController::class, 'storeInquiry']);
+
+        // Phase 2: Daily Operations (Roll Call, Shift Handover, Kitchen Meals, Incidents)
+        Route::get('/operations/roll-call', [OperationsApiController::class, 'rollCallIndex']);
+        Route::post('/operations/roll-call', [OperationsApiController::class, 'rollCallStore']);
+        Route::get('/operations/handovers', [OperationsApiController::class, 'handoversIndex']);
+        Route::post('/operations/handovers', [OperationsApiController::class, 'handoversStore']);
+        Route::get('/operations/meals', [OperationsApiController::class, 'mealsIndex']);
+        Route::post('/operations/meals', [OperationsApiController::class, 'mealsStore']);
+        Route::post('/operations/incidents', [OperationsApiController::class, 'incidentsStore']);
 
         Route::get('/approvals', [ApprovalsApiController::class, 'index']);
         Route::post('/approvals/{type}/{id}/decide', [ApprovalsApiController::class, 'decide'])

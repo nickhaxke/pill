@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 import '../approvals/approvals_screen.dart';
+import '../clients/clients_screen.dart';
 import '../home/home_screen.dart';
 import '../modules/modules_screen.dart';
+import '../tasks/tasks_screen.dart';
 import '../updater/update_service.dart';
 import '../updater/update_sheet.dart';
 
@@ -61,18 +63,8 @@ class _MainShellState extends State<MainShell> {
           }
         },
       ),
-      const _PhaseTwoWorkspacePlaceholder(
-        title: 'Clients & Client 360',
-        subtitle: 'Searchable client directory, Reception inquiries, Admissions & full Client 360 profile.',
-        phaseLabel: 'Phase 2 Native Screen — Arriving via 1-Click Update',
-        icon: Icons.people_outline_rounded,
-      ),
-      const _PhaseTwoWorkspacePlaceholder(
-        title: 'Daily Tasks (Offline-First)',
-        subtitle: 'Morning/Evening Roll Call, Nursing Vitals & Shift Handover with local SQLite offline queue.',
-        phaseLabel: 'Phase 2 Native Screen — Arriving via 1-Click Update',
-        icon: Icons.fact_check_outlined,
-      ),
+      ClientsScreen(user: widget.user),
+      TasksScreen(user: widget.user),
       ApprovalsScreen(
         user: widget.user,
         onCountChanged: (c) {
@@ -157,88 +149,6 @@ class _MainShellState extends State<MainShell> {
               label: 'Modules',
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PhaseTwoWorkspacePlaceholder extends StatelessWidget {
-  const _PhaseTwoWorkspacePlaceholder({
-    required this.title,
-    required this.subtitle,
-    required this.phaseLabel,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final String phaseLabel;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: ShmsColors.pimifoBlue.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(icon, color: ShmsColors.pimifoBlue, size: 28),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: ShmsColors.textPrimary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: ShmsColors.textMuted,
-                      height: 1.45,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: ShmsColors.canvas,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: ShmsColors.border),
-                    ),
-                    child: Text(
-                      phaseLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: ShmsColors.pimifoBlue,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
