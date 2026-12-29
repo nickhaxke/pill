@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
+import '../clinical/clinical_screen.dart';
 import 'client_detail_screen.dart';
 import 'reception_inquiries_screen.dart';
 
@@ -74,25 +75,46 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final perms = (widget.user['permissions'] as List? ?? []).map((e) => '$e').toList();
+    final canReception = perms.contains('reception.manage') || perms.contains('admissions.manage');
+    final canClinical = widget.user['can_view_clinical'] == true;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Clients'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: TextButton.icon(
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReceptionInquiriesScreen(user: widget.user),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-              label: const Text('Reception', style: TextStyle(fontWeight: FontWeight.w700)),
+          if (canReception)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReceptionInquiriesScreen(user: widget.user),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+                label: const Text('Reception', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            )
+          else if (canClinical)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ClinicalScreen(user: widget.user),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.medical_services_outlined, size: 18),
+                label: const Text('Clinical', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
             ),
-          ),
         ],
       ),
       body: Column(

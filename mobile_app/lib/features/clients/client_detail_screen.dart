@@ -55,6 +55,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   Widget build(BuildContext context) {
     final c = _client;
     final adm = c?['admission'] as Map?;
+    final latestIntake = c?['latest_intake'] as Map?;
     final billing = c?['billing'] as Map?;
     final guardians = (c?['guardians'] as List?) ?? [];
     final clinical = c?['clinical_summary'] as Map?;
@@ -100,7 +101,16 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              _row('Centre', adm != null ? '${adm['centre_name']} (${adm['centre_code']})' : 'Unassigned'),
+                              _row(
+                                'Centre',
+                                adm != null
+                                    ? '${adm['centre_name']} (${adm['centre_code']})'
+                                    : ('${c['centre_name'] ?? 'Unassigned'}' != 'Unassigned'
+                                        ? '${c['centre_name']} (${c['centre_code']})'
+                                        : 'Unassigned'),
+                              ),
+                              if (latestIntake != null && adm == null)
+                                _row('Intake Stage', '${latestIntake['stage_label']} (${latestIntake['intake_ref']})'),
                               _row('Accommodation', adm != null ? '${adm['room_bed']}' : 'No active bed'),
                               _row('Admitted On', adm != null ? '${adm['admitted_at'] ?? '—'}' : '—'),
                               _row('Expected Discharge', adm != null ? '${adm['expected_discharge_at'] ?? '—'}' : '—'),

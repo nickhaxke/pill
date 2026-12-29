@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admission;
 use App\Models\AdmissionIntake;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Inquiry;
+use App\Models\RoomBed;
 use App\Models\SystemLookup;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
@@ -14,6 +16,7 @@ use App\Services\CentreScopeService;
 use App\Services\ResidentialIntakeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ReceptionApiController extends Controller
@@ -526,6 +529,104 @@ class ReceptionApiController extends Controller
         AuditLogger::record('api.reception.inquiry_closed', $inquiry, (int) $inquiry->centre_id, null, ['closed_reason' => $reason]);
 
         return response()->json(['ok' => true, 'message' => "Inquiry {$inquiry->ref_code} closed."]);
+    }
+
+    public function readyForBed(Request $request, CentreScopeService $scope, AuthorizationService $authz): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'admissions.manage'), 403);
+
+        $centreIds = $scope->activeScopeCentreIds($user);
+        $intakes = AdmissionIntake::with(['client:id,client_code,full_name,gender', 'centre:id,code,name'])
+            ->whereIn('centre_id', $centreIds)
+            ->whereNull('admission_id')
+            ->whereIn('intake_stage', [AdmissionIntake::STAGE_READY_FOR_BED, AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE])
+            ->latest('id')
+            ->get()
+            ->filter(fn (AdmissionIntake $i) => $i->intake_stage === AdmissionIntake::STAGE_READY_FOR_BED || $i->emergency_bypass_approved)
+            ->map(fn (AdmissionIntake $i) => [
+                'id' => (int) $i->id,
+                'intake_ref' => (string) $i->intake_ref,
+                'centre_id' => (int) $i->centre_id,
+                'centre_code' => (string) ($i->centre?->code ?? '—'),
+                'client_id' => (int) $i->client_id,
+                'client_code' => (string) ($i->client?->client_code ?? ''),
+                'client_name' => (string) ($i->client?->full_name ?? 'Client'),
+                'stage_label' => ucwords(str_replace('_', ' ', (string) $i->intake_stage)),
+            ])->values();
+
+        $beds = RoomBed::whereIn('centre_id', $centreIds)
+            ->where('is_active', true)
+            ->where('status', 'available')
+            ->orderBy('room_name')
+            ->orderBy('bed_label')
+            ->get()
+            ->map(fn (RoomBed $b) => [
+                'id' => (int) $b->id,
+                'centre_id' => (int) $b->centre_id,
+                'label' => "{$b->room_name} · {$b->bed_label}",
+            ])->values();
+
+        return response()->json([
+            'ok' => true,
+            'ready_intakes' => $intakes,
+            'available_beds' => $beds,
+        ]);
+    }
+
+    public function assignBed(Request $request, CentreScopeService $scope, AuthorizationService $authz, ResidentialIntakeService $intakeSvc): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($authz->hasPermission($user, 'admissions.manage'), 403);
+
+        $data = $request->validate([
+            'admission_intake_id' => ['required', 'integer', 'exists:admission_intakes,id'],
+            'bed_id' => ['required', 'integer', 'exists:rooms_beds,id'],
+            'planned_months' => ['nullable', 'integer', 'min:1', 'max:36'],
+            'intake_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $admission = DB::transaction(function () use ($data, $user, $scope, $intakeSvc) {
+            $intake = AdmissionIntake::with('client')->lockForUpdate()->findOrFail((int) $data['admission_intake_id']);
+            $scope->assertCanAccessCentre($user, (int) $intake->centre_id);
+
+            $bed = RoomBed::lockForUpdate()->findOrFail((int) $data['bed_id']);
+            $intakeSvc->assertReadyForBedAssignment($intake, $bed, (int) $intake->centre_id);
+
+            $months = (int) ($data['planned_months'] ?? 3);
+            $admittedAt = today();
+
+            $adm = Admission::create([
+                'admission_code' => 'ADM-'.now()->format('Y').'-'.strtoupper(Str::random(5)),
+                'client_id' => $intake->client_id,
+                'centre_id' => $intake->centre_id,
+                'bed_id' => $bed->id,
+                'admitted_at' => $admittedAt,
+                'expected_discharge_at' => $admittedAt->copy()->addMonths($months),
+                'admission_status' => 'active',
+                'admitted_by' => $user->id,
+                'intake_notes' => $data['intake_notes'] ?? null,
+            ]);
+
+            $bed->update(['status' => 'occupied']);
+            $intake->client->update(['status' => 'active']);
+            $intake->update([
+                'admission_id' => $adm->id,
+                'intake_stage' => AdmissionIntake::STAGE_ADMITTED,
+                'updated_by' => $user->id,
+            ]);
+
+            AuditLogger::record('api.admission.bed_assigned', $adm, (int) $intake->centre_id);
+
+            return $adm;
+        });
+
+        return response()->json([
+            'ok' => true,
+            'admission_id' => (int) $admission->id,
+            'admission_code' => (string) $admission->admission_code,
+            'message' => "Bed assigned! Client is now ADMITTED ({$admission->admission_code}).",
+        ], 201);
     }
 
     /**

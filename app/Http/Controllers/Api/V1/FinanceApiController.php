@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdmissionIntake;
 use App\Models\Client;
 use App\Models\ClientInvoice;
 use App\Models\ClientPayment;
@@ -10,6 +11,7 @@ use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\BillingService;
 use App\Services\CentreScopeService;
+use App\Services\ResidentialIntakeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -32,6 +34,7 @@ class FinanceApiController extends Controller
                 ],
                 'invoices' => [],
                 'recent_payments' => [],
+                'pending_finance_intakes' => [],
             ]);
         }
 
@@ -100,6 +103,25 @@ class FinanceApiController extends Controller
                 'receipt_url' => url("/cashier/payments/{$p->id}/receipt"),
             ])->values();
 
+        $pendingFinanceIntakes = AdmissionIntake::with(['client:id,client_code,full_name', 'centre:id,code,name,tier'])
+            ->whereIn('centre_id', $centreIds)
+            ->whereNull('admission_id')
+            ->where('intake_stage', AdmissionIntake::STAGE_APPROVED_AWAITING_FINANCE)
+            ->latest('decided_at')
+            ->limit(30)
+            ->get()
+            ->map(fn (AdmissionIntake $i) => [
+                'id' => (int) $i->id,
+                'intake_ref' => (string) $i->intake_ref,
+                'client_name' => (string) ($i->client?->full_name ?? 'Client'),
+                'client_code' => (string) ($i->client?->client_code ?? ''),
+                'centre_code' => (string) ($i->centre?->code ?? '—'),
+                'centre_name' => (string) ($i->centre?->name ?? '—'),
+                'default_monthly_fee' => (float) ($i->centre?->monthlyFallbackFee() ?? 600000),
+                'financial_clearance_status' => (string) ($i->financial_clearance_status ?? 'unpaid'),
+                'has_agreement' => $i->billing_agreement_id !== null,
+            ])->values();
+
         return response()->json([
             'ok' => true,
             'can_collect' => $authz->hasPermission($user, 'finance.billing'),
@@ -109,9 +131,50 @@ class FinanceApiController extends Controller
                 'total_receivables' => round($totalReceivables, 2),
                 'open_invoices_count' => $openCount,
             ],
+            'pending_finance_intakes' => $pendingFinanceIntakes,
             'invoices' => $invoices,
             'recent_payments' => $recentPayments,
         ]);
+    }
+
+    public function setupIntakeBilling(Request $request, AdmissionIntake $intake, ResidentialIntakeService $intakeSvc, BillingService $billing): JsonResponse
+    {
+        $data = $request->validate([
+            'payer_mode' => ['required', 'in:family,partial_sponsor,full_sponsor'],
+            'monthly_agreed_fee' => ['nullable', 'numeric', 'min:0'],
+            'sponsor_name' => ['nullable', 'string', 'max:191'],
+            'sponsor_monthly_share' => ['nullable', 'numeric', 'min:0'],
+            'agreement_notes' => ['nullable', 'string', 'max:500'],
+            'initial_payment_amount' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['nullable', 'in:cash,mpesa,mixx,airtel,bank'],
+            'payer_name' => ['nullable', 'string', 'max:191'],
+            'reference_no' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $agreement = $intakeSvc->setupResidentialBilling($request->user(), $intake, $data);
+
+        if (! empty($data['initial_payment_amount']) && (float) $data['initial_payment_amount'] > 0) {
+            $billing->recordPayment(
+                $intake->client,
+                (int) $intake->centre_id,
+                (float) $data['initial_payment_amount'],
+                (string) ($data['payment_method'] ?? 'cash'),
+                trim((string) ($data['payer_name'] ?? $intake->client->full_name)),
+                null,
+                $data['reference_no'] ?? null
+            );
+            $intakeSvc->recomputeFinancialClearance($intake->fresh());
+        }
+
+        $fresh = $intake->fresh();
+
+        return response()->json([
+            'ok' => true,
+            'agreement_id' => (int) $agreement->id,
+            'intake_stage' => (string) $fresh->intake_stage,
+            'financial_clearance_status' => (string) ($fresh->financial_clearance_status ?? ''),
+            'message' => "Billing agreement created for {$fresh->intake_ref}.",
+        ], 201);
     }
 
     public function storePayment(Request $request, CentreScopeService $scope, AuthorizationService $authz, BillingService $billing): JsonResponse

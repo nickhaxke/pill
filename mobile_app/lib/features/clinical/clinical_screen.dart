@@ -28,10 +28,12 @@ class _ClinicalScreenState extends State<ClinicalScreen>
 
   bool _loading = true;
   bool _restricted = false;
+  bool _canDoctor = false;
   bool _syncing = false;
   int _pendingOfflineCount = 0;
 
   Map<String, dynamic> _kpis = {};
+  List<Map<String, dynamic>> _incomingArrivals = [];
   List<Map<String, dynamic>> _residents = [];
   List<Map<String, dynamic>> _vitals = [];
   List<Map<String, dynamic>> _mar = [];
@@ -41,7 +43,7 @@ class _ClinicalScreenState extends State<ClinicalScreen>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 4, vsync: this);
+    _tabCtrl = TabController(length: 5, vsync: this);
     _tabCtrl.addListener(() {
       if (mounted) setState(() {});
     });
@@ -146,7 +148,9 @@ class _ClinicalScreenState extends State<ClinicalScreen>
       final data = resp.data;
       if (data is Map<String, dynamic> && data['ok'] == true && mounted) {
         setState(() {
+          _canDoctor = data['can_doctor'] == true;
           _kpis = Map<String, dynamic>.from((data['kpis'] as Map?) ?? {});
+          _incomingArrivals = (data['incoming_arrivals'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
           _residents = (data['residents'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
           _vitals = (data['vitals'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
           _mar = (data['mar_prescriptions'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
@@ -454,6 +458,148 @@ class _ClinicalScreenState extends State<ClinicalScreen>
     if (saved == true) _load();
   }
 
+  Future<void> _openSectionRModal(Map<String, dynamic> intake) async {
+    String clearanceStatus = 'cleared';
+    String riskLevel = 'mild';
+    final sysCtrl = TextEditingController();
+    final diaCtrl = TextEditingController();
+    final pulseCtrl = TextEditingController();
+    final tempCtrl = TextEditingController();
+    final summaryCtrl = TextEditingController();
+    final findingsCtrl = TextEditingController();
+    bool saving = false;
+
+    final done = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setM) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Section R Medical Clearance', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(
+                  '${intake['client_name']} (${intake['intake_ref']}) • ${intake['primary_substance']}',
+                  style: const TextStyle(fontSize: 12, color: ShmsColors.textMuted),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: clearanceStatus,
+                  decoration: const InputDecoration(labelText: 'Medical Clearance Decision *'),
+                  items: const [
+                    DropdownMenuItem(value: 'cleared', child: Text('Cleared for Residential Program')),
+                    DropdownMenuItem(value: 'detox_supervision', child: Text('Cleared with Detox Supervision')),
+                    DropdownMenuItem(value: 'special_observation', child: Text('Special Observation Required')),
+                    DropdownMenuItem(value: 'not_fit_external_referral', child: Text('Not Fit — External Hospital Referral')),
+                  ],
+                  onChanged: (v) => setM(() => clearanceStatus = v ?? 'cleared'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: riskLevel,
+                  decoration: const InputDecoration(labelText: 'Withdrawal Risk Level'),
+                  items: const [
+                    DropdownMenuItem(value: 'none', child: Text('None')),
+                    DropdownMenuItem(value: 'mild', child: Text('Mild')),
+                    DropdownMenuItem(value: 'moderate', child: Text('Moderate')),
+                    DropdownMenuItem(value: 'severe', child: Text('Severe')),
+                  ],
+                  onChanged: (v) => setM(() => riskLevel = v ?? 'mild'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: sysCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'BP Sys', hintText: '120'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: diaCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'BP Dia', hintText: '80'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: pulseCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Pulse', hintText: '74'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: tempCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Temp', hintText: '36.7'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: findingsCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Clinical Findings / Impression')),
+                const SizedBox(height: 10),
+                TextField(controller: summaryCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Doctor Clearance Summary *')),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: ShmsColors.success),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (summaryCtrl.text.trim().isEmpty) return;
+                          setM(() => saving = true);
+                          try {
+                            final resp = await ShmsApiClient.instance.dio.post(
+                              '/clinical/intakes/${intake['id']}/section-r',
+                              data: {
+                                'submit_mode': 'finalize',
+                                'clearance_status': clearanceStatus,
+                                'withdrawal_risk_level': riskLevel,
+                                'clearance_summary': summaryCtrl.text.trim(),
+                                if (findingsCtrl.text.trim().isNotEmpty) 'clinical_findings': findingsCtrl.text.trim(),
+                                if (sysCtrl.text.trim().isNotEmpty) 'bp_systolic': int.tryParse(sysCtrl.text.trim()),
+                                if (diaCtrl.text.trim().isNotEmpty) 'bp_diastolic': int.tryParse(diaCtrl.text.trim()),
+                                if (pulseCtrl.text.trim().isNotEmpty) 'pulse': int.tryParse(pulseCtrl.text.trim()),
+                                if (tempCtrl.text.trim().isNotEmpty) 'temp_c': double.tryParse(tempCtrl.text.trim()),
+                              },
+                            );
+                            final msg = (resp.data is Map ? resp.data['message'] : null)?.toString() ?? 'Clearance saved.';
+                            if (ctx.mounted) Navigator.of(ctx).pop(msg);
+                          } catch (_) {
+                            setM(() => saving = false);
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Text('Finalize Medical Clearance'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (done != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: ShmsColors.success, content: Text(done)),
+      );
+      _load();
+    }
+  }
+
   Future<void> _openAftercareModal() async {
     if (_residents.isEmpty) return;
     int clientId = (_residents.first['client_id'] as num).toInt();
@@ -598,7 +744,7 @@ class _ClinicalScreenState extends State<ClinicalScreen>
     }
 
     Widget? fab;
-    if (_tabCtrl.index == 0) {
+    if (_tabCtrl.index == 1) {
       fab = FloatingActionButton.extended(
         onPressed: _openRecordVitalsModal,
         backgroundColor: ShmsColors.pimifoBlue,
@@ -606,7 +752,7 @@ class _ClinicalScreenState extends State<ClinicalScreen>
         icon: const Icon(Icons.monitor_heart_outlined),
         label: const Text('Record Vitals', style: TextStyle(fontWeight: FontWeight.w700)),
       );
-    } else if (_tabCtrl.index == 2) {
+    } else if (_tabCtrl.index == 3) {
       fab = FloatingActionButton.extended(
         onPressed: _openConsultationModal,
         backgroundColor: ShmsColors.navy,
@@ -614,7 +760,7 @@ class _ClinicalScreenState extends State<ClinicalScreen>
         icon: const Icon(Icons.medical_information_outlined),
         label: const Text('Consultation', style: TextStyle(fontWeight: FontWeight.w700)),
       );
-    } else if (_tabCtrl.index == 3) {
+    } else if (_tabCtrl.index == 4) {
       fab = FloatingActionButton.extended(
         onPressed: _openAftercareModal,
         backgroundColor: ShmsColors.success,
@@ -635,6 +781,7 @@ class _ClinicalScreenState extends State<ClinicalScreen>
           unselectedLabelColor: ShmsColors.textMuted,
           labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
           tabs: [
+            Tab(text: 'Arrivals (${_incomingArrivals.length})'),
             Tab(text: 'Vitals (${_vitals.length})'),
             Tab(text: 'MAR (${_mar.length})'),
             Tab(text: 'Doctor (${_consults.length})'),
@@ -673,6 +820,89 @@ class _ClinicalScreenState extends State<ClinicalScreen>
                 : TabBarView(
                     controller: _tabCtrl,
                     children: [
+                      // TAB 0: Incoming Arrivals Awaiting Clinical Clearance (Section R)
+                      RefreshIndicator(
+                        color: ShmsColors.pimifoBlue,
+                        onRefresh: _load,
+                        child: _incomingArrivals.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 100),
+                                  Center(
+                                    child: Text(
+                                      'No new arrivals awaiting clinical clearance.',
+                                      style: TextStyle(color: ShmsColors.textMuted),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                                itemCount: _incomingArrivals.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                                itemBuilder: (_, idx) {
+                                  final item = _incomingArrivals[idx];
+                                  final emg = item['emergency_flag'] == true;
+                                  return Card(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                '${item['intake_ref']}  •  ${item['centre_code']}',
+                                                style: ShmsTheme.mono(size: 11, color: ShmsColors.textMuted, weight: FontWeight.w700),
+                                              ),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: emg ? ShmsColors.dangerBg : ShmsColors.warningBg,
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  emg ? 'EMERGENCY' : '${item['stage_label']}'.toUpperCase(),
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: emg ? ShmsColors.danger : ShmsColors.warning,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text('${item['client_name']}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${item['client_code']}  •  Substance: ${item['primary_substance']}  •  ${item['arrival_at']}',
+                                            style: const TextStyle(fontSize: 12, color: ShmsColors.textMuted),
+                                          ),
+                                          if ('${item['reason_for_rehab'] ?? ''}'.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text('${item['reason_for_rehab']}', style: const TextStyle(fontSize: 12.5)),
+                                          ],
+                                          if (_canDoctor) ...[
+                                            const SizedBox(height: 12),
+                                            SizedBox(
+                                              width: double.infinity,
+                                              child: ElevatedButton.icon(
+                                                onPressed: () => _openSectionRModal(item),
+                                                icon: const Icon(Icons.medical_services_outlined, size: 17),
+                                                label: const Text('Attend & Issue Section R Clearance'),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+
                       // TAB 1: Nursing Vitals
                       RefreshIndicator(
                         color: ShmsColors.pimifoBlue,

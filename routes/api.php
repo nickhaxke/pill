@@ -39,6 +39,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/reception/inquiries', [ClientsApiController::class, 'inquiries']);
         Route::post('/reception/inquiries', [ReceptionApiController::class, 'storeInquiry']);
         Route::post('/reception/inquiries/{inquiry}/close', [ReceptionApiController::class, 'closeInquiry']);
+        Route::get('/admissions/ready', [ReceptionApiController::class, 'readyForBed']);
+        Route::post('/admissions/assign-bed', [ReceptionApiController::class, 'assignBed']);
 
         // Phase 2: Daily Operations (Roll Call, Shift Handover, Kitchen Meals, Incidents)
         Route::get('/operations/roll-call', [OperationsApiController::class, 'rollCallIndex']);
@@ -55,10 +57,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/clinical/mar', [ClinicalApiController::class, 'storeMar']);
         Route::post('/clinical/consultations', [ClinicalApiController::class, 'storeConsultation']);
         Route::post('/clinical/aftercare', [ClinicalApiController::class, 'storeAftercare']);
+        Route::post('/clinical/intakes/{intake}/section-r', [ClinicalApiController::class, 'recordSectionR']);
 
         // Phase 3: Cashier & Billing
         Route::get('/cashier/overview', [FinanceApiController::class, 'overview']);
         Route::post('/cashier/payments', [FinanceApiController::class, 'storePayment']);
+        Route::post('/cashier/intakes/{intake}/setup-billing', [FinanceApiController::class, 'setupIntakeBilling']);
 
         // Phase 3: 4-Store Inventory, Maintenance Tickets (Photo Upload) & Expense Requisitions
         Route::get('/inventory/overview', [InventoryMaintenanceApiController::class, 'inventoryOverview']);

@@ -31,11 +31,13 @@ class _ReceptionInquiriesScreenState extends State<ReceptionInquiriesScreen>
   Map<String, List<String>> _lookups = {};
   List<Map<String, dynamic>> _intakes = [];
   List<Map<String, dynamic>> _inquiries = [];
+  List<Map<String, dynamic>> _readyForBed = [];
+  List<Map<String, dynamic>> _availableBeds = [];
 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl = TabController(length: 3, vsync: this);
     _tabCtrl.addListener(() {
       if (mounted) setState(() {});
     });
@@ -83,8 +85,107 @@ class _ReceptionInquiriesScreenState extends State<ReceptionInquiriesScreen>
           _loading = false;
         });
       }
+      // Also load intakes ready for bed allocation (if user has admissions.manage)
+      try {
+        final readyResp = await ShmsApiClient.instance.dio.get('/admissions/ready');
+        final rd = readyResp.data;
+        if (rd is Map<String, dynamic> && rd['ok'] == true && mounted) {
+          setState(() {
+            _readyForBed = (rd['ready_intakes'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+            _availableBeds = (rd['available_beds'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          });
+        }
+      } catch (_) {}
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _openAssignBedModal(Map<String, dynamic> intake) async {
+    final centreId = (intake['centre_id'] as num?)?.toInt();
+    final centreBeds = _availableBeds.where((b) => (b['centre_id'] as num?)?.toInt() == centreId).toList();
+    if (centreBeds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: ShmsColors.danger, content: Text('No available beds in this centre. Add a bed in Settings first.')),
+      );
+      return;
+    }
+
+    int bedId = (centreBeds.first['id'] as num).toInt();
+    int months = 3;
+    bool saving = false;
+
+    final done = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setM) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Assign Bed & Admit — ${intake['client_name']}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text('${intake['intake_ref']} • ${intake['centre_code']}', style: const TextStyle(fontSize: 12, color: ShmsColors.textMuted)),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int>(
+                  initialValue: bedId,
+                  decoration: const InputDecoration(labelText: 'Select Available Room & Bed *'),
+                  items: centreBeds
+                      .map((b) => DropdownMenuItem<int>(
+                            value: (b['id'] as num).toInt(),
+                            child: Text('${b['label']}'),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setM(() => bedId = v ?? bedId),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  initialValue: months,
+                  decoration: const InputDecoration(labelText: 'Planned Program Duration'),
+                  items: const [
+                    DropdownMenuItem(value: 1, child: Text('1 Month')),
+                    DropdownMenuItem(value: 3, child: Text('3 Months (90 Days)')),
+                    DropdownMenuItem(value: 6, child: Text('6 Months')),
+                    DropdownMenuItem(value: 12, child: Text('12 Months')),
+                  ],
+                  onChanged: (v) => setM(() => months = v ?? 3),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: ShmsColors.success),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setM(() => saving = true);
+                          try {
+                            final resp = await ShmsApiClient.instance.dio.post('/admissions/assign-bed', data: {
+                              'admission_intake_id': intake['id'],
+                              'bed_id': bedId,
+                              'planned_months': months,
+                            });
+                            final msg = (resp.data is Map ? resp.data['message'] : null)?.toString() ?? 'Client admitted.';
+                            if (ctx.mounted) Navigator.of(ctx).pop(msg);
+                          } catch (_) {
+                            setM(() => saving = false);
+                          }
+                        },
+                  child: const Text('Confirm Bed & Admit Client'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (done != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: ShmsColors.success, content: Text(done)));
+      _load();
     }
   }
 
@@ -302,21 +403,24 @@ class _ReceptionInquiriesScreenState extends State<ReceptionInquiriesScreen>
           unselectedLabelColor: ShmsColors.textMuted,
           labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
           tabs: [
-            Tab(text: 'Arrivals Queue (${_intakes.length})'),
+            Tab(text: 'Arrivals (${_intakes.length})'),
             Tab(text: 'Inquiries (${_inquiries.length})'),
+            Tab(text: 'Bed Ready (${_readyForBed.length})'),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: onInquiriesTab ? _openCreateInquiryModal : () => _openReceiveClient(),
-        backgroundColor: ShmsColors.pimifoBlue,
-        foregroundColor: Colors.white,
-        icon: Icon(onInquiriesTab ? Icons.phone_callback_rounded : Icons.person_add_alt_1_rounded),
-        label: Text(
-          onInquiriesTab ? 'Log Inquiry' : 'Receive Client',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
+      floatingActionButton: _tabCtrl.index == 2
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: onInquiriesTab ? _openCreateInquiryModal : () => _openReceiveClient(),
+              backgroundColor: ShmsColors.pimifoBlue,
+              foregroundColor: Colors.white,
+              icon: Icon(onInquiriesTab ? Icons.phone_callback_rounded : Icons.person_add_alt_1_rounded),
+              label: Text(
+                onInquiriesTab ? 'Log Inquiry' : 'Receive Client',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
       body: TabBarView(
         controller: _tabCtrl,
         children: [
@@ -570,6 +674,60 @@ class _ReceptionInquiriesScreenState extends State<ReceptionInquiriesScreen>
                           );
                         },
                       ),
+          ),
+
+          // TAB 3: Ready for Bed Allocation (Stage 6)
+          RefreshIndicator(
+            color: ShmsColors.pimifoBlue,
+            onRefresh: _load,
+            child: _readyForBed.isEmpty
+                ? ListView(
+                    children: const [
+                      SizedBox(height: 120),
+                      Center(
+                        child: Text(
+                          'No cleared intakes awaiting bed assignment.',
+                          style: TextStyle(color: ShmsColors.textMuted),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _readyForBed.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (_, idx) {
+                      final item = _readyForBed[idx];
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${item['client_name']}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${item['intake_ref']} • ${item['centre_code']}',
+                                      style: ShmsTheme.mono(size: 11, color: ShmsColors.textMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(backgroundColor: ShmsColors.success),
+                                onPressed: () => _openAssignBedModal(item),
+                                icon: const Icon(Icons.bed_outlined, size: 17),
+                                label: const Text('Assign Bed'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

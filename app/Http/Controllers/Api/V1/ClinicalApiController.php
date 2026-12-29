@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admission;
+use App\Models\AdmissionIntake;
 use App\Models\AftercareFollowup;
 use App\Models\Client;
 use App\Models\MedicalConsultation;
@@ -14,6 +15,7 @@ use App\Services\AlertService;
 use App\Services\AuditLogger;
 use App\Services\AuthorizationService;
 use App\Services\CentreScopeService;
+use App\Services\DoctorClinicalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -32,6 +34,7 @@ class ClinicalApiController extends Controller
             return response()->json([
                 'ok' => true,
                 'kpis' => [
+                    'incoming_arrivals' => 0,
                     'active_residents' => 0,
                     'today_vitals' => 0,
                     'abnormal_vitals' => 0,
@@ -39,6 +42,8 @@ class ClinicalApiController extends Controller
                     'consultations_count' => 0,
                     'aftercare_due' => 0,
                 ],
+                'can_doctor' => $authz->hasPermission($user, 'clinical.doctor'),
+                'incoming_arrivals' => [],
                 'residents' => [],
                 'vitals' => [],
                 'mar_prescriptions' => [],
@@ -162,9 +167,42 @@ class ClinicalApiController extends Controller
                 'next_followup_date' => $af->next_followup_date?->format('d M Y') ?? '',
             ])->values();
 
+        $incomingArrivals = AdmissionIntake::with(['client:id,client_code,full_name,gender,phone,primary_substance,allergies', 'centre:id,code,name'])
+            ->whereIn('centre_id', $centreIds)
+            ->whereNull('admission_id')
+            ->whereIn('intake_stage', [
+                AdmissionIntake::STAGE_AWAITING_CLINICAL,
+                AdmissionIntake::STAGE_EMERGENCY_HOLD,
+                AdmissionIntake::STAGE_PENDING_ASSESSMENT,
+            ])
+            ->orderByDesc('emergency_flag')
+            ->latest('arrival_at')
+            ->limit(40)
+            ->get()
+            ->map(fn (AdmissionIntake $i) => [
+                'id' => (int) $i->id,
+                'intake_ref' => (string) $i->intake_ref,
+                'centre_id' => (int) $i->centre_id,
+                'centre_code' => (string) ($i->centre?->code ?? '—'),
+                'centre_name' => (string) ($i->centre?->name ?? '—'),
+                'client_id' => (int) $i->client_id,
+                'client_code' => (string) ($i->client?->client_code ?? ''),
+                'client_name' => (string) ($i->client?->full_name ?? 'Client'),
+                'gender' => (string) ($i->client?->gender ?? ''),
+                'primary_substance' => (string) ($i->client?->primary_substance ?? ''),
+                'reason_for_rehab' => (string) ($i->reason_for_rehab ?? ''),
+                'intake_stage' => (string) $i->intake_stage,
+                'stage_label' => ucwords(str_replace('_', ' ', (string) $i->intake_stage)),
+                'emergency_flag' => (bool) $i->emergency_flag,
+                'emergency_notes' => (string) ($i->emergency_notes ?? ''),
+                'arrival_at' => $i->arrival_at?->format('d M Y, H:i') ?? '',
+            ])->values();
+
         return response()->json([
             'ok' => true,
+            'can_doctor' => $authz->hasPermission($user, 'clinical.doctor'),
             'kpis' => [
+                'incoming_arrivals' => $incomingArrivals->count(),
                 'active_residents' => $residents->count(),
                 'today_vitals' => NursingVital::whereIn('centre_id', $centreIds)->whereDate('recorded_at', today())->count(),
                 'abnormal_vitals' => NursingVital::whereIn('centre_id', $centreIds)->where('is_abnormal_flagged', true)->whereDate('recorded_at', '>=', now()->subDays(7))->count(),
@@ -172,6 +210,7 @@ class ClinicalApiController extends Controller
                 'consultations_count' => $consultations->count(),
                 'aftercare_due' => AftercareFollowup::whereIn('centre_id', $centreIds)->whereDate('next_followup_date', '<=', today())->count(),
             ],
+            'incoming_arrivals' => $incomingArrivals,
             'residents' => $residents,
             'vitals' => $vitals,
             'mar_prescriptions' => $prescriptions,
@@ -372,5 +411,36 @@ class ClinicalApiController extends Controller
             'id' => (int) $af->id,
             'message' => 'Aftercare check-in recorded.',
         ], 201);
+    }
+
+    public function recordSectionR(Request $request, AdmissionIntake $intake, DoctorClinicalService $doctorSvc): JsonResponse
+    {
+        $data = $request->validate([
+            'submit_mode' => ['nullable', 'in:draft,finalize'],
+            'clearance_status' => ['required', 'in:cleared,detox_supervision,special_observation,not_fit_external_referral'],
+            'clearance_summary' => ['required', 'string', 'max:2000'],
+            'presenting_problem' => ['nullable', 'string', 'max:1500'],
+            'clinical_impression' => ['nullable', 'string', 'max:1500'],
+            'withdrawal_risk_level' => ['nullable', 'in:none,mild,moderate,severe'],
+            'bp_systolic' => ['nullable', 'integer', 'min:50', 'max:280'],
+            'bp_diastolic' => ['nullable', 'integer', 'min:30', 'max:180'],
+            'pulse' => ['nullable', 'integer', 'min:25', 'max:240'],
+            'temp_c' => ['nullable', 'numeric', 'min:32', 'max:43'],
+            'weight_kg' => ['nullable', 'numeric', 'min:20', 'max:250'],
+            'withdrawal_score' => ['nullable', 'integer', 'min:0', 'max:67'],
+            'chief_complaint' => ['nullable', 'string', 'max:1000'],
+            'clinical_findings' => ['nullable', 'string', 'max:2000'],
+            'diagnosis' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $updated = $doctorSvc->recordSectionR($request->user(), $intake, $data);
+
+        return response()->json([
+            'ok' => true,
+            'id' => (int) $updated->id,
+            'intake_stage' => (string) $updated->intake_stage,
+            'doctor_clearance_status' => (string) ($updated->doctor_clearance_status ?? ''),
+            'message' => "Section R Medical Clearance saved for {$updated->intake_ref}.",
+        ]);
     }
 }

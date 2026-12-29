@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdmissionIntake;
 use App\Models\Client;
 use App\Models\ClientInvoice;
 use App\Models\Inquiry;
@@ -32,14 +33,17 @@ class ClientsApiController extends Controller
         $status = trim((string) $request->query('status', ''));
 
         $query = Client::query()
-            ->with(['activeAdmission.centre', 'activeAdmission.bed'])
+            ->with(['activeAdmission.centre', 'activeAdmission.bed', 'admissionIntakes' => fn ($q) => $q->with('centre')->latest('id')])
             ->when(! $user->isGlobalRole(), function ($builder) use ($centreIds) {
                 if (empty($centreIds)) {
                     $builder->whereRaw('1 = 0');
 
                     return;
                 }
-                $builder->whereHas('admissions', fn ($aq) => $aq->whereIn('centre_id', $centreIds));
+                $builder->where(function ($sub) use ($centreIds) {
+                    $sub->whereHas('admissions', fn ($aq) => $aq->whereIn('centre_id', $centreIds))
+                        ->orWhereHas('admissionIntakes', fn ($iq) => $iq->whereIn('centre_id', $centreIds));
+                });
             })
             ->when($requestedCentre !== null, fn ($b) => $b->whereHas('admissions', fn ($aq) => $aq->where('centre_id', $requestedCentre)))
             ->when($status !== '' && $status !== 'all', fn ($b) => $b->where('status', $status))
@@ -65,7 +69,9 @@ class ClientsApiController extends Controller
 
         $items = $query->map(function (Client $c) use ($balances): array {
             $adm = $c->activeAdmission;
+            $latestIntake = $c->admissionIntakes->first();
             $bal = (float) ($balances[$c->id] ?? 0.0);
+            $centre = $adm?->centre ?? $latestIntake?->centre;
 
             return [
                 'id' => (int) $c->id,
@@ -74,10 +80,12 @@ class ClientsApiController extends Controller
                 'gender' => (string) ($c->gender ?? ''),
                 'phone' => (string) ($c->phone ?? ''),
                 'status' => (string) $c->status,
-                'centre_id' => $adm?->centre_id ? (int) $adm->centre_id : null,
-                'centre_code' => (string) ($adm?->centre?->code ?? '—'),
-                'centre_name' => (string) ($adm?->centre?->name ?? 'Unassigned'),
-                'room_bed' => $adm?->bed ? ($adm->bed->room_name.' · '.$adm->bed->bed_label) : 'No bed',
+                'centre_id' => $centre?->id ? (int) $centre->id : null,
+                'centre_code' => (string) ($centre?->code ?? '—'),
+                'centre_name' => (string) ($centre?->name ?? 'Unassigned'),
+                'room_bed' => $adm?->bed
+                    ? ($adm->bed->room_name.' · '.$adm->bed->bed_label)
+                    : ($latestIntake ? ucwords(str_replace('_', ' ', (string) $latestIntake->intake_stage)) : 'No bed'),
                 'balance' => $bal,
                 'is_cleared' => $bal <= 0,
             ];
@@ -97,6 +105,15 @@ class ClientsApiController extends Controller
 
         $client->load(['activeAdmission.centre', 'activeAdmission.bed', 'guardians']);
         $adm = $client->activeAdmission;
+        $latestIntake = AdmissionIntake::with('centre')
+            ->where('client_id', $client->id)
+            ->latest('id')
+            ->first();
+
+        $effectiveCentre = $adm?->centre ?? $latestIntake?->centre;
+        $uniqueGuardians = $client->guardians
+            ->unique(fn ($g) => strtolower(trim((string) $g->full_name)).'|'.preg_replace('/\D+/', '', (string) $g->phone))
+            ->values();
 
         if (! $user->isGlobalRole() && $adm && ! $user->canAccessCentre((int) $adm->centre_id)) {
             abort(403, 'Unauthorized centre access for this client.');
@@ -132,6 +149,15 @@ class ClientsApiController extends Controller
                 'home_address' => (string) ($client->home_address ?? ''),
                 'emergency_contact_name' => (string) ($client->emergency_contact_name ?? ''),
                 'emergency_contact_phone' => (string) ($client->emergency_contact_phone ?? ''),
+                'centre_code' => (string) ($effectiveCentre?->code ?? '—'),
+                'centre_name' => (string) ($effectiveCentre?->name ?? 'Unassigned'),
+                'latest_intake' => $latestIntake ? [
+                    'id' => (int) $latestIntake->id,
+                    'intake_ref' => (string) $latestIntake->intake_ref,
+                    'intake_stage' => (string) $latestIntake->intake_stage,
+                    'stage_label' => ucwords(str_replace('_', ' ', (string) $latestIntake->intake_stage)),
+                    'emergency_flag' => (bool) $latestIntake->emergency_flag,
+                ] : null,
                 'admission' => $adm ? [
                     'id' => (int) $adm->id,
                     'admission_code' => (string) $adm->admission_code,
@@ -142,7 +168,7 @@ class ClientsApiController extends Controller
                     'expected_discharge_at' => $adm->expected_discharge_at?->toDateString(),
                     'status' => (string) $adm->admission_status,
                 ] : null,
-                'guardians' => $client->guardians->map(fn ($g) => [
+                'guardians' => $uniqueGuardians->map(fn ($g) => [
                     'id' => (int) $g->id,
                     'full_name' => (string) $g->full_name,
                     'relationship' => (string) ($g->relationship ?? ''),
