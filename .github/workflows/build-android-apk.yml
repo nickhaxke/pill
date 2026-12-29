@@ -1,4 +1,4 @@
-name: Build SHMS Android APK & Play Store AAB
+name: Build & Release PIMIFO SHMS Android APK
 
 on:
   workflow_dispatch:
@@ -9,17 +9,20 @@ on:
       - 'mobile_app/**'
       - '.github/workflows/build-android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
-    name: Build SHMS-Mobile APK & AAB
+    name: Build & Publish SHMS-Mobile.apk
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -41,28 +44,37 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Build Release APK
+      - name: Build Release APK & Play Store AAB
         working-directory: mobile_app
         run: |
-          flutter build apk --release
+          MAJOR_MINOR=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1 | cut -d'.' -f1,2)
+          BUILD_NUM=$((10000 + ${{ github.run_number }}))
+          echo "RELEASE_TAG=v${MAJOR_MINOR}.${{ github.run_number }}" >> $GITHUB_ENV
+          flutter build apk --release --build-name="${MAJOR_MINOR}.${{ github.run_number }}" --build-number=${BUILD_NUM}
+          flutter build appbundle --release --build-name="${MAJOR_MINOR}.${{ github.run_number }}" --build-number=${BUILD_NUM}
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/SHMS-Mobile.apk
-
-      - name: Build Play Store App Bundle (AAB)
-        working-directory: mobile_app
-        run: |
-          flutter build appbundle --release
           cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/SHMS-Mobile-PlayStore.aab
 
-      - name: Upload SHMS-Mobile.apk artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload SHMS-Mobile-APK artifact
+        uses: actions/upload-artifact@v5
         with:
           name: SHMS-Mobile-APK
           path: mobile_app/build/app/outputs/flutter-apk/SHMS-Mobile.apk
           retention-days: 90
 
-      - name: Upload SHMS-Mobile-PlayStore.aab artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload SHMS-Mobile-PlayStore-AAB artifact
+        uses: actions/upload-artifact@v5
         with:
           name: SHMS-Mobile-PlayStore-AAB
           path: mobile_app/build/app/outputs/bundle/release/SHMS-Mobile-PlayStore.aab
           retention-days: 90
+
+      - name: Publish Public GitHub Release (Powers 1-Click In-App Auto-Update)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "PIMIFO SHMS Mobile ${{ env.RELEASE_TAG }}"
+          body: "100% Native Flutter Android release for PIMIFO SHMS. Tap Update Now inside the app or download SHMS-Mobile.apk directly below."
+          files: |
+            mobile_app/build/app/outputs/flutter-apk/SHMS-Mobile.apk
+            mobile_app/build/app/outputs/bundle/release/SHMS-Mobile-PlayStore.aab
